@@ -13,8 +13,8 @@ You need:
 1. Go to **vercel.com**, sign in, and click **Add New… → Project**.
 2. Find **between-the-buns** in the list and click **Import**.
    - If you don't see it, click **Adjust GitHub App Permissions** and give Vercel access to the repository.
-3. **Framework Preset:** Vercel should choose **FastAPI** by itself. If it says "Other", leave it.
-   Don't change any other build settings.
+3. **Framework Preset:** this should say **FastAPI**. The `vercel.json` file in this repository
+   tells Vercel to use FastAPI even if the box says "Other". Don't change any other build settings.
 4. Click **Deploy**. This first deploy **will show an error page**. That is normal, because there
    is no database yet. Continue with step 2.
 
@@ -71,6 +71,7 @@ already exist. Those settings only create the first admin.
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
+| "404: NOT_FOUND" on every page | Vercel is not running the app. In **Settings → Build and Deployment**, set **Framework Preset** to **FastAPI**, save, and redeploy (step 4). |
 | A white page or `500` error, and the logs say "No database connected" | Do step 2, then step 4. |
 | The sign-in page says "No admin account yet" | Do step 3, then step 4. |
 | "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |

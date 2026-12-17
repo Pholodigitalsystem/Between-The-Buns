@@ -77,6 +77,40 @@ already exist. Those settings only create the first admin.
   2. Redeploy, then sign in with the new password.
   3. **Delete `ADMIN_RESET_PASSWORD`** and redeploy again.
 
+## 8. Turn on the Login Vault
+Do this once, before anyone saves a password.
+1. Open **Brands → the brand → Modules**. On the **Login Vault** card, tick the locations that
+   should use it.
+2. Open **Task Management** and click **Open Login Vault**. The first time, you see
+   **Set up the vault** with a new secret key. The key is made on your own device and is not sent
+   anywhere.
+3. Click **Copy**, and keep a copy of the key somewhere safe, such as a password manager.
+4. In Vercel, open the project, then **Settings → Environment Variables**. Add `VAULT_KEY` with
+   the key as the value, tick all environments, and click **Save**.
+5. **Redeploy** (step 4), then open the Login Vault again.
+6. **Two-step sign-in:** install an authenticator app on your phone (Google Authenticator,
+   Microsoft Authenticator, or the **Passwords** app on iPhone). In the vault, click **Start**,
+   scan the QR code with the app, and type the 6-digit code it shows. Everyone does this
+   once, the first time they open the vault.
+7. **Owners** can click **Add the starter list** to get the 16 blank logins from the SOP, then
+   fill them in with **Edit**.
+
+> **Never change or delete `VAULT_KEY`** once passwords are saved. Without the same key, the saved
+> passwords cannot be opened by anyone. Never send the key in a chat or an email.
+
+**Who sees what:** the location's **Owner** sees every login and sets who sees each one under
+**Access control**. Managers see the *Manager* and *Assigned staff* logins, and staff and
+supervisors see only the logins given to them. **Admins are "Corporate"** in the vault: they only
+see logins an owner has shared with Corporate. If you own locations yourself, make yourself a
+second account with the **Owner** role in the brand (with a different email).
+
+**Lost phone:** an admin opens **People**, clicks **Edit** next to the person, and clicks
+**Reset (lost phone)**. The next time they open the vault, they scan a new QR code.
+
+**Someone leaves:** turn their account off (or take the location away) in **People**. Their vault
+access ends at once, and the vault's **Someone left** tab lists every login they could see, so a
+manager can change each password within 24 hours.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -88,6 +122,11 @@ already exist. Those settings only create the first admin.
 | Someone sees "Your brand's account is turned off" | Their brand is archived. Open **Brands**, tick **Show archived**, open the brand and click **Restore**. |
 | The admin pages show "Restaurant Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people. |
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
+| The Login Vault says "the VAULT_KEY setting is missing" | Do step 8. |
+| The Login Vault says "VAULT_KEY is not the key the vault was locked with" | Put back the key you saved first (step 8) and redeploy. Never make a new one once passwords are saved. |
+| Someone's authenticator code is always wrong | Check that the phone's time is set automatically. If that is not it, an admin resets their two-step sign-in (step 8, **Lost phone**). |
+| "The vault is locked for 15 minutes" | 5 wrong codes were typed. Wait 15 minutes. The owner was alerted. |
+| You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years
 - The system never erases Cash Out entries or bill photos. "Remove" only hides an entry, and
@@ -102,6 +141,7 @@ already exist. Those settings only create the first admin.
 
 ## Keep it safe
 - Keep the GitHub repository **private**.
+- Keep a safe copy of `VAULT_KEY`, and never change it. Never put it in a chat, an email or GitHub.
 - Only give the **Admin** role to people who should see every brand and location. Restaurant
   teams get **Owner**, **Manager**, **Supervisor** or **Staff** in their own brand.
 - Turn off an admin's account as soon as they leave. They are signed out right away.

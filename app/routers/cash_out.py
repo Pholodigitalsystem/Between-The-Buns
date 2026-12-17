@@ -324,7 +324,7 @@ def _check_data(db: Session, user: User, kind: str, loc: Location, data: dict, o
             raise HTTPException(403, "Only a manager can give the reason for a missing bill")
         if data["photo_id"]:
             p = db.get(Photo, data["photo_id"])
-            if not p or p.location_id != loc.id:
+            if not p or p.location_id != loc.id or p.purpose == "vault":
                 raise HTTPException(422, "The bill photo was not found; add it again")
         elif not data["no_receipt_reason"]:
             raise HTTPException(422, "Add a photo of the bill. If there is no bill, a manager "
@@ -573,7 +573,7 @@ def add_photo(body: PhotoIn, user: User = Depends(current_user), db: Session = D
 @router.get("/photos/{photo_id}")
 def get_photo(photo_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p = db.get(Photo, photo_id)
-    if not p or p.location_id not in my_location_ids(db, user):
-        raise HTTPException(404, "Photo not found")
+    if not p or p.purpose == "vault" or p.location_id not in my_location_ids(db, user):
+        raise HTTPException(404, "Photo not found")  # vault photos only through the vault
     return Response(p.content, media_type=p.content_type,
                     headers={"Cache-Control": "private, max-age=86400"})

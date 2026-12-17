@@ -1,6 +1,7 @@
 # Never upload these
 data.db
 data.db-*
+.vault_key
 .venv/
 venv/
 .env

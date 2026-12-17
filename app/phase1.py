@@ -22,7 +22,9 @@ MODULES = [
     {"key": "inspection", "name": "Inspection", "ready": False},
     {"key": "compliance", "name": "Compliance Folder", "ready": False},
     {"key": "emergency_contacts", "name": "Emergency Contact List", "ready": False},
-    {"key": "login_vault", "name": "Login Vault", "ready": False},
+    {"key": "login_vault", "name": "Login Vault", "ready": True,
+     "about": "Every login, code and service contact of the location in one place, encrypted. "
+              "Two-step sign-in, access levels set by the owner, and a log of every reveal."},
     {"key": "manuals", "name": "Manuals Library", "ready": False},
     {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": False},
     {"key": "marketing", "name": "Marketing and Social Media", "ready": False},

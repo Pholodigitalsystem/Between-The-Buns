@@ -53,11 +53,12 @@ def cash_out(loc_id, **kw):
 
 # ----- Task Management -----
 
-def test_phase_lists_all_14_modules_only_cash_out_ready(client, auth):
+def test_phase_lists_all_14_modules_built_ones_ready(client, auth):
     r = client.get("/api/task-management", headers=auth).json()
     assert r["phase"]["name"] == "Task Management" and r["can_set_up"] is True
     assert len(r["modules"]) == 14
-    assert [m["key"] for m in r["modules"] if m["ready"]] == ["cash_out"]
+    assert [m["key"] for m in r["modules"] if m["ready"]] == ["cash_out", "login_vault"]
+    assert r["modules"][9]["name"] == "Login Vault" and r["modules"][9]["number"] == 10
     assert r["modules"][4]["name"] == "Cash Out" and r["modules"][4]["number"] == 5
     assert r["modules"][13]["name"] == "Shift Log and Team Chat"
 

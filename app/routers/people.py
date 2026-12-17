@@ -8,6 +8,7 @@ from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin
 from ..models import ROLES, AuditLog, AuthSession, Brand, Location, User, UserLocation
+from ..vault import rank_of_role, start_leaver
 from .brands import get_brand
 from ..security import hash_password
 from .locations import EMAIL_RE
@@ -44,6 +45,7 @@ def person_out(db: Session, a: User) -> dict:
             "role_name": ROLES.get(role, role), "active": a.active,
             "brand_id": a.brand_id, "brand_name": brand.name if brand else "",
             "location_ids": [] if role == "admin" else _location_ids(db, a.id),
+            "two_step_on": bool(a.totp_on_at),
             "last_login_at": a.last_login_at, "created_at": a.created_at}
 
 
@@ -125,6 +127,10 @@ def update_person(person_id: str, body: PersonPatch, admin: User = Depends(curre
     if a.id == admin.id and body.role not in (None, "admin"):
         raise HTTPException(422, "You cannot remove your own admin role")
     notes = []
+    was = a.role or "admin"
+    if body.active is False and a.active and was != "admin":
+        # Login Vault: their access ends now, and the logins they knew go on a checklist.
+        start_leaver(db, a, _location_ids(db, a.id), admin, "account turned off")
     if body.name is not None and " ".join(body.name.split()) and \
             " ".join(body.name.split()) != a.name:
         a.name = " ".join(body.name.split())
@@ -135,6 +141,14 @@ def update_person(person_id: str, body: PersonPatch, admin: User = Depends(curre
         brand_id, ids = _check_role(
             db, role, body.brand_id or a.brand_id,
             body.location_ids if body.location_ids is not None else old_ids)
+        if was != "admin":
+            leave, why = [i for i in old_ids if i not in ids], "no longer works there"
+            if brand_id != a.brand_id:
+                leave, why = old_ids, "moved to another brand"
+            elif rank_of_role(role) < rank_of_role(was):
+                leave, why = old_ids, f"role changed to {ROLES[role]}"
+            if leave:
+                start_leaver(db, a, leave, admin, why)
         if role != (a.role or "admin"):
             notes.append(f"role {ROLES.get(a.role or 'admin')} → {ROLES[role]}")
             a.role = role

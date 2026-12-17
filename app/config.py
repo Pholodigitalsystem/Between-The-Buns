@@ -28,6 +28,8 @@ def _database_url() -> str:
 
 DATABASE_URL = _database_url()
 SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
+# Sign out after this many minutes with no activity (shared tablets; Login Vault SOP 8.4).
+IDLE_MINUTES = int(os.getenv("IDLE_MINUTES", "30"))
 
 # The first admin account. Used only while there is no admin at all; after that, add
 # admins in the portal. Changing these later does not change existing accounts.

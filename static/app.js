@@ -25,7 +25,7 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     let msg = res.statusText;
     try { const j = await res.json(); msg = typeof j.detail === "string" ? j.detail : msg; } catch (_) {}
-    throw new Error(msg || "Something went wrong");
+    throw Object.assign(new Error(msg || "Something went wrong"), { status: res.status });
   }
   const type = res.headers.get("content-type") || "";
   return type.includes("application/json") ? res.json() : res;
@@ -137,6 +137,7 @@ async function showLogin() {
 }
 
 function signedOut() {
+  clearTimeout(idle.timer);
   token = "";
   $("#toast").className = "";
   localStorage.removeItem("rds_token");
@@ -216,7 +217,24 @@ async function start() {
     .map((n) => `<a href="#${n.view}" data-view="${n.view}">${esc(n.label)}</a>`).join("");
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
+  idle();
   route();
+}
+
+/** Sign out after a time with no activity (shared tablets at a location). */
+function idle() {
+  clearTimeout(idle.timer);
+  const mins = state.me?.idle_minutes;
+  if (!mins || !token) return;
+  idle.timer = setTimeout(async () => {
+    try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
+    signedOut();
+    toast(`Signed out after ${mins} minutes with no activity`);
+  }, mins * 60 * 1000);
+}
+for (const ev of ["pointerdown", "keydown", "touchstart", "wheel"]) {
+  window.addEventListener(ev, () => { if (state.me && Date.now() - (idle.last || 0) > 5000) { idle.last = Date.now(); idle(); } },
+    { passive: true });
 }
 
 /* ---------- Brands ---------- */
@@ -591,6 +609,8 @@ function personDialog(p, brands, brand, done) {
         <input name="password" type="text" autocomplete="new-password" placeholder="At least 10 characters"></label>
       ${p && !self ? `<label class="check span2"><input type="checkbox" name="active" ${p.active ? "checked" : ""}>
         Account turned on (turning it off signs them out straight away)</label>` : ""}
+      ${p ? `<div class="span2 small muted">Two-step sign-in (Login Vault): <b>${p.two_step_on ? "set up" : "not set up"}</b>
+        ${p.two_step_on && !self ? '<button class="btn small ghost" type="button" data-reset-2fa>Reset (lost phone)</button>' : ""}</div>` : ""}
       <p class="error span2" hidden></p>
       <div class="actions span2"><span class="grow"></span>
         <button class="btn ghost" type="button" data-cancel>Cancel</button>
@@ -622,6 +642,11 @@ function personDialog(p, brands, brand, done) {
   sync();
   loadLocs();
   f.querySelector("[data-cancel]").addEventListener("click", () => d.close());
+  f.querySelector("[data-reset-2fa]")?.addEventListener("click", async () => {
+    if (!confirm(`Reset ${p.name}'s two-step sign-in? Do this when they lost their phone. They set it up again the next time they open the Login Vault.`)) return;
+    try { await api(`/api/vault/reset-two-step/${p.id}`, { method: "POST" }); d.close(); toast("Two-step sign-in reset"); done(); }
+    catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const role = roleSel.value;

@@ -10,6 +10,8 @@ _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL", f"sqlite:///{_tmp}/test.db")
 os.environ.pop("POSTGRES_URL", None)
 os.environ.pop("VERCEL", None)
+os.environ.pop("VAULT_KEY", None)
+os.environ["VAULT_KEY_FILE"] = f"{_tmp}/vault_key"  # Login Vault test key
 os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
 os.environ["ADMIN_PASSWORD"] = "first-password-123"
 os.environ["ADMIN_NAME"] = "Owner"

@@ -10,7 +10,7 @@ from ..audit import audit
 from ..config import LOCK_MINUTES, MAX_FAILED_LOGINS, SESSION_HOURS
 from ..db import get_db
 from ..deps import brand_open, can_manage, current_user, is_admin, my_location_ids
-from ..config import PLATFORM_NAME
+from ..config import IDLE_MINUTES, PLATFORM_NAME
 from ..models import ROLES, AuthSession, Brand, Location, User, utcnow
 from ..phase1 import MODULES, enabled_map
 from .brands import logo_url
@@ -39,7 +39,7 @@ def me_out(db: Session, a: User) -> dict:
     brand = db.get(Brand, a.brand_id) if a.brand_id and not is_admin(a) else None
     return {"id": a.id, "email": a.email, "name": a.name, "role": role,
             "role_name": ROLES.get(role, role), "is_admin": is_admin(a),
-            "can_manage": can_manage(a), "platform": PLATFORM_NAME,
+            "can_manage": can_manage(a), "platform": PLATFORM_NAME, "idle_minutes": IDLE_MINUTES,
             "brand": {"id": brand.id, "name": brand.name, "colour": brand.colour,
                       "logo_url": logo_url(brand)} if brand else None,
             "locations": [{"id": l.id, "name": l.name, "city": l.city,

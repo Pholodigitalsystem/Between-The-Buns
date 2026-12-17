@@ -56,6 +56,13 @@ class User(Base):
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Two-step sign-in for the Login Vault (an authenticator app). Secrets are encrypted.
+    totp_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    totp_pending: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    totp_on_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    totp_last_step: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    vault_fails: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    vault_locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class UserLocation(Base):
@@ -72,6 +79,7 @@ class AuthSession(Base):
     admin_id: Mapped[str] = mapped_column(ForeignKey("admins.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+    vault_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # vault open
 
 
 class Location(Base):
@@ -140,6 +148,8 @@ class Photo(Base):
     content: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    # "vault": a Login Vault photo, shown only through the vault's own checks.
+    purpose: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
 
 class AuditLog(Base):
@@ -155,3 +165,158 @@ class AuditLog(Base):
     summary: Mapped[str] = mapped_column(String(300), default="")
     old: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     new: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class Setting(Base):
+    """Small system values, e.g. the check that the vault key has not changed."""
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+
+
+# ----------------------------------------------------------------------------- Login Vault
+
+class VaultEntry(Base):
+    """One login, code or account of a location. The password and any authenticator key are
+    encrypted by the app (app/vault.py) and are only ever sent to a screen through Reveal/Copy."""
+    __tablename__ = "vault_entries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    category: Mapped[str] = mapped_column(String(60))
+    name: Mapped[str] = mapped_column(String(200))
+    level: Mapped[str] = mapped_column(String(10), default="manager")  # owner / manager / staff
+    username: Mapped[str] = mapped_column(String(300), default="")
+    secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    site: Mapped[str] = mapped_column(String(200), default="")
+    link: Mapped[str] = mapped_column(String(500), default="")
+    account_email: Mapped[str] = mapped_column(String(200), default="")
+    account_phone: Mapped[str] = mapped_column(String(40), default="")
+    verification_contact: Mapped[str] = mapped_column(String(200), default="")
+    verification_holder: Mapped[str] = mapped_column(String(200), default="")
+    support_contact: Mapped[str] = mapped_column(String(300), default="")
+    account_number: Mapped[str] = mapped_column(String(100), default="")
+    account_holder: Mapped[str] = mapped_column(String(200), default="")
+    otp_note: Mapped[str] = mapped_column(Text, default="")
+    otp_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    photo_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    # Owner Access Control
+    managers_on: Mapped[bool] = mapped_column(Boolean, default=True)
+    manager_ids: Mapped[list] = mapped_column(JSON, default=list)  # empty: every manager
+    staff_ids: Mapped[list] = mapped_column(JSON, default=list)
+    managers_can_assign: Mapped[bool] = mapped_column(Boolean, default=True)
+    shared_with_corporate: Mapped[bool] = mapped_column(Boolean, default=False)
+    confirm_each_time: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Reminders
+    remind_months: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    password_changed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    renews_on: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class VaultHistory(Base):
+    """An old password (or authenticator key), kept hidden so it can be checked later."""
+    __tablename__ = "vault_history"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    entry_id: Mapped[str] = mapped_column(ForeignKey("vault_entries.id", ondelete="CASCADE"),
+                                          index=True)
+    field: Mapped[str] = mapped_column(String(10), default="password")
+    secret: Mapped[str] = mapped_column(Text)
+    replaced_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    replaced_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class VaultSettings(Base):
+    """The Owner's vault settings for one location."""
+    __tablename__ = "vault_settings"
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), primary_key=True)
+    emergency_user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    staff_see_contacts: Mapped[bool] = mapped_column(Boolean, default=False)
+    leaver_hours: Mapped[int] = mapped_column(Integer, default=24)
+
+
+class ServiceContact(Base):
+    """A recommended company to call when something stops working (HVAC, plumber...).
+    location_id empty: for every location of the brand (set by Corporate)."""
+    __tablename__ = "vault_contacts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(ForeignKey("locations.id"), nullable=True,
+                                                       index=True)
+    problem: Mapped[str] = mapped_column(String(60))
+    company: Mapped[str] = mapped_column(String(200))
+    contact_name: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    account_number: Mapped[str] = mapped_column(String(100), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class VaultDevice(Base):
+    """A tablet, terminal, router... with the logins that go with it."""
+    __tablename__ = "vault_devices"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(200))
+    model: Mapped[str] = mapped_column(String(200), default="")
+    serial: Mapped[str] = mapped_column(String(200), default="")
+    place: Mapped[str] = mapped_column(String(200), default="")
+    entry_ids: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class VaultAlert(Base):
+    """An alert in the vault. audience "owner": the location's owners; "managers": its
+    managers and owners. key stops the same reminder being made twice."""
+    __tablename__ = "vault_alerts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    audience: Mapped[str] = mapped_column(String(10))
+    kind: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str] = mapped_column(String(300))
+    entry_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    key: Mapped[Optional[str]] = mapped_column(String(160), nullable=True, unique=True)
+    read_by: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class VaultLeaver(Base):
+    """The checklist when someone leaves or changes role (SOP section 11)."""
+    __tablename__ = "vault_leavers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    person_id: Mapped[str] = mapped_column(String(36))
+    person_name: Mapped[str] = mapped_column(String(200))
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    started_by_name: Mapped[str] = mapped_column(String(200), default="")
+    due_at: Mapped[datetime] = mapped_column(DateTime)
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    alerted: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class VaultLeaverItem(Base):
+    __tablename__ = "vault_leaver_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    leaver_id: Mapped[str] = mapped_column(ForeignKey("vault_leavers.id"), index=True)
+    entry_id: Mapped[str] = mapped_column(String(36))
+    entry_name: Mapped[str] = mapped_column(String(200))
+    check_verification: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / done / not_needed
+    note: Mapped[str] = mapped_column(String(300), default="")
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")

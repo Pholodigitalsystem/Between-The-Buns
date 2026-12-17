@@ -1,4 +1,4 @@
-"""Between the Buns: admin portal and Phase 1 Task Management (module by module).
+"""Restaurant Digital System: brands, their locations and people, and Phase 1 Task Management.
 
 Run locally:  uvicorn app.main:app --reload
 """
@@ -17,11 +17,12 @@ from sqlalchemy.exc import IntegrityError
 
 from .audit import audit
 from .config import (ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_RESET_PASSWORD, BASE_DIR,
-                     BRAND)
+                     PLATFORM_NAME)
 from .db import SessionLocal, SetupError, init_db
 from .errors import friendly
 from .models import User as Admin
-from .routers import auth, cash_out, locations, people, task_management
+from .routers import auth, brands, cash_out, locations, people, task_management
+from .upgrade import upgrade_data
 from .security import hash_password, verify_password
 
 STATIC = BASE_DIR / "static"
@@ -91,6 +92,8 @@ def ensure_ready() -> bool:
     _startup["tried"] = now
     try:
         init_db()
+        with SessionLocal() as db:
+            upgrade_data(db)
         try:
             create_first_admin()
             _startup["setup_problem"] = ""
@@ -111,8 +114,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title=f"{BRAND} admin portal", version="1.0.0", lifespan=lifespan)
-for r in (auth.router, locations.router, people.router, task_management.router,
+app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
+for r in (auth.router, brands.router, locations.router, people.router, task_management.router,
           cash_out.router):
     app.include_router(r)
 
@@ -148,11 +151,12 @@ async def need_database(request: Request, call_next):
 def health(response: Response):
     if not ensure_ready():
         response.status_code = 503
-        return {"ok": False, "brand": BRAND, "admin_ready": False, "problem": _startup["problem"]}
+        return {"ok": False, "platform": PLATFORM_NAME, "admin_ready": False,
+                "problem": _startup["problem"]}
     with SessionLocal() as db:
         has_admin = bool(db.scalar(select(func.count()).select_from(Admin)
                                    .where(Admin.role == "admin", Admin.active.is_(True))))
-    return {"ok": True, "brand": BRAND, "admin_ready": has_admin,
+    return {"ok": True, "platform": PLATFORM_NAME, "admin_ready": has_admin,
             "setup_problem": _startup["setup_problem"]}
 
 

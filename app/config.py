@@ -3,7 +3,12 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-BRAND = "Between the Buns"
+# The platform's name, shown to admins and on the sign-in page. Each brand's own name and logo
+# are shown to that brand's people after they sign in.
+PLATFORM_NAME = os.getenv("PLATFORM_NAME", "Restaurant Digital System").strip() or \
+    "Restaurant Digital System"
+# Locations made before brands existed are put in this brand when the app is upgraded.
+FIRST_BRAND = "Between the Buns"
 
 # Vercel sets VERCEL=1 during builds and at run time.
 ON_VERCEL = os.getenv("VERCEL") == "1"

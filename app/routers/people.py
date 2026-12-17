@@ -1,4 +1,4 @@
-"""People who can sign in (admins, managers, staff), and the activity log. Admins only."""
+"""People who can sign in, their role, brand and locations, and the activity log. Admins only."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin
-from ..models import ROLES, AuditLog, AuthSession, Location, User, UserLocation
+from ..models import ROLES, AuditLog, AuthSession, Brand, Location, User, UserLocation
+from .brands import get_brand
 from ..security import hash_password
 from .locations import EMAIL_RE
 
@@ -18,6 +19,7 @@ class PersonIn(BaseModel):
     email: str
     name: str
     role: str = "staff"
+    brand_id: str | None = None
     location_ids: list[str] = []
     password: str
 
@@ -25,6 +27,7 @@ class PersonIn(BaseModel):
 class PersonPatch(BaseModel):
     name: str | None = None
     role: str | None = None
+    brand_id: str | None = None
     location_ids: list[str] | None = None
     active: bool | None = None
     password: str | None = None  # reset by an admin
@@ -36,25 +39,32 @@ def _location_ids(db: Session, user_id: str) -> list[str]:
 
 def person_out(db: Session, a: User) -> dict:
     role = a.role or "admin"
+    brand = db.get(Brand, a.brand_id) if a.brand_id else None
     return {"id": a.id, "email": a.email, "name": a.name, "role": role,
             "role_name": ROLES.get(role, role), "active": a.active,
+            "brand_id": a.brand_id, "brand_name": brand.name if brand else "",
             "location_ids": [] if role == "admin" else _location_ids(db, a.id),
             "last_login_at": a.last_login_at, "created_at": a.created_at}
 
 
-def _check_role_and_locations(db: Session, role: str, location_ids: list[str]) -> list[str]:
+def _check_role(db: Session, role: str, brand_id: str | None,
+                location_ids: list[str]) -> tuple[str | None, list[str]]:
+    """Returns the brand and locations to keep for this role."""
     if role not in ROLES:
-        raise HTTPException(422, "Choose a role: Admin, Manager or Staff")
+        raise HTTPException(422, "Choose a role: Admin, Owner, Manager, Supervisor or Staff")
     if role == "admin":
-        return []  # admins see every location
+        return None, []  # platform admins see every brand
+    if not brand_id:
+        raise HTTPException(422, "Choose the brand this person works for")
+    brand = get_brand(db, brand_id, open_only=True)
     ids = list(dict.fromkeys(location_ids))
     if not ids:
-        raise HTTPException(422, "Choose at least one location for a manager or staff member")
-    found = set(db.scalars(select(Location.id).where(Location.id.in_(ids),
-                                                     Location.archived.is_(False))))
+        raise HTTPException(422, "Choose at least one location for this person")
+    found = set(db.scalars(select(Location.id).where(
+        Location.id.in_(ids), Location.brand_id == brand.id, Location.archived.is_(False))))
     if found != set(ids):
-        raise HTTPException(422, "One of the chosen locations does not exist or is archived")
-    return ids
+        raise HTTPException(422, f"Choose open locations of {brand.name} only")
+    return brand.id, ids
 
 
 def _set_locations(db: Session, user_id: str, ids: list[str]) -> None:
@@ -71,8 +81,12 @@ def _names(db: Session, ids: list[str]) -> str:
 
 
 @router.get("/people")
-def list_people(admin: User = Depends(current_admin), db: Session = Depends(get_db)):
-    rows = db.scalars(select(User).order_by(User.name))
+def list_people(brand_id: str = "", admin: User = Depends(current_admin),
+                db: Session = Depends(get_db)):
+    q = select(User).order_by(User.name)
+    if brand_id:
+        q = q.where(User.brand_id == brand_id)
+    rows = db.scalars(q)
     return [person_out(db, a) for a in rows]
 
 
@@ -83,18 +97,19 @@ def add_person(body: PersonIn, admin: User = Depends(current_admin), db: Session
         raise HTTPException(422, "Enter a valid email address")
     if not name:
         raise HTTPException(422, "Name is required")
-    ids = _check_role_and_locations(db, body.role, body.location_ids)
+    brand_id, ids = _check_role(db, body.role, body.brand_id, body.location_ids)
     if db.scalar(select(User).where(func.lower(User.email) == email)):
         raise HTTPException(409, "There is already a person with that email")
     try:
-        a = User(email=email, name=name, role=body.role, password_hash=hash_password(body.password))
+        a = User(email=email, name=name, role=body.role, brand_id=brand_id,
+                 password_hash=hash_password(body.password))
     except ValueError as e:
         raise HTTPException(422, str(e))
     db.add(a)
     db.flush()
     _set_locations(db, a.id, ids)
-    audit(db, admin, "create", "person", a.id,
-          f"Added {ROLES[body.role]} {name} ({email}) for {_names(db, ids)}")
+    where = f"{db.get(Brand, brand_id).name}: {_names(db, ids)}" if brand_id else "all brands"
+    audit(db, admin, "create", "person", a.id, f"Added {ROLES[body.role]} {name} ({email}) for {where}")
     db.commit()
     return person_out(db, a)
 
@@ -114,14 +129,18 @@ def update_person(person_id: str, body: PersonPatch, admin: User = Depends(curre
             " ".join(body.name.split()) != a.name:
         a.name = " ".join(body.name.split())
         notes.append("name")
-    if body.role is not None or body.location_ids is not None:
+    if body.role is not None or body.location_ids is not None or body.brand_id is not None:
         role = body.role or a.role or "admin"
         old_ids = _location_ids(db, a.id)
-        ids = _check_role_and_locations(
-            db, role, body.location_ids if body.location_ids is not None else old_ids)
+        brand_id, ids = _check_role(
+            db, role, body.brand_id or a.brand_id,
+            body.location_ids if body.location_ids is not None else old_ids)
         if role != (a.role or "admin"):
             notes.append(f"role {ROLES.get(a.role or 'admin')} → {ROLES[role]}")
             a.role = role
+        if brand_id != a.brand_id:
+            notes.append(f"brand {db.get(Brand, brand_id).name if brand_id else 'none (admin)'}")
+            a.brand_id = brand_id
         if set(ids) != set(old_ids):
             _set_locations(db, a.id, ids)
             notes.append(f"locations: {_names(db, ids)}")

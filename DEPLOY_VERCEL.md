@@ -1,4 +1,4 @@
-# Put the Between the Buns portal on Vercel
+# Put the Restaurant Digital System (Between the Buns) on Vercel
 
 These are the same steps you followed for the Restaurant System, done as a **new, separate
 Vercel project** with **its own database**. The two systems never share data.
@@ -45,7 +45,9 @@ click **Redeploy** again to confirm. Wait until it says **Ready**.
 ## 5. Sign in
 1. Click **Visit**, or open the web address shown on the project page.
 2. Sign in with your `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
-3. Click **+ Add location** and add your first restaurant.
+3. You start on **Brands**. Click **+ Add brand**, type the name (for example **Between the Buns**),
+   choose its colour, upload its logo, and click **Add brand**.
+4. On the brand's page, click **+ Add location** and add its first restaurant.
 
 To check that everything is working, add `/api/health` to the end of the web address. You
 should see `"admin_ready": true`.
@@ -53,18 +55,22 @@ should see `"admin_ready": true`.
 **On iPhone:** open the address in Safari, tap **Share**, then tap **Add to Home Screen**.
 
 ## 6. Add your team and turn on Cash Out
-1. Open **Task Management**. On the **Cash Out** card, tick the locations that should use it.
-2. Open **People** and click **+ Add person**. Fill in their name and email, choose a role
-   (**Manager** or **Staff**; Admin is for head office), tick their location, give them a
-   temporary password, and click **Add person**.
-3. Give them the web address and their password in person or by phone. They can change the
-   password under **My account**. They will only see **Task Management → Cash Out** for their location.
+1. Open **Brands**, then the brand.
+2. **Modules** tab: on the **Cash Out** card, tick the locations that should use it.
+3. **People** tab: click **+ Add person**. Fill in their name and email, choose a role
+   (**Owner**, **Manager**, **Supervisor** or **Staff**), tick their locations, give them a
+   temporary password, and click **Add person**. (**Admin** is only for people who run the
+   whole platform; it is not linked to a brand.)
+4. Give them the web address and their password in person or by phone. They can change the
+   password under **My account**. When they sign in, they see their brand's name, logo and
+   colour, and only **Task Management → Cash Out** for their locations.
 
 Changing `ADMIN_EMAIL` or `ADMIN_PASSWORD` in Vercel later does **not** change accounts that
 already exist. Those settings only create the first admin.
 
 ## 7. If you forget your password
-- **If another admin can sign in:** they open **Admins** and click **Reset password**.
+- **If another admin can sign in:** they open **People**, click **Edit** next to your name, and
+  type a new password.
 - **If no admin can sign in:**
   1. In Vercel, set `ADMIN_EMAIL` to your admin email and `ADMIN_PASSWORD` to a **new**
      password, and add `ADMIN_RESET_PASSWORD` with the value `1`.
@@ -78,11 +84,13 @@ already exist. Those settings only create the first admin.
 | A white page or `500` error, and the logs say "No database connected" | Do step 2, then step 4. |
 | The sign-in page says "No admin account yet" | Do step 3, then step 4. |
 | "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |
-| A manager or staff member sees "No modules are turned on" | In **Task Management**, tick their location on the module card. |
+| A manager or staff member sees "No modules are turned on" | In **Brands → the brand → Modules**, tick their location on the module card. |
+| Someone sees "Your brand's account is turned off" | Their brand is archived. Open **Brands**, tick **Show archived**, open the brand and click **Restore**. |
+| The admin pages show "Restaurant Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people. |
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
 
 ## Keep it safe
 - Keep the GitHub repository **private**.
-- Only give the **Admin** role to people who should see every location. Store teams get
-  **Manager** or **Staff**.
+- Only give the **Admin** role to people who should see every brand and location. Restaurant
+  teams get **Owner**, **Manager**, **Supervisor** or **Staff** in their own brand.
 - Turn off an admin's account as soon as they leave. They are signed out right away.

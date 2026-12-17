@@ -9,8 +9,19 @@ LOC = {"name": "Kensington", "city": "Calgary", "province": "AB", "address": "12
        "contact_email": "Sam@Example.com", "status": "open", "notes": ""}
 
 
+def brand_id(client, auth, name="Between the Buns"):
+    """The id of the brand with this name (made if needed)."""
+    for b in client.get("/api/brands", headers=auth).json():
+        if b["name"] == name:
+            return b["id"]
+    r = client.post("/api/brands", headers=auth, json={"name": name})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
 def add(client, auth, **changes):
-    r = client.post("/api/locations", headers=auth, json={**LOC, **changes})
+    r = client.post("/api/locations", headers=auth,
+                    json={**LOC, "brand_id": brand_id(client, auth), "brand_id": brand_id(client, auth), **changes})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -18,7 +29,7 @@ def add(client, auth, **changes):
 # ----- start-up and sign in -----
 
 def test_first_admin_is_made_from_settings(client):
-    assert client.get("/api/health").json() == {"ok": True, "brand": "Between the Buns",
+    assert client.get("/api/health").json() == {"ok": True, "platform": "Restaurant Digital System",
                                                 "admin_ready": True, "setup_problem": ""}
     h = login(client, "OWNER@example.com")  # email is not case sensitive
     me = client.get("/api/auth/me", headers=h).json()
@@ -46,7 +57,7 @@ def test_forgotten_password_reset_from_settings(client, monkeypatch):
 
 def test_pages_are_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "Between the Buns" in r.text
+    assert r.status_code == 200 and "Restaurant Digital System" in r.text
     assert client.get("/app.js").status_code == 200
     assert client.get("/styles.css").status_code == 200
 
@@ -100,19 +111,19 @@ def test_add_and_list_location(client, auth):
 def test_location_needs_the_main_details(client, auth):
     for field, expect in [("name", "Location name"), ("city", "City or town"),
                           ("address", "Address"), ("contact_name", "Contact name")]:
-        r = client.post("/api/locations", headers=auth, json={**LOC, field: "  "})
+        r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), field: "  "})
         assert r.status_code == 422 and expect in r.json()["detail"], r.text
-    r = client.post("/api/locations", headers=auth, json={**LOC, "phone": "555-0123"})
+    r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), "phone": "555-0123"})
     assert r.status_code == 422 and "10 digits" in r.json()["detail"]
-    r = client.post("/api/locations", headers=auth, json={**LOC, "contact_email": "sam@"})
+    r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), "contact_email": "sam@"})
     assert r.status_code == 422 and "valid email" in r.json()["detail"]
-    r = client.post("/api/locations", headers=auth, json={**LOC, "postal_code": "12345"})
+    r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), "postal_code": "12345"})
     assert r.status_code == 422 and "Postal code" in r.json()["detail"]
-    r = client.post("/api/locations", headers=auth, json={**LOC, "province": "XX"})
+    r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), "province": "XX"})
     assert r.status_code == 422
-    r = client.post("/api/locations", headers=auth, json={**LOC, "status": "gone"})
+    r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), "status": "gone"})
     assert r.status_code == 422
-    body = {k: v for k, v in LOC.items() if k != "phone"}
+    body = {k: v for k, v in LOC.items() if k != "phone"} | {"brand_id": brand_id(client, auth)}
     r = client.post("/api/locations", headers=auth, json=body)
     assert r.status_code == 422 and "Phone is required" in r.json()["detail"]
     assert client.get("/api/locations", headers=auth).json() == []
@@ -120,14 +131,14 @@ def test_location_needs_the_main_details(client, auth):
 
 def test_no_two_locations_with_the_same_name(client, auth):
     add(client, auth)
-    r = client.post("/api/locations", headers=auth, json={**LOC, "name": "kensington"})
+    r = client.post("/api/locations", headers=auth, json={**LOC, "brand_id": brand_id(client, auth), "name": "kensington"})
     assert r.status_code == 409
 
 
 def test_edit_location_is_logged(client, auth):
     loc = add(client, auth)
     r = client.put(f"/api/locations/{loc['id']}", headers=auth,
-                   json={**LOC, "phone": "(587) 555-0199 ext 4", "status": "temporarily_closed"})
+                   json={**LOC, "brand_id": brand_id(client, auth), "phone": "(587) 555-0199 ext 4", "status": "temporarily_closed"})
     assert r.status_code == 200
     assert r.json()["phone"] == "(587) 555-0199 ext. 4"
     log = client.get("/api/audit", headers=auth).json()
@@ -144,7 +155,7 @@ def test_archive_and_restore(client, auth):
     archived = client.get("/api/locations?archived=true", headers=auth).json()
     assert [a["id"] for a in archived] == [loc["id"]]
     # archived ones cannot be edited, and their name can be used again
-    assert client.put(f"/api/locations/{loc['id']}", headers=auth, json=LOC).status_code == 409
+    assert client.put(f"/api/locations/{loc['id']}", headers=auth, json={**LOC, "brand_id": brand_id(client, auth)}).status_code == 409
     other = add(client, auth)
     r = client.post(f"/api/locations/{loc['id']}/restore", headers=auth)
     assert r.status_code == 409  # two active locations with the same name
@@ -169,8 +180,8 @@ def test_export_csv(client, auth):
     r = client.get("/api/locations/export.csv", headers=auth)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     lines = r.text.strip().splitlines()
-    assert lines[0].startswith("Location,City or town,Province,Address")
-    assert "Kensington,Calgary,AB" in lines[1] and "Drive-thru" in lines[1]
+    assert lines[0].startswith("Brand,Location,City or town,Province,Address")
+    assert "Between the Buns,Kensington,Calgary,AB" in lines[1] and "Drive-thru" in lines[1]
 
 
 def test_unknown_location(client, auth):
@@ -209,7 +220,7 @@ def test_add_admin_and_turn_off(client, auth):
 def test_audit_never_holds_passwords(client, auth):
     client.post("/api/people", headers=auth, json={
         "name": "Jo", "email": "jo@example.com", "role": "staff", "password": "jo-password-123",
-        "location_ids": [add(client, auth)["id"]]})
+        "brand_id": brand_id(client, auth), "location_ids": [add(client, auth)["id"]]})
     jo_id = [a for a in client.get("/api/people", headers=auth).json()
              if a["email"] == "jo@example.com"][0]["id"]
     client.patch(f"/api/people/{jo_id}", headers=auth, json={"password": "secret-reset-999"})

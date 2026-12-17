@@ -18,19 +18,39 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-ROLES = {"admin": "Admin", "manager": "Manager", "staff": "Staff"}
+# "admin" runs the platform (every brand). The others belong to one brand and work at the
+# locations they are given.
+ROLES = {"admin": "Admin", "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
+         "staff": "Staff"}
+BRAND_ROLES = ("owner", "manager", "supervisor", "staff")
+
+
+class Brand(Base):
+    """A restaurant brand on the platform, e.g. Between the Buns. Its people see its name,
+    logo and colour after they sign in."""
+    __tablename__ = "brands"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    colour: Mapped[str] = mapped_column(String(7), default="#e8a317")
+    logo: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
+    logo_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class User(Base):
-    """A person who can sign in. Admins run the brand and see every location; managers and
-    staff see only the locations they are assigned to. (The table is still called "admins"
-    because the first version had admins only.)"""
+    """A person who can sign in. Admins run the platform and see every brand; everyone else
+    belongs to one brand and sees only the locations they are given. (The table is still
+    called "admins" because the first version had admins only.)"""
     __tablename__ = "admins"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="admin")
+    brand_id: Mapped[Optional[str]] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
@@ -55,9 +75,10 @@ class AuthSession(Base):
 
 
 class Location(Base):
-    """A Between the Buns restaurant."""
+    """A restaurant of a brand."""
     __tablename__ = "locations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[Optional[str]] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(200))
     city: Mapped[str] = mapped_column(String(120), index=True)  # city or town
     province: Mapped[str] = mapped_column(String(2), default="AB")

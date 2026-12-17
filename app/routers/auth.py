@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..config import LOCK_MINUTES, MAX_FAILED_LOGINS, SESSION_HOURS
 from ..db import get_db
-from ..deps import current_user, is_admin, my_location_ids
-from ..models import ROLES, AuthSession, Location, User, utcnow
+from ..deps import brand_open, can_manage, current_user, is_admin, my_location_ids
+from ..config import PLATFORM_NAME
+from ..models import ROLES, AuthSession, Brand, Location, User, utcnow
 from ..phase1 import MODULES, enabled_map
+from .brands import logo_url
 from ..security import hash_password, new_token, token_hash, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -34,8 +36,12 @@ def me_out(db: Session, a: User) -> dict:
                       .order_by(Location.city, Location.name)) if ids else []
     on = enabled_map(db)
     role = a.role or "admin"
+    brand = db.get(Brand, a.brand_id) if a.brand_id and not is_admin(a) else None
     return {"id": a.id, "email": a.email, "name": a.name, "role": role,
             "role_name": ROLES.get(role, role), "is_admin": is_admin(a),
+            "can_manage": can_manage(a), "platform": PLATFORM_NAME,
+            "brand": {"id": brand.id, "name": brand.name, "colour": brand.colour,
+                      "logo_url": logo_url(brand)} if brand else None,
             "locations": [{"id": l.id, "name": l.name, "city": l.city,
                            "modules": [m["key"] for m in MODULES if l.id in on.get(m["key"], ())]}
                           for l in locs]}
@@ -49,7 +55,8 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     if admin and admin.locked_until and admin.locked_until > now:
         mins = int((admin.locked_until - now).total_seconds() // 60) + 1
         raise HTTPException(429, f"Too many wrong passwords. Try again in {mins} minute(s).")
-    if not admin or not admin.active or not verify_password(body.password, admin.password_hash):
+    if not admin or not admin.active or not verify_password(body.password, admin.password_hash) \
+            or not brand_open(db, admin):
         if admin:
             admin.failed_logins = (admin.failed_logins or 0) + 1
             if admin.failed_logins >= MAX_FAILED_LOGINS:

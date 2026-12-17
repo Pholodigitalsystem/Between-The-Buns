@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#4a2c17">
+  <meta name="theme-color" content="#1f4e79">
   <meta name="robots" content="noindex, nofollow">
-  <title>Between the Buns</title>
+  <title>Restaurant Digital System</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -16,8 +16,8 @@
     <form id="login-form" class="card login-card" autocomplete="on">
       <div class="brand-block">
         <img src="/icon.svg" alt="" class="logo-lg">
-        <h1>Between the Buns</h1>
-        <p class="muted">Admin portal</p>
+        <h1 id="platform-name">Restaurant Digital System</h1>
+        <p class="muted">Sign in with the email and password you were given</p>
       </div>
       <div id="setup-note" class="note warn" hidden>
         No admin account yet. In Vercel, add the settings <b>ADMIN_EMAIL</b> and
@@ -33,7 +33,7 @@
   <!-- Portal -->
   <div id="app-view" hidden>
     <header class="topbar">
-      <div class="brand"><img src="/icon.svg" alt="" class="logo"><span>Between the Buns</span></div>
+      <div id="identity" class="brand"><img src="/icon.svg" alt="" class="logo"><span>Restaurant Digital System</span></div>
       <nav id="nav"></nav>
       <button id="logout" class="btn ghost small" type="button">Sign out</button>
     </header>
@@ -44,9 +44,10 @@
   <dialog id="loc-dialog">
     <form id="loc-form" method="dialog" novalidate>
       <h2 id="loc-title">Add location</h2>
+      <input type="hidden" name="brand_id">
       <div class="grid">
         <label class="span2">Location name<input name="name" required maxlength="200"
-          placeholder="e.g. Between the Buns – Kensington"></label>
+          placeholder="e.g. Kensington"></label>
         <label>City or town<input name="city" required maxlength="120" placeholder="e.g. Calgary"></label>
         <label>Province<select name="province"></select></label>
         <label class="span2">Street address<input name="address" required maxlength="300"

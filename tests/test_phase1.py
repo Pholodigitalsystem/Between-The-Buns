@@ -5,15 +5,16 @@ import pytest
 
 from app import cash
 from tests.conftest import login
-from tests.test_portal import LOC, add
+from tests.test_portal import LOC, add, brand_id
 
 TODAY = date.today().isoformat()
 
 
-def person(client, auth, role, email, loc_ids):
+def person(client, auth, role, email, loc_ids, brand="Between the Buns"):
     r = client.post("/api/people", headers=auth, json={
         "name": email.split("@")[0].title(), "email": email, "role": role,
-        "password": "team-password-1", "location_ids": loc_ids})
+        "brand_id": brand_id(client, auth, brand), "password": "team-password-1",
+        "location_ids": loc_ids})
     assert r.status_code == 200, r.text
     return login(client, email, "team-password-1")
 
@@ -60,7 +61,7 @@ def test_phase_lists_all_14_modules_only_cash_out_ready(client, auth):
 def test_modules_waiting_for_sop_cannot_be_turned_on(client, auth):
     loc = add(client, auth)
     r = turn_on(client, auth, loc["id"], module="checklist")
-    assert r.status_code == 409 and "waiting for its Between the Buns SOP" in r.json()["detail"]
+    assert r.status_code == 409 and "waiting for its SOP" in r.json()["detail"]
     assert turn_on(client, auth, loc["id"], module="nope").status_code == 404
     assert turn_on(client, auth, "nope").status_code == 404
 
@@ -83,6 +84,7 @@ def test_only_admins_set_up_modules_and_see_admin_pages(client, shop):
         assert client.get("/api/people", headers=h).status_code == 403
         assert client.get("/api/audit", headers=h).status_code == 403
         assert client.post("/api/locations", headers=h, json=LOC).status_code == 403
+        assert client.get("/api/brands", headers=h).status_code == 403
 
 
 def test_team_sees_only_their_locations_and_modules(client, shop):
@@ -104,8 +106,14 @@ def test_team_sees_only_their_locations_and_modules(client, shop):
 
 def test_people_rules(client, auth):
     loc = add(client, auth)
+    btb = brand_id(client, auth)
     r = client.post("/api/people", headers=auth, json={
-        "name": "No Loc", "email": "n@example.com", "role": "staff", "password": "team-password-1"})
+        "name": "No Brand", "email": "n@example.com", "role": "staff", "password": "team-password-1",
+        "location_ids": [loc["id"]]})
+    assert r.status_code == 422 and "brand" in r.json()["detail"]
+    r = client.post("/api/people", headers=auth, json={
+        "name": "No Loc", "email": "n@example.com", "role": "staff", "brand_id": btb,
+        "password": "team-password-1"})
     assert r.status_code == 422 and "at least one location" in r.json()["detail"]
     r = client.post("/api/people", headers=auth, json={
         "name": "X", "email": "x@example.com", "role": "boss", "password": "team-password-1",
@@ -117,12 +125,12 @@ def test_people_rules(client, auth):
     assert r.status_code == 422 and "own admin role" in r.json()["detail"]
     r = client.post("/api/people", headers=auth, json={
         "name": "Mo", "email": "mo@example.com", "role": "staff", "password": "team-password-1",
-        "location_ids": [loc["id"]]})
+        "brand_id": btb, "location_ids": [loc["id"]]})
     mo = r.json()
     r = client.patch(f"/api/people/{mo['id']}", headers=auth, json={"role": "manager"})
     assert r.json()["role"] == "manager" and r.json()["location_ids"] == [loc["id"]]
     r = client.patch(f"/api/people/{mo['id']}", headers=auth, json={"role": "admin"})
-    assert r.json()["location_ids"] == []
+    assert r.json()["location_ids"] == [] and r.json()["brand_id"] is None
 
 
 def test_old_accounts_without_a_role_are_admins(client, auth):

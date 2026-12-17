@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#4a2c17"/>
-  <path d="M12 30c0-10 9-16 20-16s20 6 20 16z" fill="#e8a317"/>
-  <circle cx="24" cy="22" r="1.6" fill="#fff4d6"/><circle cx="32" cy="19" r="1.6" fill="#fff4d6"/>
-  <circle cx="40" cy="22" r="1.6" fill="#fff4d6"/>
-  <rect x="10" y="32" width="44" height="5" rx="2.5" fill="#6aa84f"/>
-  <rect x="11" y="37" width="42" height="6" rx="3" fill="#8b4513"/>
-  <path d="M12 45h40c0 4-4 7-9 7H21c-5 0-9-3-9-7z" fill="#e8a317"/>
+  <rect width="64" height="64" rx="14" fill="#1f4e79"/>
+  <rect x="16" y="13" width="32" height="40" rx="5" fill="#fff"/>
+  <rect x="25" y="9" width="14" height="8" rx="3" fill="#d2dce4"/>
+  <path d="M21 27l3 3 5-6" fill="none" stroke="#1f4e79" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="32" y="25.5" width="11" height="3" rx="1.5" fill="#8fa7bd"/>
+  <path d="M21 39l3 3 5-6" fill="none" stroke="#1f4e79" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="32" y="37.5" width="11" height="3" rx="1.5" fill="#8fa7bd"/>
 </svg>

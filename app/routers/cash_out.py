@@ -3,7 +3,8 @@
 Who can do what
 - Staff: make and submit their own cash outs, accept or question another person's cash out
   at handover, and add purchases, wastage and staff meals (their own can be changed for 24 hours).
-- Managers (at their locations) and admins: all of that, plus approve or send back cash outs,
+- Supervisors: the same as staff (until the Between the Buns SOP says otherwise).
+- Owners and managers (at their locations) and admins: all of that, plus approve or send back cash outs,
   give the reason when a purchase has no bill, change and delete entries.
 """
 import base64
@@ -21,8 +22,8 @@ from .. import cash
 from ..audit import audit
 from ..config import CASH_VARIANCE_ALERT
 from ..db import get_db
-from ..deps import current_user, is_admin, my_location_ids
-from ..models import Location, Photo, Record, User, utcnow
+from ..deps import can_manage, current_user, is_admin, my_location_ids
+from ..models import Brand, Location, Photo, Record, User, utcnow
 from ..phase1 import is_on
 
 router = APIRouter(prefix="/api", tags=["cash out"])
@@ -227,7 +228,7 @@ def _location(db: Session, user: User, location_id: str) -> Location:
 
 
 def _is_manager(user: User) -> bool:
-    return is_admin(user) or user.role == "manager"
+    return can_manage(user)
 
 
 def _kind(kind: str) -> str:
@@ -340,9 +341,11 @@ def _may_change(user: User, r: Record) -> None:
 @router.get("/cash-out/locations")
 def cash_out_locations(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ids = [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
-    locs = db.scalars(select(Location).where(Location.id.in_(ids))
-                      .order_by(Location.city, Location.name)) if ids else []
-    return {"locations": [{"id": l.id, "name": l.name, "city": l.city} for l in locs],
+    rows = db.execute(select(Location, Brand.name).join(Brand, Brand.id == Location.brand_id)
+                      .where(Location.id.in_(ids))
+                      .order_by(Brand.name, Location.city, Location.name)).all() if ids else []
+    return {"locations": [{"id": l.id, "name": l.name, "city": l.city, "brand_name": bn}
+                          for l, bn in rows],
             "is_manager": _is_manager(user), "user_id": user.id,
             "variance_alert": CASH_VARIANCE_ALERT, "edit_hours": EDIT_HOURS,
             "denominations": [{"key": k, "value": v} for k, v in cash.DENOMINATIONS],

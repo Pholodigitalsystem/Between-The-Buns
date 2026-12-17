@@ -1,13 +1,15 @@
-/* Between the Buns: admin portal and Phase 1 Task Management. Plain JavaScript, no build step.
-   Module screens are in their own files (cash-out.js). */
+/* Restaurant Digital System: the platform admin (brands, their locations and people) and
+   Phase 1 Task Management. Plain JavaScript, no build step. Module screens have their own
+   files (cash-out.js). People of a brand see that brand's name, logo and colour. */
 "use strict";
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const state = { me: null, options: null, filter: { q: "", status: "", archived: false } };
-let token = localStorage.getItem("btb_token") || "";
+const PLATFORM_COLOUR = "#1f4e79";
+const state = { me: null, options: null, platform: "Restaurant Digital System", filters: {} };
+let token = localStorage.getItem("rds_token") || localStorage.getItem("btb_token") || "";
 
 /* ---------- API ---------- */
 async function api(path, opts = {}) {
@@ -64,15 +66,70 @@ function modal(title, html, { wide = false } = {}) {
   return d;
 }
 
+function fillSelect(sel, obj, label = (k, v) => v) {
+  sel.innerHTML = Object.entries(obj).map(([k, v]) =>
+    `<option value="${esc(k)}">${esc(label(k, v))}</option>`).join("");
+}
+
+/* ---------- Look: platform blue for admins, the brand's colour and logo for its people ---------- */
+function applyTheme(hex) {
+  const n = parseInt((hex || PLATFORM_COLOUR).slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const hx = (v) => "#" + v.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
+  const mix = (t, base = c) => base.map((x) => x + (255 - x) * t);
+  const toward = (a, g, t) => a.map((x) => x + (g - x) * t);
+  const shade = (f) => hx(c.map((x) => x * f));
+  const lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+  const set = (k, v) => document.documentElement.style.setProperty(k, v);
+  set("--bun", hx(c));
+  set("--bun-dark", shade(0.8));
+  set("--on-bun", lum > 0.6 ? shade(0.3) : "#ffffff");
+  set("--brown", shade(lum > 0.5 ? 0.32 : 0.55));
+  set("--brown-2", shade(lum > 0.5 ? 0.45 : 0.7));
+  set("--cream", hx(mix(0.95)));
+  set("--tint", hx(mix(0.9)));
+  set("--tint-2", hx(mix(0.8)));
+  set("--line", hx(toward(mix(0.8), 221, 0.5)));
+  set("--input-line", hx(toward(mix(0.6), 200, 0.5)));
+}
+
+const initials = (name) => (name || "?").split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w))
+  .filter((w, i, a) => a.length < 3 || !/^(the|of|and|&)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+
+/** Dark text on a light colour, white text on a dark one. */
+function onColour(hex) {
+  const n = parseInt((hex || PLATFORM_COLOUR).slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 > 0.6
+    ? "#" + c.map((x) => Math.round(x * 0.3).toString(16).padStart(2, "0")).join("") : "#ffffff";
+}
+
+/** A brand's logo, or its initials on its colour when there is no logo. */
+function brandMark(b, cls = "mark") {
+  const colour = /^#[0-9a-f]{6}$/i.test(b.colour || "") ? b.colour : PLATFORM_COLOUR;
+  return b.logo_url ? `<img class="${cls} logo-img" src="${esc(b.logo_url)}" alt="${esc(b.name)} logo">`
+    : `<span class="${cls}" style="background:${colour};color:${onColour(colour)}">${esc(initials(b.name))}</span>`;
+}
+
+function setIdentity() {
+  const b = state.me?.brand;
+  applyTheme(b ? b.colour : PLATFORM_COLOUR);
+  $("#identity").innerHTML = b ? `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`
+    : `<img src="/icon.svg" alt="" class="logo"><span>${esc(state.platform)}</span>`;
+  document.title = b ? b.name : state.platform;
+}
+
 /* ---------- Sign in / out ---------- */
 async function showLogin() {
+  applyTheme(PLATFORM_COLOUR);
   $("#app-view").hidden = true;
   $("#login-view").hidden = false;
   const note = $("#setup-note");
   note.innerHTML = note.dataset.text || (note.dataset.text = note.innerHTML);
   try {
     const h = await fetch("/api/health").then((r) => r.json());
-    if (h.problem) note.textContent = "The portal cannot start yet. " + h.problem;
+    if (h.platform) { state.platform = h.platform; $("#platform-name").textContent = h.platform; document.title = h.platform; }
+    if (h.problem) note.textContent = "The system cannot start yet. " + h.problem;
     else if (h.setup_problem) note.append(Object.assign(document.createElement("p"), { textContent: h.setup_problem }));
     note.hidden = !!h.admin_ready && !h.problem;
   } catch (_) {}
@@ -81,6 +138,8 @@ async function showLogin() {
 
 function signedOut() {
   token = "";
+  $("#toast").className = "";
+  localStorage.removeItem("rds_token");
   localStorage.removeItem("btb_token");
   state.me = null;
   showLogin();
@@ -95,8 +154,10 @@ $("#login-form").addEventListener("submit", async (e) => {
     const r = await api("/api/auth/login", { method: "POST",
       body: { email: f.email.value, password: f.password.value } });
     token = r.token;
-    localStorage.setItem("btb_token", token);
+    localStorage.setItem("rds_token", token);
+    localStorage.removeItem("btb_token");
     f.reset();
+    location.hash = "";
     await start();
   } catch (ex) {
     err.textContent = ex.message;
@@ -112,32 +173,32 @@ $("#logout").addEventListener("click", async () => {
 });
 
 /* ---------- Routing ---------- */
-const views = { locations: viewLocations, people: viewPeople, "task-management": viewTaskManagement,
-  activity: viewActivity, account: viewAccount };
+const views = { brands: viewBrands, brand: viewBrand, people: viewPeople,
+  "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount };
+const ADMIN_ONLY = new Set(["brands", "brand", "people", "activity"]);
 const NAV = [
-  { view: "locations", label: "Locations", admin: true },
+  { view: "brands", label: "Brands", admin: true },
   { view: "people", label: "People", admin: true },
   { view: "task-management", label: "Task Management" },
   { view: "activity", label: "Activity", admin: true },
   { view: "account", label: "My account" },
 ];
 
-function homeView() { return state.me.is_admin ? "locations" : "task-management"; }
+function homeView() { return state.me.is_admin ? "brands" : "task-management"; }
 
 async function route() {
   if (!state.me) return;
   const [name, ...rest] = (location.hash || "#" + homeView()).slice(1).split("/");
-  let view = views[name];
-  const navItem = NAV.find((n) => n.view === name);
-  if (!view || (navItem && navItem.admin && !state.me.is_admin)) {
+  const view = views[name];
+  if (!view || (ADMIN_ONLY.has(name) && !state.me.is_admin)) {
     location.replace("#" + homeView());
     return;
   }
-  const navName = views[name].module ? "task-management" : name;
+  const navName = view.module ? "task-management" : name === "brand" ? "brands" : name;
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === navName));
   const box = $("#content");
   try {
-    await view(box, ...rest);
+    await view(box, ...rest.map(decodeURIComponent));
   } catch (ex) {
     box.innerHTML = `<p class="error">${esc(ex.message)}</p>`;
   }
@@ -146,9 +207,11 @@ window.addEventListener("hashchange", route);
 
 async function start() {
   state.me = await api("/api/auth/me");
+  state.platform = state.me.platform || state.platform;
   if (!state.options) state.options = await api("/api/locations/options");
   fillSelect($("#loc-form [name=province]"), state.options.provinces, (k, v) => `${v} (${k})`);
   fillSelect($("#loc-form [name=status]"), state.options.statuses);
+  setIdentity();
   $("#nav").innerHTML = NAV.filter((n) => !n.admin || state.me.is_admin)
     .map((n) => `<a href="#${n.view}" data-view="${n.view}">${esc(n.label)}</a>`).join("");
   $("#login-view").hidden = true;
@@ -156,79 +219,192 @@ async function start() {
   route();
 }
 
-function fillSelect(sel, obj, label = (k, v) => v) {
-  sel.innerHTML = Object.entries(obj).map(([k, v]) =>
-    `<option value="${esc(k)}">${esc(label(k, v))}</option>`).join("");
+/* ---------- Brands ---------- */
+async function viewBrands(box) {
+  const f = state.filters.brands || (state.filters.brands = { archived: false });
+  const brands = await api(`/api/brands?archived=${f.archived}`);
+  box.innerHTML = `
+    <div class="page-head"><h1>${f.archived ? "Archived brands" : "Brands"}</h1><span class="grow"></span>
+      ${f.archived ? "" : '<button id="add-brand" class="btn primary" type="button">+ Add brand</button>'}</div>
+    <div class="toolbar"><p class="muted grow">Each brand has its own locations and people. Its people see
+      the brand's name, logo and colour when they sign in, and only their own locations.</p>
+      <label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label></div>
+    ${brands.length ? `<div class="brand-grid">${brands.map((b) => `
+      <a class="brand-card card" href="#brand/${esc(b.id)}">
+        ${brandMark(b, "mark big")}
+        <div><h3>${esc(b.name)}</h3>
+          <div class="muted small">${b.locations} location${b.locations === 1 ? "" : "s"} · ${b.people} ${b.people === 1 ? "person" : "people"}</div></div>
+      </a>`).join("")}</div>`
+      : `<div class="table-wrap"><div class="empty">${f.archived ? "No archived brands."
+        : "No brands yet. Click <b>+ Add brand</b> to add your first brand, for example Between the Buns."}</div></div>`}`;
+  $("#add-brand", box)?.addEventListener("click", () => brandDialog(null, (b) => { location.hash = `#brand/${b.id}`; }));
+  $("#show-archived", box).addEventListener("change", (e) => { f.archived = e.target.checked; viewBrands(box); });
 }
 
-/* ---------- Locations ---------- */
-async function viewLocations(box) {
-  const f = state.filter;
-  const all = await api("/api/locations?archived=" + f.archived);
+async function viewBrand(box, brandId, tab = "locations") {
+  const b = await api(`/api/brands/${brandId}`);
+  const tabs = { locations: "Locations", people: "People", modules: "Modules" };
+  if (!tabs[tab]) tab = "locations";
+  box.innerHTML = `
+    <div class="crumbs"><a href="#brands">Brands</a> › ${esc(b.name)}</div>
+    <div class="brand-head">${brandMark(b, "mark big")}
+      <div class="grow"><h1>${esc(b.name)}</h1>
+        <div class="muted small">${b.locations} location${b.locations === 1 ? "" : "s"} · ${b.people} ${b.people === 1 ? "person" : "people"}
+          ${b.archived ? ' · <span class="badge off">Archived</span>' : ""}</div></div>
+      <button id="edit-brand" class="btn ghost" type="button">Edit brand</button></div>
+    ${b.archived ? `<div class="note warn">This brand is archived: its people cannot sign in and its locations are
+      hidden. <button id="restore-brand" class="btn small primary" type="button">Restore</button></div>` : ""}
+    <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, v]) =>
+      `<a role="tab" href="#brand/${esc(b.id)}/${k}" class="${k === tab ? "active" : ""}">${esc(v)}</a>`).join("")}</div>
+    <div id="brand-tab"></div>`;
+  $("#edit-brand", box).addEventListener("click", () => brandDialog(b, () => route()));
+  $("#restore-brand", box)?.addEventListener("click", async () => {
+    try { await api(`/api/brands/${b.id}/restore`, { method: "POST" }); toast("Brand restored"); route(); }
+    catch (ex) { toast(ex.message, true); }
+  });
+  const inner = $("#brand-tab", box);
+  if (tab === "locations") await renderLocations(inner, b);
+  else if (tab === "people") await renderPeople(inner, b);
+  else await renderModules(inner, b.id);
+}
+
+function brandDialog(b, done) {
+  const d = modal(b ? `Edit ${b.name}` : "Add a brand", `
+    <form class="grid" novalidate>
+      <label class="span2">Brand name<input name="name" required maxlength="120" value="${esc(b?.name)}"
+        placeholder="e.g. Between the Buns"></label>
+      <div class="span2 logo-row">
+        <div class="logo-preview">${b ? brandMark(b, "mark big") : '<span class="mark big empty-mark">Logo</span>'}</div>
+        <div><b>Logo</b> <span class="opt">(optional)</span>
+          <p class="muted small">A square picture works best. It is made smaller before it is saved.</p>
+          <label class="btn small ghost file">Choose logo<input type="file" accept="image/*" hidden></label>
+          ${b?.logo_url ? '<button class="btn small danger-ghost" type="button" data-remove-logo>Remove logo</button>' : ""}
+        </div></div>
+      <label>Brand colour<input name="colour" type="color" value="${esc(b?.colour || "#e8a317")}"></label>
+      <p class="muted small">Its people see this colour, and the logo, after they sign in.</p>
+      <label class="span2">Notes <span class="opt">(optional)</span><textarea name="notes" rows="2" maxlength="5000">${esc(b?.notes)}</textarea></label>
+      <p class="error span2" hidden></p>
+      <div class="actions span2">
+        ${b && !b.archived ? '<button class="btn danger-ghost" type="button" data-archive>Archive brand</button>' : ""}
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" data-cancel>Cancel</button>
+        <button class="btn primary" type="submit">${b ? "Save" : "Add brand"}</button></div>
+    </form>`);
+  const f = d.querySelector("form"), err = f.querySelector(".error");
+  const fail = (m) => { err.textContent = m; err.hidden = false; };
+  let logo = null, removeLogo = false;
+  f.querySelector("[data-cancel]").addEventListener("click", () => d.close());
+  f.querySelector("input[type=file]").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      logo = await shrinkImage(file, 512, "image/png");
+      removeLogo = false;
+      f.querySelector(".logo-preview").innerHTML = `<img class="mark big logo-img" src="${logo}" alt="New logo">`;
+    } catch (ex) { fail(ex.message); }
+  });
+  f.querySelector("[data-remove-logo]")?.addEventListener("click", () => {
+    logo = null;
+    removeLogo = true;
+    f.querySelector(".logo-preview").innerHTML = '<span class="mark big empty-mark">Logo</span>';
+  });
+  f.querySelector("[data-archive]")?.addEventListener("click", async () => {
+    if (!confirm(`Archive ${b.name}? Its people will not be able to sign in, and its locations are hidden. Nothing is deleted; you can restore it.`)) return;
+    try { await api(`/api/brands/${b.id}/archive`, { method: "POST" }); d.close(); toast("Brand archived"); location.hash = "#brands"; }
+    catch (ex) { fail(ex.message); }
+  });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { name: f.querySelector("[name=name]").value, colour: f.colour.value, notes: f.notes.value };
+    try {
+      let saved = b ? await api(`/api/brands/${b.id}`, { method: "PUT", body })
+        : await api("/api/brands", { method: "POST", body });
+      if (logo) saved = await api(`/api/brands/${saved.id}/logo`, { method: "PUT", body: { data_url: logo } });
+      else if (removeLogo) saved = await api(`/api/brands/${saved.id}/logo`, { method: "DELETE" });
+      d.close();
+      toast(b ? "Brand saved" : "Brand added");
+      done(saved);
+    } catch (ex) { fail(ex.message); }
+  });
+}
+
+/** Make a picture smaller (and drop anything that is not the picture itself). */
+async function shrinkImage(file, maxSide, type = "image/jpeg", maxChars = 520000) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => bad(new Error("That file is not a picture"));
+      i.src = url;
+    });
+    let scale = Math.min(1, maxSide / Math.max(img.naturalWidth || maxSide, img.naturalHeight || maxSide));
+    for (let tries = 0; tries < 6; tries++) {
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round((img.naturalWidth || maxSide) * scale));
+      c.height = Math.max(1, Math.round((img.naturalHeight || maxSide) * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL(type, 0.8);
+      if (out.length <= maxChars) return out;
+      scale *= 0.75;
+    }
+    throw new Error("That picture is too large");
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- Locations of a brand ---------- */
+async function renderLocations(box, brand) {
+  const f = state.filters[brand.id] || (state.filters[brand.id] = { q: "", status: "", archived: false });
+  const all = await api(`/api/locations?brand_id=${brand.id}&archived=${f.archived}`);
   const counts = { all: all.length };
   for (const s of Object.keys(state.options.statuses)) counts[s] = all.filter((l) => l.status === s).length;
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = all.filter((l) => (!f.status || l.status === f.status) &&
     words.every((w) => [l.name, l.city, l.province, l.address, l.postal_code, l.phone,
       l.contact_name, l.contact_email, l.notes].join(" ").toLowerCase().includes(w)));
-
   const statChip = (key, label) =>
     `<button class="stat ${f.status === key ? "on" : ""}" data-status="${key}" type="button">
        <b>${counts[key || "all"]}</b><span>${esc(label)}</span></button>`;
+  const redraw = () => renderLocations(box, brand);
 
   box.innerHTML = `
-    <div class="page-head">
-      <h1>${f.archived ? "Archived locations" : "Restaurant locations"}</h1>
-      <span class="grow"></span>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search name, city, address, contact…" value="${esc(f.q)}">
+      <label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label>
       <button id="export" class="btn ghost" type="button">Export CSV</button>
-      ${f.archived ? "" : `<button id="add-loc" class="btn primary" type="button">+ Add location</button>`}
+      ${f.archived || brand.archived ? "" : `<button id="add-loc" class="btn primary" type="button">+ Add location</button>`}
     </div>
     <div class="stats">
       ${statChip("", f.archived ? "Archived" : "All locations")}
       ${Object.entries(state.options.statuses).map(([k, v]) => statChip(k, v)).join("")}
     </div>
-    <div class="toolbar">
-      <input id="search" type="search" placeholder="Search name, city, address, contact…" value="${esc(f.q)}">
-      <label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label>
-    </div>
-    <div class="table-wrap">${rows.length ? locTable(rows) : `<div class="empty">${emptyText(all.length)}</div>`}</div>`;
+    <div class="table-wrap">${rows.length ? locTable(rows) : `<div class="empty">${
+      f.archived ? "No archived locations." : all.length ? "No locations match your search."
+      : `No locations yet. Click <b>+ Add location</b> to add the first ${esc(brand.name)} restaurant.`}</div>`}</div>`;
 
   $("#search", box).addEventListener("input", (e) => {
     f.q = e.target.value;
-    clearTimeout(viewLocations.t);
-    viewLocations.t = setTimeout(async () => {
-      await viewLocations(box);
+    clearTimeout(renderLocations.t);
+    renderLocations.t = setTimeout(async () => {
+      await redraw();
       const s = $("#search", box);
       s.focus();
       s.setSelectionRange(s.value.length, s.value.length);
     }, 200);
   });
-  $("#show-archived", box).addEventListener("change", (e) => {
-    f.archived = e.target.checked;
-    f.status = "";
-    viewLocations(box);
-  });
-  box.querySelectorAll(".stat").forEach((b) => b.addEventListener("click", () => {
-    f.status = b.dataset.status;
-    viewLocations(box);
-  }));
-  $("#add-loc", box)?.addEventListener("click", () => openLocation(null));
-  $("#export", box).addEventListener("click", exportCsv);
+  $("#show-archived", box).addEventListener("change", (e) => { f.archived = e.target.checked; f.status = ""; redraw(); });
+  box.querySelectorAll(".stat").forEach((b) => b.addEventListener("click", () => { f.status = b.dataset.status; redraw(); }));
+  $("#add-loc", box)?.addEventListener("click", () => openLocation(null, brand));
+  $("#export", box).addEventListener("click", () => exportCsv(brand));
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () =>
-    openLocation(all.find((l) => l.id === b.dataset.edit))));
+    openLocation(all.find((l) => l.id === b.dataset.edit), brand)));
   box.querySelectorAll("[data-restore]").forEach((b) => b.addEventListener("click", async () => {
     try {
       await api(`/api/locations/${b.dataset.restore}/restore`, { method: "POST" });
       toast("Location restored");
-      viewLocations(box);
+      redraw();
     } catch (ex) { toast(ex.message, true); }
   }));
-}
-
-function emptyText(total) {
-  if (state.filter.archived) return "No archived locations.";
-  if (!total) return "No locations yet. Click <b>+ Add location</b> to add your first restaurant.";
-  return "No locations match your search.";
 }
 
 function locTable(rows) {
@@ -253,14 +429,15 @@ function locTable(rows) {
 const dlg = $("#loc-dialog"), form = $("#loc-form");
 let editing = null;
 
-function openLocation(loc) {
+function openLocation(loc, brand) {
   editing = loc;
   form.reset();
   $("#loc-error").hidden = true;
-  $("#loc-title").textContent = loc ? "Edit location" : "Add location";
+  $("#loc-title").textContent = loc ? `Edit location · ${brand.name}` : `Add a ${brand.name} location`;
   $("#loc-archive").hidden = !loc;
   const data = loc || { province: "AB", status: "open" };
   for (const el of form.elements) if (el.name && data[el.name] !== undefined) el.value = data[el.name];
+  form.querySelector("[name=brand_id]").value = brand.id;
   dlg.showModal();
   form.querySelector("[name=name]").focus();
 }
@@ -303,12 +480,12 @@ $("#loc-archive").addEventListener("click", async () => {
   } catch (ex) { toast(ex.message, true); }
 });
 
-async function exportCsv() {
+async function exportCsv(brand) {
   try {
-    const res = await api("/api/locations/export.csv");
+    const res = await api(`/api/locations/export.csv?brand_id=${brand.id}`);
+    const name = (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "locations.csv";
     const url = URL.createObjectURL(await res.blob());
-    const a = Object.assign(document.createElement("a"),
-      { href: url, download: "between-the-buns-locations.csv" });
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
     document.body.append(a);
     a.click();
     a.remove();
@@ -317,55 +494,75 @@ async function exportCsv() {
 }
 
 /* ---------- People ---------- */
+const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "admin"];
+const ROLE_NAMES = { admin: "Admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff" };
 const ROLE_HELP = {
-  admin: "Sees every location, sets up locations, people and modules.",
-  manager: "Works at the chosen locations; approves cash outs and fixes entries.",
-  staff: "Works at the chosen locations; enters cash outs, purchases, wastage and meals.",
+  staff: "Works at the chosen locations: does cash outs, purchases, wastage and staff meals.",
+  supervisor: "Runs shifts at the chosen locations. In Cash Out the same as staff for now.",
+  manager: "Runs the chosen locations: approves cash outs, fixes and deletes entries.",
+  owner: "Owns the chosen locations: the same rights as a manager there.",
+  admin: "Runs the whole platform: every brand, location, person and module. Not linked to one brand.",
 };
 
 async function viewPeople(box) {
-  const [people, locs] = await Promise.all([api("/api/people"), api("/api/locations")]);
-  const locName = Object.fromEntries(locs.map((l) => [l.id, l.name]));
+  const f = state.filters.people || (state.filters.people = { brand: "" });
+  const brands = await api("/api/brands");
   box.innerHTML = `
     <div class="page-head"><h1>People</h1><span class="grow"></span>
-      <button id="add-person" class="btn primary" type="button">+ Add person</button></div>
-    <p class="muted">Admins see everything. Managers and staff only see the locations you give them,
-      and only the modules turned on there in Task Management.</p>
-    <div class="table-wrap"><table class="cards"><thead><tr>
-      <th>Name</th><th>Role</th><th>Locations</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+      <select id="people-brand" aria-label="Brand"><option value="">All brands and admins</option>
+        ${brands.map((b) => `<option value="${esc(b.id)}" ${f.brand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
+    <div id="people-list"></div>`;
+  $("#people-brand", box).addEventListener("change", (e) => { f.brand = e.target.value; viewPeople(box); });
+  await renderPeople($("#people-list", box), brands.find((b) => b.id === f.brand) || null, brands);
+}
+
+/** People of one brand (brand given), or everyone (brand null). */
+async function renderPeople(box, brand, brands = null) {
+  const people = await api(`/api/people${brand ? `?brand_id=${brand.id}` : ""}`);
+  brands = brands || await api("/api/brands");
+  const locs = await api(`/api/locations${brand ? `?brand_id=${brand.id}` : ""}`);
+  const locName = Object.fromEntries(locs.map((l) => [l.id, l.name]));
+  box.innerHTML = `
+    <div class="toolbar"><p class="muted grow">${brand ? `People of ${esc(brand.name)}. They only see their own locations
+      and the modules turned on there.` : "Admins run the platform. Everyone else belongs to one brand and sees only their own locations."}</p>
+      <button class="btn primary" type="button" data-add>+ Add person</button></div>
+    <div class="table-wrap">${people.length ? `<table class="cards"><thead><tr>
+      <th>Name</th><th>Role</th>${brand ? "" : "<th>Brand</th>"}<th>Locations</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
       ${people.map((a) => `<tr>
         <td data-label="Name"><b>${esc(a.name)}</b>${a.id === state.me.id ? ' <span class="muted small">(you)</span>' : ""}
           <div class="sub"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div></td>
         <td data-label="Role"><span class="badge role-${esc(a.role)}">${esc(a.role_name)}</span></td>
-        <td data-label="Locations">${a.role === "admin" ? '<span class="muted">All locations</span>'
+        ${brand ? "" : `<td data-label="Brand">${a.brand_name ? esc(a.brand_name) : '<span class="muted">Platform</span>'}</td>`}
+        <td data-label="Locations">${a.role === "admin" ? '<span class="muted">Every brand</span>'
           : a.location_ids.map((id) => esc(locName[id] || "(archived)")).join(", ")}</td>
         <td data-label="Status"><span class="badge ${a.active ? "on" : "off"}">${a.active ? "Active" : "Turned off"}</span></td>
         <td data-label="Last sign-in">${esc(when(a.last_login_at))}</td>
         <td><div class="row-actions"><button class="btn small ghost" data-edit="${esc(a.id)}" type="button">Edit</button></div></td>
-      </tr>`).join("")}
-    </tbody></table></div>`;
-  $("#add-person", box).addEventListener("click", () => personDialog(null, locs, box));
+      </tr>`).join("")}</tbody></table>`
+      : `<div class="empty">No people yet. Click <b>+ Add person</b>.</div>`}</div>`;
+  const redraw = () => route(); // also refreshes the brand's people count
+  box.querySelector("[data-add]").addEventListener("click", () => personDialog(null, brands, brand, redraw));
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () =>
-    personDialog(people.find((p) => p.id === b.dataset.edit), locs, box)));
+    personDialog(people.find((p) => p.id === b.dataset.edit), brands, brand, redraw)));
 }
 
-function personDialog(p, locs, box) {
+function personDialog(p, brands, brand, done) {
   const self = p && p.id === state.me.id;
-  const d = modal(p ? `Edit ${p.name}` : "Add a person", `
+  const open = brands.filter((b) => !b.archived);
+  const startBrand = p?.brand_id || brand?.id || (open.length === 1 ? open[0].id : "");
+  const d = modal(p ? `Edit ${p.name}` : brand ? `Add a person to ${brand.name}` : "Add a person", `
     <form class="grid" novalidate>
       <label>Name<input name="name" required maxlength="200" value="${esc(p?.name)}"></label>
       <label>Email<input name="email" type="email" required maxlength="200" value="${esc(p?.email)}"
         ${p ? "disabled" : ""}></label>
       <label class="span2">Role<select name="role" ${self ? "disabled" : ""}>
-        ${["staff", "manager", "admin"].map((r) => `<option value="${r}" ${(p?.role || "staff") === r ? "selected" : ""}>
-          ${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}</select>
+        ${ROLE_ORDER.map((r) => `<option value="${r}" ${(p?.role || "staff") === r ? "selected" : ""}>${ROLE_NAMES[r]}</option>`).join("")}</select>
         <span class="muted small role-help"></span></label>
-      <fieldset class="span2 locs"><legend>Locations they work at</legend>
-        ${locs.length ? locs.map((l) => `<label class="check"><input type="checkbox" name="loc" value="${esc(l.id)}"
-          ${p?.location_ids.includes(l.id) ? "checked" : ""}> ${esc(l.name)} <span class="muted">· ${esc(l.city)}</span></label>`).join("")
-          : '<p class="muted">Add a location first.</p>'}
-      </fieldset>
-      <label class="span2">${p ? 'New password <span class="opt">(only to reset it)</span>' : "Temporary password"}
+      <label class="span2 brand-pick">Brand<select name="brand_id">
+        <option value="">Choose a brand…</option>
+        ${open.map((b) => `<option value="${esc(b.id)}" ${startBrand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>
+      <fieldset class="span2 locs"><legend>Locations they work at</legend><div class="loc-list"></div></fieldset>
+      <label class="span2">${p ? 'New password <span class="opt">(only to reset it)</span>' : "Password"}
         <input name="password" type="text" autocomplete="new-password" placeholder="At least 10 characters"></label>
       ${p && !self ? `<label class="check span2"><input type="checkbox" name="active" ${p.active ? "checked" : ""}>
         Account turned on (turning it off signs them out straight away)</label>` : ""}
@@ -374,34 +571,54 @@ function personDialog(p, locs, box) {
         <button class="btn ghost" type="button" data-cancel>Cancel</button>
         <button class="btn primary" type="submit">${p ? "Save" : "Add person"}</button></div>
     </form>
-    ${p ? "" : '<p class="muted small">Give them the password in person or by phone. They can change it under My account.</p>'}`);
+    ${p ? "" : '<p class="muted small">Give them their password in person or by phone. They can change it under My account.</p>'}`);
   const f = d.querySelector("form"), err = f.querySelector(".error");
-  const sync = () => {
-    f.querySelector(".locs").hidden = f.role.value === "admin";
-    f.querySelector(".role-help").textContent = ROLE_HELP[f.role.value];
+  const roleSel = f.querySelector("[name=role]"), brandSel = f.querySelector("[name=brand_id]");
+  const list = f.querySelector(".loc-list");
+  const loadLocs = async () => {
+    if (!brandSel.value) { list.innerHTML = '<p class="muted small">Choose the brand first.</p>'; return; }
+    const locs = await api(`/api/locations?brand_id=${brandSel.value}`);
+    const keep = brandSel.value === p?.brand_id ? p.location_ids : [];
+    list.innerHTML = locs.length ? `<label class="check"><input type="checkbox" data-all> <b>All of them</b></label>` +
+      locs.map((l) => `<label class="check"><input type="checkbox" name="loc" value="${esc(l.id)}"
+        ${keep.includes(l.id) ? "checked" : ""}> ${esc(l.name)} <span class="muted">· ${esc(l.city)}</span></label>`).join("")
+      : '<p class="muted small">This brand has no locations yet. Add one first, in Brands.</p>';
+    list.querySelector("[data-all]")?.addEventListener("change", (e) =>
+      list.querySelectorAll("[name=loc]").forEach((c) => { c.checked = e.target.checked; }));
   };
-  f.role.addEventListener("change", sync);
+  const sync = () => {
+    const admin = roleSel.value === "admin";
+    f.querySelector(".brand-pick").hidden = admin;
+    f.querySelector(".locs").hidden = admin;
+    f.querySelector(".role-help").textContent = ROLE_HELP[roleSel.value];
+  };
+  roleSel.addEventListener("change", sync);
+  brandSel.addEventListener("change", loadLocs);
   sync();
+  loadLocs();
   f.querySelector("[data-cancel]").addEventListener("click", () => d.close());
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const body = { name: f.querySelector("[name=name]").value, role: f.role.value,
-      location_ids: [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value) };
+    const role = roleSel.value;
+    const body = { name: f.querySelector("[name=name]").value, role };
+    if (role !== "admin") {
+      body.brand_id = brandSel.value || null;
+      body.location_ids = [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
+    }
     if (f.password.value) body.password = f.password.value;
     try {
       if (p) {
         if (self) delete body.role;
         if (f.active) body.active = f.active.checked;
-        if (body.role === "admin" || self && p.role === "admin") delete body.location_ids;
         await api(`/api/people/${p.id}`, { method: "PATCH", body });
       } else {
         body.email = f.email.value;
-        if (!body.password) throw new Error("Give them a temporary password (at least 10 characters)");
+        if (!body.password) throw new Error("Give them a password (at least 10 characters)");
         await api("/api/people", { method: "POST", body });
       }
       d.close();
       toast(p ? "Saved" : "Person added");
-      viewPeople(box);
+      done();
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
@@ -410,22 +627,46 @@ function personDialog(p, locs, box) {
 }
 
 /* ---------- Task Management (Phase 1) ---------- */
-async function viewTaskManagement(box) {
-  const tm = await api("/api/task-management");
-  const locs = tm.locations;
+async function viewTaskManagement(box, brandId = "") {
+  const tm = await api(`/api/task-management${brandId ? `?brand_id=${brandId}` : ""}`);
+  const admin = tm.can_set_up;
+  box.innerHTML = `
+    <div class="page-head"><h1>Task Management</h1>
+      <span class="muted">Phase ${tm.phase.number} · ${admin ? "14 modules" : "your modules"}</span>
+      <span class="grow"></span>
+      ${admin && tm.brands.length ? `<select id="tm-brand" aria-label="Brand">${tm.brands.map((b) =>
+        `<option value="${esc(b.id)}" ${b.id === tm.brand_id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>` : ""}</div>
+    <div id="tm-body"></div>`;
+  $("#tm-brand", box)?.addEventListener("change", (e) => { location.hash = `#task-management/${e.target.value}`; });
+  if (admin && !tm.brands.length) {
+    $("#tm-body", box).innerHTML = `<div class="table-wrap"><div class="empty">Add a brand and its locations first,
+      in <a href="#brands">Brands</a>.</div></div>`;
+    return;
+  }
+  renderModuleCards($("#tm-body", box), tm);
+}
+
+/** The module cards of one brand (used in Task Management and on the brand's Modules tab). */
+async function renderModules(box, brandId) {
+  renderModuleCards(box, await api(`/api/task-management?brand_id=${brandId}`));
+}
+
+function renderModuleCards(box, tm) {
+  const locs = tm.locations, admin = tm.can_set_up;
   const card = (m) => {
     const on = m.location_ids;
-    const openable = m.ready && on.length && views[m.key.replace(/_/g, "-")];
+    const page = m.key.replace(/_/g, "-");
+    const openable = m.ready && on.length && views[page];
     let body;
     if (!m.ready) {
-      body = `<p class="muted small">Waiting for the Between the Buns SOP. It can be turned on once it is built.</p>`;
-    } else if (tm.can_set_up) {
+      body = `<p class="muted small">Waiting for the brand's SOP. It can be turned on once it is built.</p>`;
+    } else if (admin) {
       body = `<p class="small">${esc(m.about || "")}</p>
         <div class="small muted">Turned on at ${on.length} of ${locs.length} location${locs.length === 1 ? "" : "s"}:</div>
         <div class="switches">${locs.length ? locs.map((l) => `<label class="check">
           <input type="checkbox" data-module="${esc(m.key)}" data-loc="${esc(l.id)}" data-name="${esc(l.name)}"
             ${on.includes(l.id) ? "checked" : ""}> ${esc(l.name)}</label>`).join("")
-          : '<span class="muted small">Add a location first.</span>'}</div>`;
+          : '<span class="muted small">This brand has no locations yet.</span>'}</div>`;
     } else {
       body = `<p class="small">${esc(m.about || "")}</p>`;
     }
@@ -433,17 +674,15 @@ async function viewTaskManagement(box) {
       <div class="module-head"><span class="num">${m.number}</span><h3>${esc(m.name)}</h3>
         <span class="badge ${m.ready ? "on" : "off"}">${m.ready ? "Ready" : "Waiting for SOP"}</span></div>
       ${body}
-      ${openable ? `<a class="btn primary small open" href="#${m.key.replace(/_/g, "-")}">Open ${esc(m.name)}</a>` : ""}
+      ${openable ? `<a class="btn primary small open" href="#${page}">Open ${esc(m.name)}</a>` : ""}
     </div>`;
   };
   box.innerHTML = `
-    <div class="page-head"><h1>Task Management</h1>
-      <span class="muted">Phase ${tm.phase.number} · ${tm.can_set_up ? "14 modules" : "your modules"}</span></div>
-    ${tm.can_set_up ? `<p class="muted">Choose which module is used at which location. Only admins can change this.
-      Each module is added when its Between the Buns SOP is ready.</p>` : ""}
+    ${admin ? `<p class="muted">Choose which module is used at which location. Only admins can change this.
+      A module can be turned on once it has been built from the brand's SOP.</p>` : ""}
     ${tm.modules.length ? `<div class="modules">${tm.modules.map(card).join("")}</div>`
       : `<div class="table-wrap"><div class="empty">No modules are turned on at your location yet.
-         Ask an admin to turn them on in Task Management.</div></div>`}`;
+         Ask your administrator to turn them on.</div></div>`}`;
   box.querySelectorAll("[data-module]").forEach((c) => c.addEventListener("change", async () => {
     const name = c.dataset.name, mod = tm.modules.find((m) => m.key === c.dataset.module).name;
     if (!c.checked && !confirm(`Turn ${mod} off at ${name}? Its team will no longer see it. Nothing is deleted.`)) {
@@ -454,8 +693,7 @@ async function viewTaskManagement(box) {
       await api(`/api/task-management/${c.dataset.module}/${c.dataset.loc}`, { method: "PUT",
         body: { enabled: c.checked } });
       toast(`${mod} turned ${c.checked ? "on" : "off"} at ${name}`);
-      state.me = await api("/api/auth/me");
-      viewTaskManagement(box);
+      renderModuleCards(box, await api(`/api/task-management?brand_id=${tm.brand_id}`));
     } catch (ex) {
       c.checked = !c.checked;
       toast(ex.message, true);
@@ -486,10 +724,13 @@ async function viewActivity(box) {
 
 /* ---------- My account ---------- */
 async function viewAccount(box) {
+  const me = state.me;
   box.innerHTML = `
     <div class="page-head"><h1>My account</h1></div>
     <div class="card panel">
-      <p><b>${esc(state.me.name)}</b><br><span class="muted">${esc(state.me.email)}</span></p>
+      <p><b>${esc(me.name)}</b> · <span class="badge role-${esc(me.role)}">${esc(me.role_name)}</span><br>
+        <span class="muted">${esc(me.email)}</span></p>
+      ${me.brand ? `<p class="small">${esc(me.brand.name)}: ${me.locations.map((l) => esc(l.name)).join(", ") || "no locations yet"}</p>` : ""}
     </div>
     <form id="pw-form" class="card panel">
       <h2>Change my password</h2>

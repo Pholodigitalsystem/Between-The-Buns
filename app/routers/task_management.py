@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin, current_user, is_admin, my_location_ids
-from ..models import Location, LocationModule, User, utcnow
+from ..models import Brand, Location, LocationModule, User, utcnow
 from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map
 
 router = APIRouter(prefix="/api/task-management", tags=["task management"])
@@ -18,9 +18,18 @@ class Switch(BaseModel):
 
 
 @router.get("")
-def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Admins: every module and where it is on. Others: only what is on at their locations."""
-    ids = my_location_ids(db, user)
+def overview(brand_id: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Admins: one brand at a time (brand_id), every module and where it is on.
+    Everyone else: only the modules on at their own locations."""
+    brands = []
+    if is_admin(user):
+        brands = [{"id": b.id, "name": b.name} for b in db.scalars(
+            select(Brand).where(Brand.archived.is_(False)).order_by(Brand.name))]
+        if brand_id not in {b["id"] for b in brands}:
+            brand_id = brands[0]["id"] if brands else ""
+        ids = my_location_ids(db, user, brand_id) if brand_id else []
+    else:
+        ids = my_location_ids(db, user)
     locs = list(db.scalars(select(Location).where(Location.id.in_(ids))
                            .order_by(Location.city, Location.name))) if ids else []
     on = enabled_map(db)
@@ -30,7 +39,8 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
         if not is_admin(user) and not where:
             continue
         mods.append({**m, "location_ids": where})
-    return {"phase": PHASE, "can_set_up": is_admin(user), "modules": mods,
+    return {"phase": PHASE, "can_set_up": is_admin(user), "modules": mods, "brands": brands,
+            "brand_id": brand_id if is_admin(user) else user.brand_id,
             "locations": [{"id": l.id, "name": l.name, "city": l.city, "status": l.status}
                           for l in locs]}
 
@@ -42,10 +52,10 @@ def switch(module: str, location_id: str, body: Switch, admin: User = Depends(cu
     if not m:
         raise HTTPException(404, "Unknown module")
     if not m["ready"]:
-        raise HTTPException(409, f"{m['name']} is waiting for its Between the Buns SOP "
+        raise HTTPException(409, f"{m['name']} is waiting for its SOP "
                                  "and cannot be turned on yet")
     loc = db.get(Location, location_id)
-    if not loc or loc.archived:
+    if not loc or location_id not in my_location_ids(db, admin):
         raise HTTPException(404, "Location not found")
     row = db.scalar(select(LocationModule).where(LocationModule.location_id == loc.id,
                                                  LocationModule.module == module))

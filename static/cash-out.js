@@ -12,6 +12,15 @@ const fromCents = (c) => c / 100;
 views["cash-out"] = viewCashOut;
 viewCashOut.module = true;
 
+/** Location choices; grouped by brand when an admin sees more than one brand. */
+function locOptions(locs) {
+  const opt = (l) => `<option value="${esc(l.id)}" ${l.id === CO.loc ? "selected" : ""}>${esc(l.name)}</option>`;
+  const brands = [...new Set(locs.map((l) => l.brand_name || ""))];
+  if (brands.length < 2) return locs.map(opt).join("");
+  return brands.map((b) => `<optgroup label="${esc(b || "Other")}">${
+    locs.filter((l) => (l.brand_name || "") === b).map(opt).join("")}</optgroup>`).join("");
+}
+
 async function viewCashOut(box, tab) {
   CO.cfg = await api("/api/cash-out/locations");
   const cfg = CO.cfg;
@@ -31,8 +40,7 @@ async function viewCashOut(box, tab) {
   box.innerHTML = `
     <div class="crumbs"><a href="#task-management">Task Management</a> › Cash Out</div>
     <div class="page-head"><h1>Cash Out</h1>
-      ${cfg.locations.length > 1 ? `<select id="co-loc" aria-label="Location">${cfg.locations.map((l) =>
-        `<option value="${esc(l.id)}" ${l.id === CO.loc ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
+      ${cfg.locations.length > 1 ? `<select id="co-loc" aria-label="Location">${locOptions(cfg.locations)}</select>`
         : `<span class="muted">${esc(loc.name)}</span>`}
       <span class="grow"></span>
       <button id="co-new" class="btn primary" type="button">${CO_NEW[CO.tab]}</button></div>

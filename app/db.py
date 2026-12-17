@@ -35,9 +35,13 @@ def get_db():
         db.close()
 
 
+class SetupError(RuntimeError):
+    """A setting is missing; the message says what to do."""
+
+
 def init_db():
     if ON_VERCEL and _is_sqlite:
-        raise RuntimeError("No database connected. In Vercel: Project > Storage > add a Postgres "
+        raise SetupError("No database connected. In Vercel: Project > Storage > add a Postgres "
                            "database (Neon) and connect it to this project, then redeploy.")
     from . import models  # noqa: F401  (registers tables)
     Base.metadata.create_all(engine)

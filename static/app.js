@@ -46,9 +46,13 @@ function when(iso) {
 async function showLogin() {
   $("#app-view").hidden = true;
   $("#login-view").hidden = false;
+  const note = $("#setup-note");
+  note.innerHTML = note.dataset.text || (note.dataset.text = note.innerHTML);
   try {
     const h = await fetch("/api/health").then((r) => r.json());
-    $("#setup-note").hidden = !!h.admin_ready;
+    if (h.problem) note.textContent = "The portal cannot start yet. " + h.problem;
+    else if (h.setup_problem) note.append(Object.assign(document.createElement("p"), { textContent: h.setup_problem }));
+    note.hidden = !!h.admin_ready && !h.problem;
   } catch (_) {}
   $("#login-form [name=email]").focus();
 }

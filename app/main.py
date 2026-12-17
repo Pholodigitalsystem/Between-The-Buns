@@ -3,19 +3,21 @@
 Run locally:  uvicorn app.main:app --reload
 """
 import logging
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .audit import audit
 from .config import (ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_RESET_PASSWORD, BASE_DIR,
                      BRAND)
-from .db import SessionLocal, init_db
+from .db import SessionLocal, SetupError, init_db
 from .models import Admin
 from .routers import admins, auth, locations
 from .security import hash_password, verify_password
@@ -61,10 +63,48 @@ def reset_admin_password(db) -> str:
     return "reset"
 
 
+# Start-up state. A missing setting must not crash the whole site: the sign-in page and
+# /api/health then say what is missing, and start-up is tried again on the next request.
+_startup = {"ready": False, "problem": "", "setup_problem": "", "tried": 0.0}
+
+
+def _describe(e: Exception) -> str:
+    if isinstance(e, SetupError):
+        return str(e)
+    # Only the kind of error is shown on the page; the details (which may name the database
+    # server) go to the logs, in Vercel > Logs.
+    return (f"The database did not answer ({type(e).__name__}). In Vercel, check that the Neon "
+            "database is connected to this project (Storage tab), then redeploy. "
+            "The details are in Vercel > Logs.")
+
+
+def ensure_ready() -> bool:
+    """Create the tables and the first admin once. Returns False while the database is missing."""
+    if _startup["ready"]:
+        return True
+    now = time.monotonic()
+    if _startup["tried"] and now - _startup["tried"] < 5:  # don't retry on every request
+        return False
+    _startup["tried"] = now
+    try:
+        init_db()
+        try:
+            create_first_admin()
+            _startup["setup_problem"] = ""
+        except ValueError as e:  # e.g. ADMIN_PASSWORD shorter than 10 characters
+            _startup["setup_problem"] = f"ADMIN_PASSWORD: {e}. Change it in Vercel, then redeploy."
+    except Exception as e:  # noqa: BLE001
+        log.exception("Start-up failed")
+        _startup["problem"] = _describe(e)
+        return False
+    _startup.update(ready=True, problem="")
+    return True
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_db()
-    create_first_admin()
+    _startup.update(ready=False, tried=0.0)
+    await run_in_threadpool(ensure_ready)
     yield
 
 
@@ -90,11 +130,24 @@ async def validation_error(_req: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": "; ".join(dict.fromkeys(msgs))})
 
 
+@app.middleware("http")
+async def need_database(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path != "/api/health" and \
+            not await run_in_threadpool(ensure_ready):
+        return JSONResponse(status_code=503, content={"detail": _startup["problem"]})
+    return await call_next(request)
+
+
 @app.get("/api/health")
-def health():
+def health(response: Response):
+    if not ensure_ready():
+        response.status_code = 503
+        return {"ok": False, "brand": BRAND, "admin_ready": False, "problem": _startup["problem"]}
     with SessionLocal() as db:
         has_admin = bool(db.scalar(select(func.count()).select_from(Admin)))
-    return {"ok": True, "brand": BRAND, "admin_ready": has_admin}
+    return {"ok": True, "brand": BRAND, "admin_ready": has_admin,
+            "setup_problem": _startup["setup_problem"]}
 
 
 @app.get("/", include_in_schema=False)

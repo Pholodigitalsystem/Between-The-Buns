@@ -19,7 +19,7 @@ def add(client, auth, **changes):
 
 def test_first_admin_is_made_from_settings(client):
     assert client.get("/api/health").json() == {"ok": True, "brand": "Between the Buns",
-                                                "admin_ready": True}
+                                                "admin_ready": True, "setup_problem": ""}
     h = login(client, "OWNER@example.com")  # email is not case sensitive
     me = client.get("/api/auth/me", headers=h).json()
     assert me["email"] == "owner@example.com" and me["name"] == "Owner"
@@ -216,6 +216,43 @@ def test_audit_never_holds_passwords(client, auth):
 
 
 # ----- Vercel -----
+
+def _run(code: str, **env) -> str:
+    root = Path(__file__).resolve().parent.parent
+    out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True,
+                         env={"PATH": "/usr/bin:/bin", **env}, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return out.stdout
+
+
+CHECK_SITE = """
+from fastapi.testclient import TestClient
+from app.main import app
+with TestClient(app) as c:
+    h = c.get('/api/health')
+    print(h.status_code, h.json())
+    print('locations', c.get('/api/locations').status_code, c.get('/api/locations').json())
+    print('page', c.get('/').status_code)
+"""
+
+
+def test_vercel_without_a_database_still_shows_the_problem():
+    out = _run(CHECK_SITE, VERCEL="1")
+    assert "503" in out and "add a Postgres database (Neon)" in out
+    assert "locations 503" in out and "page 200" in out
+
+
+def test_short_admin_password_is_explained_not_a_crash(tmp_path):
+    out = _run(CHECK_SITE, DATABASE_URL=f"sqlite:///{tmp_path}/t.db", ADMIN_EMAIL="a@example.com",
+               ADMIN_PASSWORD="short")
+    assert "200" in out and "'admin_ready': False" in out and "10 characters" in out
+    assert "locations 401" in out
+
+
+def test_database_that_does_not_answer_hides_its_address():
+    out = _run(CHECK_SITE, DATABASE_URL="postgresql://u:secretpw@127.0.0.1:1/db")
+    assert "503" in out and "did not answer (OperationalError)" in out
+    assert "secretpw" not in out and "127.0.0.1" not in out
 
 def test_vercel_without_a_database_explains_what_to_do():
     root = Path(__file__).resolve().parent.parent

@@ -1,41 +1,38 @@
-"""Login Vault rules (SOP - Login Vault Module): encryption, two-step codes, who can see what,
-alerts, and the checklist when someone leaves.
+"""Login Vault rules: encryption, who can open which location's vault, alerts, and the checklist
+when someone leaves.
 
-Passwords and authenticator keys are encrypted here with AES-GCM, with a key from the VAULT_KEY
-setting. They never go into the activity log, alerts or exports.
+Each location has its own vault. Its owners (and the platform admins) can always open it and
+manage it; anyone else working there can open it only if an owner gives them access, and then
+they see and copy its logins but do not change them. Nobody sees another location's vault
+unless they own it, have been given access there, or are an admin. There is no authenticator:
+the app's own sign-in (with idle sign-out) opens the vault.
+
+Passwords are encrypted here with AES-GCM, with a key from the VAULT_KEY setting. They never go
+into the activity log, alerts or exports.
 """
 import base64
 import binascii
 import hashlib
-import hmac
 import os
 import secrets
-import struct
-import time
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlparse
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .audit import audit
 from .config import BASE_DIR, ON_VERCEL
 from .deps import is_admin, my_location_ids
-from .models import (Location, Setting, User, UserLocation, VaultAlert, VaultEntry, VaultLeaver,
-                     VaultLeaverItem, VaultSettings, utcnow)
+from .models import (Location, Setting, User, UserLocation, VaultAccess, VaultAlert, VaultEntry,
+                     VaultLeaver, VaultLeaverItem, VaultSettings, utcnow)
 from .phase1 import is_on, role_may_use
 
 MODULE = "login_vault"
-UNLOCK_MINUTES = 10          # the vault stays open this long after the last use
-MAX_CODE_TRIES = 5           # wrong codes in a row before the vault locks
-LOCK_MINUTES = 15
 CLIPBOARD_SECONDS = 30
 
-LEVELS = {"owner": "Owner only", "manager": "Manager", "staff": "Assigned staff"}
-RANK = {"staff": 0, "manager": 1, "owner": 2}
 CATEGORIES = ["Delivery platforms", "POS", "Payments", "Network and security", "Banking",
               "Vendors", "Email", "Codes", "Other"]
 PROBLEMS = ["HVAC", "Electrician", "Plumber", "Handyman", "Equipment repair", "Refrigeration",
@@ -43,24 +40,24 @@ PROBLEMS = ["HVAC", "Electrician", "Plumber", "Handyman", "Equipment repair", "R
 DEVICE_KINDS = ["Tablet", "Debit terminal", "Router", "POS terminal", "Printer", "Camera system",
                 "Alarm panel", "Phone", "Other"]
 
-# The blank set for a new location (SOP sections 4 and 5), without passwords.
+# The blank set for a new location, without passwords.
 STARTER = [
-    ("Delivery platforms", "Uber Eats tablet", "staff"),
-    ("Delivery platforms", "Uber Eats manager portal", "manager"),
-    ("Delivery platforms", "Skip The Dishes tablet", "staff"),
-    ("Delivery platforms", "Skip The Dishes manager portal", "manager"),
-    ("Delivery platforms", "DoorDash tablet", "staff"),
-    ("Delivery platforms", "DoorDash manager portal", "manager"),
-    ("POS", "MYR back office", "manager"),
-    ("POS", "MYR app", "staff"),
-    ("Payments", "Debit machine (terminal)", "staff"),
-    ("Network and security", "Internet: router", "manager"),
-    ("Network and security", "Internet: provider account", "manager"),
-    ("Network and security", "Security system (alarm and cameras)", "manager"),
-    ("Banking", "Online banking", "owner"),
-    ("Vendors", "GFS ordering portal", "manager"),
-    ("Email", "Location email", "manager"),
-    ("Codes", "Gift card activation code", "staff"),
+    ("Delivery platforms", "Uber Eats tablet"),
+    ("Delivery platforms", "Uber Eats manager portal"),
+    ("Delivery platforms", "Skip The Dishes tablet"),
+    ("Delivery platforms", "Skip The Dishes manager portal"),
+    ("Delivery platforms", "DoorDash tablet"),
+    ("Delivery platforms", "DoorDash manager portal"),
+    ("POS", "MYR back office"),
+    ("POS", "MYR app"),
+    ("Payments", "Debit machine (terminal)"),
+    ("Network and security", "Internet: router"),
+    ("Network and security", "Internet: provider account"),
+    ("Network and security", "Security system (alarm and cameras)"),
+    ("Banking", "Online banking"),
+    ("Vendors", "GFS ordering portal"),
+    ("Email", "Location email"),
+    ("Codes", "Gift card activation code"),
 ]
 
 
@@ -138,73 +135,52 @@ def secret_aad(entry_id: str, field: str) -> str:
     return f"entry:{entry_id}:{field}"
 
 
-# ----------------------------------------------------------------------------- two-step codes
+# ----------------------------------------------------------------------------- who can open what
 
-def new_totp_secret() -> str:
-    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
-
-
-def clean_totp_secret(value: str) -> str:
-    """An authenticator key typed or pasted (base32, or an otpauth:// link). '' if not valid."""
-    value = (value or "").strip()
-    if value.lower().startswith("otpauth://"):
-        value = parse_qs(urlparse(value).query).get("secret", [""])[0]
-    value = value.replace(" ", "").replace("-", "").upper().rstrip("=")
-    try:
-        if len(value) < 16 or not base64.b32decode(value + "=" * (-len(value) % 8)):
-            return ""
-    except (binascii.Error, ValueError):
-        return ""
-    return value
-
-
-def totp_at(secret_b32: str, step: int) -> str:
-    k = base64.b32decode(secret_b32 + "=" * (-len(secret_b32) % 8), casefold=True)
-    h = hmac.new(k, struct.pack(">Q", step), hashlib.sha1).digest()
-    o = h[-1] & 15
-    return f"{(struct.unpack('>I', h[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
-
-
-def totp_now(secret_b32: str) -> tuple[str, int]:
-    """The current code and the seconds it is still good for."""
-    t = time.time()
-    return totp_at(secret_b32, int(t // 30)), 30 - int(t % 30)
-
-
-def totp_check(secret_b32: str, code: str, last_step: int | None) -> int | None:
-    """The time step the code belongs to, or None. A code older than one already used fails."""
-    code = "".join(ch for ch in (code or "") if ch.isdigit())
-    if len(code) != 6:
-        return None
-    now = int(time.time() // 30)
-    for step in (now - 1, now, now + 1):
-        if last_step is not None and step < last_step:
-            continue
-        if hmac.compare_digest(totp_at(secret_b32, step), code):
-            return step
-    return None
-
-
-def otpauth_uri(secret_b32: str, account: str, issuer: str) -> str:
-    label = quote(f"{issuer}:{account}")
-    return f"otpauth://totp/{label}?secret={secret_b32}&issuer={quote(issuer)}&digits=6&period=30"
-
-
-# ----------------------------------------------------------------------------- who sees what
-
-def vault_location_ids(db: Session, user: User) -> list[str]:
+def _vault_on(db: Session, user: User) -> list[str]:
+    """The person's locations where the Login Vault is turned on."""
     if not role_may_use(user, MODULE):
         return []
     return [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
 
 
+def access_ids(db: Session, location_id: str) -> set[str]:
+    return set(db.scalars(select(VaultAccess.user_id).where(VaultAccess.location_id == location_id)))
+
+
 def role_at(db: Session, user: User, location_id: str) -> str | None:
-    """owner / manager / staff / corporate at this location, or None if not theirs."""
-    if location_id not in vault_location_ids(db, user):
+    """"admin", "owner" or "member" (given access by an owner) at this location; None when this
+    person cannot open the location's vault."""
+    if location_id not in _vault_on(db, user):
         return None
     if is_admin(user):
-        return "corporate"
-    return {"owner": "owner", "manager": "manager"}.get(user.role or "", "staff")
+        return "admin"
+    if user.role == "owner":
+        return "owner"
+    if db.scalar(select(VaultAccess.id).where(VaultAccess.location_id == location_id,
+                                              VaultAccess.user_id == user.id)):
+        return "member"
+    return None
+
+
+def vault_location_ids(db: Session, user: User) -> list[str]:
+    """The locations whose vault this person can open."""
+    return [i for i in _vault_on(db, user) if role_at(db, user, i)]
+
+
+def waiting_location_ids(db: Session, user: User) -> list[str]:
+    """Locations where the vault is on and the person works, but no owner has let them in."""
+    return [i for i in _vault_on(db, user) if not role_at(db, user, i)]
+
+
+def manages(role: str | None) -> bool:
+    return role in ("owner", "admin")
+
+
+def sees(e: VaultEntry, role: str) -> bool:
+    """Everyone let into the location's vault sees its logins; turned-off ones only the owner and
+    admins."""
+    return bool(role) and (e.active or manages(role))
 
 
 def settings_for(db: Session, location_id: str) -> VaultSettings:
@@ -216,25 +192,6 @@ def settings_for(db: Session, location_id: str) -> VaultSettings:
     return s
 
 
-def sees(e: VaultEntry, user: User, role: str) -> bool:
-    """SOP section 5. People who cannot see an entry do not see that it exists."""
-    if role == "owner":
-        return True
-    if role == "corporate":
-        ok = e.shared_with_corporate
-    elif role == "manager":
-        ok = e.level != "owner" and e.managers_on and (not e.manager_ids
-                                                         or user.id in e.manager_ids)
-    else:
-        ok = e.level == "staff" and user.id in (e.staff_ids or []) and e.active
-    return bool(ok) and (e.active or role in ("owner", "manager"))
-
-
-def is_emergency_person(db: Session, user: User, location_id: str) -> bool:
-    s = db.get(VaultSettings, location_id)
-    return bool(s and s.emergency_user_id == user.id)
-
-
 def people_at(db: Session, location_id: str) -> list[User]:
     """The brand people who work at a location (not admins)."""
     return list(db.scalars(select(User).join(UserLocation, UserLocation.user_id == User.id)
@@ -242,18 +199,14 @@ def people_at(db: Session, location_id: str) -> list[User]:
                            .order_by(User.name)))
 
 
-def role_of(user: User) -> str:
-    return {"owner": "owner", "manager": "manager"}.get(user.role or "", "staff")
-
-
 # ----------------------------------------------------------------------------- alerts
 
-def alert(db: Session, location_id: str, audience: str, kind: str, message: str,
-          entry_id: str | None = None, key: str | None = None) -> None:
-    """audience: "owner" (the location's owners) or "managers" (its managers and owners)."""
+def alert(db: Session, location_id: str, kind: str, message: str, entry_id: str | None = None,
+          key: str | None = None) -> None:
+    """An alert for the location's owners (admins see them too)."""
     if key and db.scalar(select(VaultAlert.id).where(VaultAlert.key == key)):
         return
-    db.add(VaultAlert(location_id=location_id, audience=audience, kind=kind, message=message[:300],
+    db.add(VaultAlert(location_id=location_id, audience="owner", kind=kind, message=message[:300],
                       entry_id=entry_id, key=key, read_by=[]))
 
 
@@ -264,21 +217,20 @@ def refresh_due(db: Session, location_id: str) -> None:
     loc = db.get(Location, location_id)
     for e in db.scalars(select(VaultEntry).where(VaultEntry.location_id == location_id,
                                                  VaultEntry.active.is_(True))):
-        who = "owner" if e.level == "owner" else "managers"
         due = reminder_due(e)
         if due and due <= today.isoformat():
-            alert(db, location_id, who, "reminder",
+            alert(db, location_id, "reminder",
                   f"Password change reminder: {e.name} ({loc.name}) was due on {due}",
                   e.id, f"remind:{e.id}:{due}")
         if e.renews_on and e.renews_on <= (today + timedelta(days=30)).isoformat():
-            alert(db, location_id, who, "renewal",
+            alert(db, location_id, "renewal",
                   f"Renewal: {e.name} ({loc.name}) renews or expires on {e.renews_on}",
                   e.id, f"renew:{e.id}:{e.renews_on}")
     for lv in db.scalars(select(VaultLeaver).where(VaultLeaver.location_id == location_id,
                                                    VaultLeaver.done_at.is_(None),
                                                    VaultLeaver.alerted.is_(False),
                                                    VaultLeaver.due_at < utcnow())):
-        alert(db, location_id, "owner", "leaver_late",
+        alert(db, location_id, "leaver_late",
               f"The leaving checklist for {lv.person_name} ({loc.name}) is not finished "
               f"and was due {lv.due_at:%Y-%m-%d %H:%M} UTC", key=f"leaver:{lv.id}")
         lv.alerted = True
@@ -294,31 +246,13 @@ def reminder_due(e: VaultEntry) -> str | None:
     return date(y, m, day).isoformat()
 
 
-def failed_code(db: Session, user: User) -> str:
-    """Count a wrong code; lock the vault and alert owners after MAX_CODE_TRIES."""
-    user.vault_fails = (user.vault_fails or 0) + 1
-    if user.vault_fails >= MAX_CODE_TRIES:
-        user.vault_fails = 0
-        user.vault_locked_until = utcnow() + timedelta(minutes=LOCK_MINUTES)
-        for loc_id in vault_location_ids(db, user):
-            loc = db.get(Location, loc_id)
-            alert(db, loc_id, "owner", "failed_codes",
-                  f"{MAX_CODE_TRIES} wrong codes in a row for {user.name}. Their vault is locked "
-                  f"for {LOCK_MINUTES} minutes ({loc.name}).")
-        audit(db, user, "vault_locked", "vault", user.id,
-              f"Vault locked for {user.name} after {MAX_CODE_TRIES} wrong codes")
-        db.commit()
-        return f"Too many wrong codes. The vault is locked for {LOCK_MINUTES} minutes."
-    db.commit()
-    return "That code is not right. Use the newest code in your authenticator app."
-
-
 # ----------------------------------------------------------------------------- leaving
 
 def start_leaver(db: Session, person: User, location_ids: list[str], actor: User,
                  reason: str) -> list[VaultLeaver]:
-    """SOP section 11: end their access at once and list every login they could see, so each
-    password is changed (or marked not needed). Caller commits."""
+    """Someone leaves, changes role or loses access: their access to these locations' vaults
+    ends now, and every login they could see is listed so its password is changed (or marked
+    not needed). Caller commits."""
     made = []
     now = utcnow()
     name_l, email_l = person.name.lower(), person.email.lower()
@@ -326,23 +260,18 @@ def start_leaver(db: Session, person: User, location_ids: list[str], actor: User
         loc = db.get(Location, loc_id)
         if not loc:
             continue
-        entries = list(db.scalars(select(VaultEntry).where(VaultEntry.location_id == loc_id,
-                                                           VaultEntry.active.is_(True))))
-        role = role_of(person)
+        had_access = person.role == "owner" or person.id in access_ids(db, loc_id)
+        db.execute(delete(VaultAccess).where(VaultAccess.location_id == loc_id,
+                                             VaultAccess.user_id == person.id))
         items = []
-        for e in entries:
+        for e in db.scalars(select(VaultEntry).where(VaultEntry.location_id == loc_id,
+                                                     VaultEntry.active.is_(True))
+                            .order_by(VaultEntry.name)):
             verification = bool(e.verification_holder) and (
                 name_l in e.verification_holder.lower() or email_l in e.verification_holder.lower()
                 or e.verification_contact.lower() == email_l)
-            if sees(e, person, role) or verification:
+            if (had_access and e.secret) or verification:  # blank logins: nothing to change
                 items.append((e, verification))
-            # Their assignments end now.
-            if person.id in (e.staff_ids or []):
-                e.staff_ids = [i for i in e.staff_ids if i != person.id]
-            if person.id in (e.manager_ids or []):
-                e.manager_ids = [i for i in e.manager_ids if i != person.id]
-                if not e.manager_ids:  # never widen: no named managers left means off
-                    e.managers_on = False
         if not items:
             continue
         if db.scalar(select(VaultLeaver.id).where(VaultLeaver.location_id == loc_id,
@@ -358,7 +287,7 @@ def start_leaver(db: Session, person: User, location_ids: list[str], actor: User
         for e, verification in items:
             db.add(VaultLeaverItem(leaver_id=lv.id, entry_id=e.id, entry_name=e.name,
                                    check_verification=verification, status="open"))
-        alert(db, loc_id, "managers", "leaver",
+        alert(db, loc_id, "leaver",
               f"{person.name} no longer has vault access at {loc.name} ({reason}). "
               f"{len(items)} login(s) to change within {s.leaver_hours or 24} hours.")
         audit(db, actor, "leaver", "vault_leaver", lv.id,

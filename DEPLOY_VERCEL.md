@@ -88,28 +88,24 @@ Do this once, before anyone saves a password.
 4. In Vercel, open the project, then **Settings → Environment Variables**. Add `VAULT_KEY` with
    the key as the value, tick all environments, and click **Save**.
 5. **Redeploy** (step 4), then open the Login Vault again.
-6. **Two-step sign-in:** install an authenticator app on your phone (Google Authenticator,
-   Microsoft Authenticator, or the **Passwords** app on iPhone). In the vault, click **Start**,
-   scan the QR code with the app, and type the 6-digit code it shows. Everyone does this
-   once, the first time they open the vault.
-7. **Owners** can click **Add the starter list** to get the 16 blank logins from the SOP, then
+6. **Owners** can click **Add the starter list** to get the 16 blank logins from the SOP, then
    fill them in with **Edit**.
+7. **Owners** open **Who has access**, tick the people who may open the vault, and click
+   **Save access**. Until then only the owners (and admins) can open it.
 
 > **Never change or delete `VAULT_KEY`** once passwords are saved. Without the same key, the saved
 > passwords cannot be opened by anyone. Never send the key in a chat or an email.
 
-**Who sees what:** the location's **Owner** sees every login and sets who sees each one under
-**Access control**. Managers see the *Manager* and *Assigned staff* logins, and staff and
-supervisors see only the logins given to them. **Admins are "Corporate"** in the vault: they only
-see logins an owner has shared with Corporate. If you own locations yourself, make yourself a
-second account with the **Owner** role in the brand (with a different email).
-
-**Lost phone:** an admin opens **People**, clicks **Edit** next to the person, and clicks
-**Reset (lost phone)**. The next time they open the vault, they scan a new QR code.
+**Who sees what:** every location has its own vault. The location's **Owner** always has access,
+manages the logins, and chooses who else may open it under **Who has access**. The people they
+tick see every login of that location and can reveal and copy passwords, but cannot change
+anything. Nobody else sees that location's vault. **Admins** see and manage every location's
+vault. There is no authenticator: signing in to the app opens the vault.
 
 **Someone leaves:** turn their account off (or take the location away) in **People**. Their vault
-access ends at once, and the vault's **Someone left** tab lists every login they could see, so a
-manager can change each password within 24 hours.
+access ends at once, and the vault's **Someone left** tab lists every login they could see, so the
+owner can change each password within 24 hours. The same happens when the owner takes someone's
+access away (the vault asks first).
 
 ## 9. Turn on the Compliance Folder
 1. Open **Brands → the brand → Modules**. On the **Compliance Folder** card, tick the locations.
@@ -143,8 +139,7 @@ page by page. Use only made-up details while you try it out.
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
 | The Login Vault says "the VAULT_KEY setting is missing" | Do step 8. |
 | The Login Vault says "VAULT_KEY is not the key the vault was locked with" | Put back the key you saved first (step 8) and redeploy. Never make a new one once passwords are saved. |
-| Someone's authenticator code is always wrong | Check that the phone's time is set automatically. If that is not it, an admin resets their two-step sign-in (step 8, **Lost phone**). |
-| "The vault is locked for 15 minutes" | 5 wrong codes were typed. Wait 15 minutes. The owner was alerted. |
+| Someone sees "You do not have access to the Login Vault" | The owner of that location ticks them in **Who has access** (step 8). |
 | "The file is larger than 4 MB" in the Compliance Folder | Save the PDF smaller (for example "Reduce file size" in Preview on a Mac), or upload a photo of each page. |
 | "First link this location to its company" | Add the company under **Corporate registry** and tick the location (step 9). |
 | The policy was not read | Only PDFs with text can be read. For a photo or a scan, type in the figures. |

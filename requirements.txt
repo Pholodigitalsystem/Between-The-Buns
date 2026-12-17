@@ -4,7 +4,6 @@ sqlalchemy>=2.0
 pydantic>=2.6
 psycopg[binary]>=3.1   # PostgreSQL (Neon on Vercel)
 cryptography>=42       # Login Vault encryption
-segno>=1.6             # QR code for two-step sign-in
 pypdf>=5               # Compliance: reads insurance policy PDFs
 # tests
 pytest>=8

@@ -58,7 +58,8 @@ class User(Base):
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    # Two-step sign-in for the Login Vault (an authenticator app). Secrets are encrypted.
+    # Two-step sign-in for the Login Vault: no longer used (the vault has no authenticator since
+    # the owner chooses who can open it). Kept so older databases need no change.
     totp_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     totp_pending: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     totp_on_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
@@ -81,7 +82,7 @@ class AuthSession(Base):
     admin_id: Mapped[str] = mapped_column(ForeignKey("admins.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
-    vault_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # vault open
+    vault_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # unused
 
 
 class Location(Base):
@@ -182,8 +183,10 @@ class Setting(Base):
 # ----------------------------------------------------------------------------- Login Vault
 
 class VaultEntry(Base):
-    """One login, code or account of a location. The password and any authenticator key are
-    encrypted by the app (app/vault.py) and are only ever sent to a screen through Reveal/Copy."""
+    """One login, code or account of a location. The password is encrypted by the app
+    (app/vault.py) and is only ever sent to a screen through Reveal/Copy. Everyone the owner lets
+    into the location's vault sees every login there; the level, otp and access-control columns
+    are from the earlier design and are no longer used."""
     __tablename__ = "vault_entries"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
@@ -224,7 +227,7 @@ class VaultEntry(Base):
 
 
 class VaultHistory(Base):
-    """An old password (or authenticator key), kept hidden so it can be checked later."""
+    """An old password, kept hidden so it can be checked later."""
     __tablename__ = "vault_history"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     entry_id: Mapped[str] = mapped_column(ForeignKey("vault_entries.id", ondelete="CASCADE"),
@@ -242,6 +245,18 @@ class VaultSettings(Base):
     emergency_user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     staff_see_contacts: Mapped[bool] = mapped_column(Boolean, default=False)
     leaver_hours: Mapped[int] = mapped_column(Integer, default=24)
+
+
+class VaultAccess(Base):
+    """Someone the owner lets open the Login Vault of one location. Owners of the location and
+    admins can always open it; nobody else can, and only for the locations listed here."""
+    __tablename__ = "vault_access"
+    __table_args__ = (UniqueConstraint("location_id", "user_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("admins.id"), index=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    granted_by_name: Mapped[str] = mapped_column(String(200), default="")
 
 
 class ServiceContact(Base):
@@ -284,8 +299,8 @@ class VaultDevice(Base):
 
 
 class VaultAlert(Base):
-    """An alert in the vault. audience "owner": the location's owners; "managers": its
-    managers and owners. key stops the same reminder being made twice."""
+    """An alert in the vault, for the location's owners (and admins). key stops the same
+    reminder being made twice."""
     __tablename__ = "vault_alerts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)

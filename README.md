@@ -20,7 +20,7 @@ they only see their own brand's locations.
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
-| **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted, with two-step sign-in. See below. |
+| **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
@@ -71,55 +71,46 @@ In Cash Out, **owners and managers** approve and delete; **supervisors and staff
 This follows the Between the Buns **Login Vault SOP**. Every password is encrypted before it is
 saved (AES-256-GCM, with the `VAULT_KEY` setting), and nobody can read it from the database.
 
-**Who is who in the vault**
-| Platform role | In the vault | Sees |
-|---|---|---|
-| **Owner** | Location owner | Every login at their locations. Sets who sees what (**Access control**), the emergency person, the location's service contacts, and the vault's activity. Can delete a login for good. |
-| **Manager** | Manager | Logins at the *Manager* and *Assigned staff* levels, unless the owner turned managers off for that login or named only some managers. Adds and changes logins, gives *Assigned staff* logins to staff, keeps the device list, and works through the leaving checklists. |
-| **Supervisor, Staff** | Staff | Only the *Assigned staff* logins they were given. Never the history, the alerts or the device list. |
-| **Admin** | Corporate | Only logins an owner has **shared with Corporate**. Sets the brand-wide service contacts, and can add the starter list. |
+**Every location has its own vault.** Nobody sees another location's vault, except the admins.
 
-People who cannot see a login do not see that it exists.
+| Who | In a location's vault |
+|---|---|
+| **Owner of the location** | Always has access. Adds, changes, turns off and deletes logins; chooses who else has access (**Who has access**); sees old passwords, alerts and the activity log; keeps the service contacts and devices; downloads the list; works through the leaving checklists. |
+| **People the owner ticked** | Any manager, supervisor or staff member who works at that location and whom the owner ticked in **Who has access**. They see every login of that location (not the turned-off ones), reveal and copy passwords, and see the service contacts and devices. They cannot add, change or delete anything. |
+| **Everyone else at the location** | Cannot open the vault. They see a note telling them to ask the owner. |
+| **Admin** | Every location's vault, with everything an owner can do. Also sets the service contacts for every location of a brand. |
+| **Accountant** | Never the vault. |
 
-- **Three levels:** *Owner only*, *Manager* and *Assigned staff*. The owner can change any of
-  them, one login at a time or a whole category at once.
-- **Two-step sign-in:** the first time, everyone scans a QR code with an authenticator app
-  (Google Authenticator, Microsoft Authenticator, or the Passwords app on iPhone). The vault asks
-  for the 6-digit code when it is opened, and **locks again after 10 minutes without use**.
-  5 wrong codes lock it for 15 minutes and alert the owner. A lost phone: an admin opens
-  **People → Edit** and clicks **Reset (lost phone)**.
+- **No authenticator:** signing in to the app opens the vault. The app signs out after 30
+  minutes without use (`IDLE_MINUTES`).
+- **Who has access:** the owner ticks people and clicks **Save access**; it applies at once.
+  When the owner takes someone's access away, the vault offers to start the leaving checklist.
 - **Reveal and copy:** every reveal and copy is in the activity log (never the password itself).
-  A copied password is cleared from the clipboard after 30 seconds. The owner can make a login
-  ask for a new code **every time** (for example online banking).
+  A copied password is cleared from the clipboard after 30 seconds.
 - **Each login holds** the username, password, website or app, link, the account's email and
   phone, where sign-in codes go and who has that phone, the provider's support number, the
-  account number, an authenticator key for the account (the vault then shows its codes), notes
-  and a photo (for example the back of a card).
-- **Password history:** old passwords are kept, encrypted, and managers and owners can open them.
+  account number, notes and a photo (for example the label on a tablet).
+- **Password history:** old passwords are kept, encrypted, and the owner can open them.
 - **Reminders:** "Change password" after the number of months chosen per login, and
   "Renewal soon" 30 days before a renewal date. Both also show under **Alerts**.
 - **Someone left:** when an admin turns off an account, takes away a location, moves someone to
-  another brand or lowers their role, their access ends at once and a **leaving checklist** lists
-  every login they could see, to be changed within 24 hours (the owner can change this). A
-  manager can also start one by hand. The owner is alerted when it starts, when each password is
-  changed, and if it is late.
-- **Emergency access:** the owner names one person who can open *Owner only* logins if the owner
-  cannot be reached. They must give a reason, and the owner is alerted at once.
+  another brand or lowers their role, their access ends at once. If they had access, a
+  **leaving checklist** lists every login of that location with a password, to be changed within
+  24 hours (the owner can change this). Logins whose sign-in codes go to that person are listed
+  too. The owner can also start one by hand. The owner is alerted when it starts and if it is late.
 - **Service contacts:** who to call for each kind of problem (internet, POS, alarm and so on),
-  brand-wide (set by Corporate) and per location (set by the owner). Staff see them only if the
-  owner allows it.
-- **Device list:** tablets, phones, computers and terminals at the location, and who has them.
+  for every location of the brand (set by an admin) and for one location (set by its owner).
+- **Device list:** tablets, phones, computers and terminals at the location, and the logins used
+  on them.
 - **Turn off, not delete:** a login that is no longer used is turned off and stays on record. Only
-  the owner can delete one for good, by typing its name. Nothing in the vault is ever erased by
-  the system.
+  the owner (or an admin) can delete one for good, by typing its name.
 - **Download list** (CSV) has every login's details **without any passwords**.
 - **Starter list:** 16 blank logins from the SOP (banking, delivery platforms, POS, internet and
   so on), for a new location.
-- **Sign-out when idle:** the whole app signs out after 30 minutes without use (`IDLE_MINUTES`).
 
-**Not included yet:** text-message codes (they need a paid SMS service; the authenticator app is
-used instead), alerts by email or text (alerts are shown in the app, under **Alerts**), and
-links from emergency procedures and the cleaning schedule, which will come with those modules.
+**Not included:** an authenticator or text-message codes (left out on purpose), alerts by email
+or text (alerts are shown in the app, under **Alerts**), and links from emergency procedures and
+the cleaning schedule, which will come with those modules.
 
 ### Compliance Folder
 This follows the Between the Buns **Compliance Folder SOP**. Each location has six folders:
@@ -239,7 +230,7 @@ app/routers/people.py          people, roles, their locations, and the activity 
 app/routers/task_management.py which module is on at which location (admins)
 app/routers/cash_out.py        the Cash Out module
 app/routers/storage.py         how much room the saved data takes (the Saved data card)
-app/vault.py                   Login Vault: encryption, authenticator codes, who sees what, alerts, leaving checklists
+app/vault.py                   Login Vault: encryption, who can open which vault, alerts, leaving checklists
 app/routers/vault.py           the Login Vault module
 app/compliance.py              Compliance Folder: folders, who sees what, statuses, reminders, filing periods
 app/policy_reader.py           reads insurance policy PDFs and suggests coverage lines

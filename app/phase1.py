@@ -26,7 +26,8 @@ MODULES = [
     {"key": "emergency_contacts", "name": "Emergency Contact List", "ready": False},
     {"key": "login_vault", "name": "Login Vault", "ready": True,
      "about": "Every login, code and service contact of the location in one place, encrypted. "
-              "Two-step sign-in, access levels set by the owner, and a log of every reveal."},
+              "Each location has its own vault; the owner chooses who can open it, and every "
+              "reveal is logged."},
     {"key": "manuals", "name": "Manuals Library", "ready": False},
     {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": False},
     {"key": "marketing", "name": "Marketing and Social Media", "ready": False},

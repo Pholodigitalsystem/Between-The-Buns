@@ -46,7 +46,6 @@ def person_out(db: Session, a: User) -> dict:
             "role_name": ROLES.get(role, role), "active": a.active,
             "brand_id": a.brand_id, "brand_name": brand.name if brand else "",
             "location_ids": [] if role == "admin" else _location_ids(db, a.id),
-            "two_step_on": bool(a.totp_on_at),
             "last_login_at": a.last_login_at, "created_at": a.created_at}
 
 

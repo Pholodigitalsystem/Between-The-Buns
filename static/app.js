@@ -614,8 +614,6 @@ function personDialog(p, brands, brand, done) {
         <input name="password" type="text" autocomplete="new-password" placeholder="At least 10 characters"></label>
       ${p && !self ? `<label class="check span2"><input type="checkbox" name="active" ${p.active ? "checked" : ""}>
         Account turned on (turning it off signs them out straight away)</label>` : ""}
-      ${p ? `<div class="span2 small muted">Two-step sign-in (Login Vault): <b>${p.two_step_on ? "set up" : "not set up"}</b>
-        ${p.two_step_on && !self ? '<button class="btn small ghost" type="button" data-reset-2fa>Reset (lost phone)</button>' : ""}</div>` : ""}
       <p class="error span2" hidden></p>
       <div class="actions span2"><span class="grow"></span>
         <button class="btn ghost" type="button" data-cancel>Cancel</button>
@@ -647,11 +645,6 @@ function personDialog(p, brands, brand, done) {
   sync();
   loadLocs();
   f.querySelector("[data-cancel]").addEventListener("click", () => d.close());
-  f.querySelector("[data-reset-2fa]")?.addEventListener("click", async () => {
-    if (!confirm(`Reset ${p.name}'s two-step sign-in? Do this when they lost their phone. They set it up again the next time they open the Login Vault.`)) return;
-    try { await api(`/api/vault/reset-two-step/${p.id}`, { method: "POST" }); d.close(); toast("Two-step sign-in reset"); done(); }
-    catch (ex) { err.textContent = ex.message; err.hidden = false; }
-  });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const role = roleSel.value;

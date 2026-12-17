@@ -1,9 +1,10 @@
-"""Database tables. Modules (checklists, temperature log, ...) are added later."""
+"""Database tables."""
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
+                        UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -17,18 +18,32 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-class Admin(Base):
-    """A person who can sign in to the admin portal."""
+ROLES = {"admin": "Admin", "manager": "Manager", "staff": "Staff"}
+
+
+class User(Base):
+    """A person who can sign in. Admins run the brand and see every location; managers and
+    staff see only the locations they are assigned to. (The table is still called "admins"
+    because the first version had admins only.)"""
     __tablename__ = "admins"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(300))
+    role: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="admin")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class UserLocation(Base):
+    """Which locations a manager or staff member works at."""
+    __tablename__ = "user_locations"
+    user_id: Mapped[str] = mapped_column(ForeignKey("admins.id", ondelete="CASCADE"), primary_key=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id", ondelete="CASCADE"),
+                                             primary_key=True)
 
 
 class AuthSession(Base):
@@ -58,6 +73,48 @@ class Location(Base):
     created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class LocationModule(Base):
+    """A Task Management module turned on (or off) at a location. Only admins change this."""
+    __tablename__ = "location_modules"
+    __table_args__ = (UniqueConstraint("location_id", "module"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id", ondelete="CASCADE"), index=True)
+    module: Mapped[str] = mapped_column(String(40))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    changed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class Record(Base):
+    """One entry in a module, e.g. a cash out or a local purchase. The fields live in `data`,
+    so a module can follow its SOP without database changes."""
+    __tablename__ = "records"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    module: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)  # the business date, YYYY-MM-DD
+    status: Mapped[str] = mapped_column(String(20), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class Photo(Base):
+    """A small photo (e.g. a receipt), made smaller on the phone before it is sent."""
+    __tablename__ = "photos"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
 
 class AuditLog(Base):

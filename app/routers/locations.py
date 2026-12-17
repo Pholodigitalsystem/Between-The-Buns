@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import current_admin
-from ..models import Admin, Location, utcnow
+from ..deps import current_admin, current_user
+from ..models import Location, User as Admin, utcnow
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 
@@ -151,7 +151,7 @@ def _check_duplicate(db: Session, body: LocationIn, skip_id: str | None = None) 
 
 
 @router.get("/options")
-def options(admin: Admin = Depends(current_admin)):
+def options(user: Admin = Depends(current_user)):
     return {"provinces": PROVINCES, "statuses": STATUSES}
 
 

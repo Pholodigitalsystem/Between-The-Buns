@@ -177,42 +177,46 @@ def test_unknown_location(client, auth):
     assert client.get("/api/locations/nope", headers=auth).status_code == 404
 
 
-# ----- admins -----
+# ----- people -----
 
 def test_add_admin_and_turn_off(client, auth):
-    r = client.post("/api/admins", headers=auth,
-                    json={"name": "Jo", "email": "jo@example.com", "password": "jo-password-123"})
+    r = client.post("/api/people", headers=auth, json={
+        "name": "Jo", "email": "jo@example.com", "role": "admin", "password": "jo-password-123"})
     assert r.status_code == 200
     jo_id = r.json()["id"]
-    assert client.post("/api/admins", headers=auth, json={
-        "name": "Jo 2", "email": "JO@example.com", "password": "jo-password-123"}).status_code == 409
-    assert client.post("/api/admins", headers=auth, json={
-        "name": "Al", "email": "al@example.com", "password": "short"}).status_code == 422
+    assert client.post("/api/people", headers=auth, json={
+        "name": "Jo 2", "email": "JO@example.com", "role": "admin",
+        "password": "jo-password-123"}).status_code == 409
+    assert client.post("/api/people", headers=auth, json={
+        "name": "Al", "email": "al@example.com", "role": "admin",
+        "password": "short"}).status_code == 422
     jo = login(client, "jo@example.com", "jo-password-123")
     assert client.get("/api/locations", headers=jo).status_code == 200
 
     me_id = client.get("/api/auth/me", headers=auth).json()["id"]
-    assert client.patch(f"/api/admins/{me_id}", headers=auth,
+    assert client.patch(f"/api/people/{me_id}", headers=auth,
                         json={"active": False}).status_code == 422  # not yourself
-    assert client.patch(f"/api/admins/{jo_id}", headers=auth, json={"active": False}).status_code == 200
+    assert client.patch(f"/api/people/{jo_id}", headers=auth, json={"active": False}).status_code == 200
     assert client.get("/api/locations", headers=jo).status_code == 401  # signed out at once
     r = client.post("/api/auth/login", json={"email": "jo@example.com", "password": "jo-password-123"})
     assert r.status_code == 401
 
-    client.patch(f"/api/admins/{jo_id}", headers=auth,
+    client.patch(f"/api/people/{jo_id}", headers=auth,
                  json={"active": True, "password": "new-jo-password"})
     login(client, "jo@example.com", "new-jo-password")
 
 
 def test_audit_never_holds_passwords(client, auth):
-    client.post("/api/admins", headers=auth,
-                json={"name": "Jo", "email": "jo@example.com", "password": "jo-password-123"})
-    jo_id = [a for a in client.get("/api/admins", headers=auth).json() if a["email"] == "jo@example.com"][0]["id"]
-    client.patch(f"/api/admins/{jo_id}", headers=auth, json={"password": "secret-reset-999"})
+    client.post("/api/people", headers=auth, json={
+        "name": "Jo", "email": "jo@example.com", "role": "staff", "password": "jo-password-123",
+        "location_ids": [add(client, auth)["id"]]})
+    jo_id = [a for a in client.get("/api/people", headers=auth).json()
+             if a["email"] == "jo@example.com"][0]["id"]
+    client.patch(f"/api/people/{jo_id}", headers=auth, json={"password": "secret-reset-999"})
     text = str(client.get("/api/audit", headers=auth).json())
     assert "jo-password-123" not in text and "secret-reset-999" not in text
     assert "password reset" in text
-    assert "password_hash" not in str(client.get("/api/admins", headers=auth).json())
+    assert "password_hash" not in str(client.get("/api/people", headers=auth).json())
 
 
 # ----- Vercel -----

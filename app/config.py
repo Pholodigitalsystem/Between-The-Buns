@@ -34,3 +34,6 @@ ADMIN_RESET_PASSWORD = os.getenv("ADMIN_RESET_PASSWORD") == "1"
 # Sign-in protection: this many wrong passwords locks the account for LOCK_MINUTES.
 MAX_FAILED_LOGINS = 5
 LOCK_MINUTES = 15
+
+# Cash Out: over or short by more than this many dollars is red and needs a comment.
+CASH_VARIANCE_ALERT = float(os.getenv("CASH_VARIANCE_ALERT", "2.00"))

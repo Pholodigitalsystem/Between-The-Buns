@@ -52,10 +52,13 @@ should see `"admin_ready": true`.
 
 **On iPhone:** open the address in Safari, tap **Share**, then tap **Add to Home Screen**.
 
-## 6. Add other admins
-In the portal, open **Admins**, then fill in their name, email and a temporary password, and
-click **Add admin**. Give them the password in person or by phone. They can change it under
-**My account**.
+## 6. Add your team and turn on Cash Out
+1. Open **Task Management**. On the **Cash Out** card, tick the locations that should use it.
+2. Open **People** and click **+ Add person**. Fill in their name and email, choose a role
+   (**Manager** or **Staff**; Admin is for head office), tick their location, give them a
+   temporary password, and click **Add person**.
+3. Give them the web address and their password in person or by phone. They can change the
+   password under **My account**. They will only see **Task Management → Cash Out** for their location.
 
 Changing `ADMIN_EMAIL` or `ADMIN_PASSWORD` in Vercel later does **not** change accounts that
 already exist. Those settings only create the first admin.
@@ -75,9 +78,11 @@ already exist. Those settings only create the first admin.
 | A white page or `500` error, and the logs say "No database connected" | Do step 2, then step 4. |
 | The sign-in page says "No admin account yet" | Do step 3, then step 4. |
 | "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |
+| A manager or staff member sees "No modules are turned on" | In **Task Management**, tick their location on the module card. |
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
 
 ## Keep it safe
 - Keep the GitHub repository **private**.
-- Only give admin accounts to people who should see every location.
+- Only give the **Admin** role to people who should see every location. Store teams get
+  **Manager** or **Staff**.
 - Turn off an admin's account as soon as they leave. They are signed out right away.

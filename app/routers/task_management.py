@@ -1,0 +1,61 @@
+"""Phase 1 Task Management: which module is turned on at which location (admins only)."""
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..audit import audit
+from ..db import get_db
+from ..deps import current_admin, current_user, is_admin, my_location_ids
+from ..models import Location, LocationModule, User, utcnow
+from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map
+
+router = APIRouter(prefix="/api/task-management", tags=["task management"])
+
+
+class Switch(BaseModel):
+    enabled: bool
+
+
+@router.get("")
+def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Admins: every module and where it is on. Others: only what is on at their locations."""
+    ids = my_location_ids(db, user)
+    locs = list(db.scalars(select(Location).where(Location.id.in_(ids))
+                           .order_by(Location.city, Location.name))) if ids else []
+    on = enabled_map(db)
+    mods = []
+    for m in MODULES:
+        where = sorted(on.get(m["key"], set()) & set(ids))
+        if not is_admin(user) and not where:
+            continue
+        mods.append({**m, "location_ids": where})
+    return {"phase": PHASE, "can_set_up": is_admin(user), "modules": mods,
+            "locations": [{"id": l.id, "name": l.name, "city": l.city, "status": l.status}
+                          for l in locs]}
+
+
+@router.put("/{module}/{location_id}")
+def switch(module: str, location_id: str, body: Switch, admin: User = Depends(current_admin),
+           db: Session = Depends(get_db)):
+    m = BY_KEY.get(module)
+    if not m:
+        raise HTTPException(404, "Unknown module")
+    if not m["ready"]:
+        raise HTTPException(409, f"{m['name']} is waiting for its Between the Buns SOP "
+                                 "and cannot be turned on yet")
+    loc = db.get(Location, location_id)
+    if not loc or loc.archived:
+        raise HTTPException(404, "Location not found")
+    row = db.scalar(select(LocationModule).where(LocationModule.location_id == loc.id,
+                                                 LocationModule.module == module))
+    if row and row.enabled == body.enabled:
+        return {"module": module, "location_id": loc.id, "enabled": row.enabled}
+    if not row:
+        row = LocationModule(location_id=loc.id, module=module)
+        db.add(row)
+    row.enabled, row.changed_at, row.changed_by = body.enabled, utcnow(), admin.id
+    audit(db, admin, "module_on" if body.enabled else "module_off", "location", loc.id,
+          f"{m['name']} turned {'on' if body.enabled else 'off'} at {loc.name}")
+    db.commit()
+    return {"module": module, "location_id": loc.id, "enabled": row.enabled}

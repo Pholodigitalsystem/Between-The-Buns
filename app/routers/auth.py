@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..config import LOCK_MINUTES, MAX_FAILED_LOGINS, SESSION_HOURS
 from ..db import get_db
-from ..deps import current_admin
-from ..models import Admin, AuthSession, utcnow
+from ..deps import current_user, is_admin, my_location_ids
+from ..models import ROLES, AuthSession, Location, User, utcnow
+from ..phase1 import MODULES, enabled_map
 from ..security import hash_password, new_token, token_hash, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -26,14 +27,24 @@ class PasswordIn(BaseModel):
     new_password: str
 
 
-def me_out(a: Admin) -> dict:
-    return {"id": a.id, "email": a.email, "name": a.name}
+def me_out(db: Session, a: User) -> dict:
+    """Who is signed in, their locations, and the modules they can open there."""
+    ids = my_location_ids(db, a)
+    locs = db.scalars(select(Location).where(Location.id.in_(ids))
+                      .order_by(Location.city, Location.name)) if ids else []
+    on = enabled_map(db)
+    role = a.role or "admin"
+    return {"id": a.id, "email": a.email, "name": a.name, "role": role,
+            "role_name": ROLES.get(role, role), "is_admin": is_admin(a),
+            "locations": [{"id": l.id, "name": l.name, "city": l.city,
+                           "modules": [m["key"] for m in MODULES if l.id in on.get(m["key"], ())]}
+                          for l in locs]}
 
 
 @router.post("/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
-    admin = db.scalar(select(Admin).where(func.lower(Admin.email) == email))
+    admin = db.scalar(select(User).where(func.lower(User.email) == email))
     now = utcnow()
     if admin and admin.locked_until and admin.locked_until > now:
         mins = int((admin.locked_until - now).total_seconds() // 60) + 1
@@ -54,7 +65,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
                        expires_at=now + timedelta(hours=SESSION_HOURS)))
     audit(db, admin, "sign_in", "admin", admin.id, f"{admin.name} signed in")
     db.commit()
-    return {"token": token, "admin": me_out(admin)}
+    return {"token": token, "admin": me_out(db, admin)}
 
 
 @router.post("/logout")
@@ -68,12 +79,12 @@ def logout(authorization: str | None = Header(None), db: Session = Depends(get_d
 
 
 @router.get("/me")
-def me(admin: Admin = Depends(current_admin)):
-    return me_out(admin)
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return me_out(db, user)
 
 
 @router.post("/password")
-def change_password(body: PasswordIn, admin: Admin = Depends(current_admin),
+def change_password(body: PasswordIn, admin: User = Depends(current_user),
                     db: Session = Depends(get_db)):
     if not verify_password(body.current_password, admin.password_hash):
         raise HTTPException(422, "Your current password is not right")

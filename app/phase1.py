@@ -1,0 +1,50 @@
+"""Phase 1: Task Management. The same 14 modules as the Restaurant System.
+
+A module is built only when its Between the Buns SOP is in. Until then it is listed as
+"waiting for SOP" and cannot be turned on at any location.
+"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import LocationModule
+
+PHASE = {"number": 1, "name": "Task Management"}
+
+MODULES = [
+    {"key": "checklist", "name": "Checklist", "ready": False},
+    {"key": "cleaning", "name": "Cleaning Schedule", "ready": False},
+    {"key": "prep_count", "name": "Prep Count Sheet", "ready": False},
+    {"key": "temperature_log", "name": "Temperature Log", "ready": False},
+    {"key": "cash_out", "name": "Cash Out", "ready": True,
+     "about": "Count the till, cash sales and payouts, see over/short, local purchases, "
+              "wastage and staff meals. Managers approve."},
+    {"key": "order_sheet", "name": "Digital Order Sheet", "ready": False},
+    {"key": "inspection", "name": "Inspection", "ready": False},
+    {"key": "compliance", "name": "Compliance Folder", "ready": False},
+    {"key": "emergency_contacts", "name": "Emergency Contact List", "ready": False},
+    {"key": "login_vault", "name": "Login Vault", "ready": False},
+    {"key": "manuals", "name": "Manuals Library", "ready": False},
+    {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": False},
+    {"key": "marketing", "name": "Marketing and Social Media", "ready": False},
+    {"key": "shift_log", "name": "Shift Log and Team Chat", "ready": False},
+]
+for _n, _m in enumerate(MODULES, 1):
+    _m["number"] = _n
+BY_KEY = {m["key"]: m for m in MODULES}
+
+
+def is_on(db: Session, location_id: str, module: str) -> bool:
+    if not BY_KEY.get(module, {}).get("ready"):
+        return False
+    row = db.scalar(select(LocationModule).where(LocationModule.location_id == location_id,
+                                                 LocationModule.module == module))
+    return bool(row and row.enabled)
+
+
+def enabled_map(db: Session) -> dict[str, set[str]]:
+    """module key -> location ids where it is turned on (ready modules only)."""
+    out: dict[str, set[str]] = {m["key"]: set() for m in MODULES if m["ready"]}
+    for row in db.scalars(select(LocationModule).where(LocationModule.enabled.is_(True))):
+        if row.module in out:
+            out[row.module].add(row.location_id)
+    return out

@@ -1,4 +1,4 @@
-"""Between the Buns: admin portal. Modules (checklists, temperature log, ...) are added later.
+"""Between the Buns: admin portal and Phase 1 Task Management (module by module).
 
 Run locally:  uvicorn app.main:app --reload
 """
@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -18,8 +19,9 @@ from .audit import audit
 from .config import (ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_RESET_PASSWORD, BASE_DIR,
                      BRAND)
 from .db import SessionLocal, SetupError, init_db
-from .models import Admin
-from .routers import admins, auth, locations
+from .errors import friendly
+from .models import User as Admin
+from .routers import auth, cash_out, locations, people, task_management
 from .security import hash_password, verify_password
 
 STATIC = BASE_DIR / "static"
@@ -36,7 +38,8 @@ def create_first_admin() -> str:
         if not ADMIN_EMAIL or not ADMIN_PASSWORD:
             log.warning("No admin yet: set ADMIN_EMAIL and ADMIN_PASSWORD, then restart/redeploy")
             return "missing_settings"
-        a = Admin(email=ADMIN_EMAIL, name=ADMIN_NAME, password_hash=hash_password(ADMIN_PASSWORD))
+        a = Admin(email=ADMIN_EMAIL, name=ADMIN_NAME, role="admin",
+                  password_hash=hash_password(ADMIN_PASSWORD))
         db.add(a)
         db.flush()
         audit(db, None, "create", "admin", a.id, f"First admin {a.name} created from settings")
@@ -109,7 +112,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=f"{BRAND} admin portal", version="1.0.0", lifespan=lifespan)
-for r in (auth.router, locations.router, admins.router):
+for r in (auth.router, locations.router, people.router, task_management.router,
+          cash_out.router):
     app.include_router(r)
 
 
@@ -120,14 +124,12 @@ async def value_error(_req: Request, exc: ValueError):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(_req: Request, exc: RequestValidationError):
-    """Plain-language message for the screen, e.g. "Enter a valid email address"."""
-    msgs = []
-    for e in exc.errors():
-        msg = str(e.get("msg", "")).removeprefix("Value error, ")
-        if e.get("type") == "missing":
-            msg = f"{str(e['loc'][-1]).replace('_', ' ').capitalize()} is required"
-        msgs.append(msg)
-    return JSONResponse(status_code=422, content={"detail": "; ".join(dict.fromkeys(msgs))})
+    return JSONResponse(status_code=422, content={"detail": friendly(exc.errors())})
+
+
+@app.exception_handler(ValidationError)
+async def model_validation_error(_req: Request, exc: ValidationError):
+    return JSONResponse(status_code=422, content={"detail": friendly(exc.errors())})
 
 
 @app.middleware("http")
@@ -136,7 +138,10 @@ async def need_database(request: Request, call_next):
     if path.startswith("/api/") and path != "/api/health" and \
             not await run_in_threadpool(ensure_ready):
         return JSONResponse(status_code=503, content={"detail": _startup["problem"]})
-    return await call_next(request)
+    response = await call_next(request)
+    if path.endswith((".js", ".css", ".html")) or path == "/":
+        response.headers["Cache-Control"] = "no-cache"  # phones pick up new screens after an update
+    return response
 
 
 @app.get("/api/health")
@@ -145,7 +150,8 @@ def health(response: Response):
         response.status_code = 503
         return {"ok": False, "brand": BRAND, "admin_ready": False, "problem": _startup["problem"]}
     with SessionLocal() as db:
-        has_admin = bool(db.scalar(select(func.count()).select_from(Admin)))
+        has_admin = bool(db.scalar(select(func.count()).select_from(Admin)
+                                   .where(Admin.role == "admin", Admin.active.is_(True))))
     return {"ok": True, "brand": BRAND, "admin_ready": has_admin,
             "setup_problem": _startup["setup_problem"]}
 

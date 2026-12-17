@@ -21,7 +21,7 @@ from .config import (ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_RESET_PASSWO
 from .db import SessionLocal, SetupError, init_db
 from .errors import friendly
 from .models import User as Admin
-from .routers import auth, brands, cash_out, locations, people, task_management
+from .routers import auth, brands, cash_out, locations, people, storage, task_management
 from .upgrade import upgrade_data
 from .security import hash_password, verify_password
 
@@ -116,7 +116,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
 for r in (auth.router, brands.router, locations.router, people.router, task_management.router,
-          cash_out.router):
+          cash_out.router, storage.router):
     app.include_router(r)
 
 

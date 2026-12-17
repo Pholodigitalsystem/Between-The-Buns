@@ -1,6 +1,21 @@
 """Cash Out sums. Same rules as the Restaurant System Cash Out SOP; change here when the
 Between the Buns Cash Out SOP is in."""
+from datetime import date, datetime
+
 from .config import CASH_VARIANCE_ALERT
+
+# Every cash out, purchase, wastage entry, staff meal and bill photo is kept for at least this
+# long. The app never erases them: "Remove" only hides an entry, and a manager can put it back.
+KEEP_YEARS = 2
+
+
+def kept_until(day: str, created_at: datetime | None = None) -> str:
+    """The earliest date an entry may ever be cleared: KEEP_YEARS after its date or entry."""
+    start = max(date.fromisoformat(day), created_at.date() if created_at else date.min)
+    try:
+        return start.replace(year=start.year + KEEP_YEARS).isoformat()
+    except ValueError:  # 29 February
+        return start.replace(year=start.year + KEEP_YEARS, day=28).isoformat()
 
 # Bills and coins in a Canadian till (no $1/$2 bills; pennies are no longer used).
 DENOMINATIONS = [("d100", 100), ("d50", 50), ("d20", 20), ("d10", 10), ("d5", 5), ("d2", 2),

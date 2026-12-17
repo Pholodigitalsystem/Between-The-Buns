@@ -37,6 +37,10 @@ def shop(client, auth):
             "other": person(client, auth, "staff", "pat@example.com", [b["id"]])}
 
 
+# A 1x1 picture.
+PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
 def cash_out(loc_id, **kw):
     body = {"location_id": loc_id, "date": TODAY, "type": "end_of_day", "till": "Till 1",
             "opening_float": 200, "cash_sales": 500,
@@ -312,9 +316,71 @@ def test_staff_edit_window_and_delete(client, shop):
         db.get(Record, r["id"]).created_at -= timedelta(hours=25)
         db.commit()
     assert client.put(f"/api/cash-out/wastage/{r['id']}", headers=s, json=w).status_code == 403
-    assert client.delete(f"/api/cash-out/wastage/{r['id']}", headers=s).status_code == 403
-    assert client.delete(f"/api/cash-out/wastage/{r['id']}", headers=m).status_code == 200
+    assert client.delete(f"/api/cash-out/wastage/{r['id']}?reason=Entered+twice", headers=s).status_code == 403
+    assert client.delete(f"/api/cash-out/wastage/{r['id']}", headers=m).status_code == 422  # no reason
+    assert client.delete(f"/api/cash-out/wastage/{r['id']}?reason=Entered+twice", headers=m).status_code == 200
     assert client.get(f"/api/cash-out/wastage?location_id={shop['a']}", headers=m).json() == []
+
+
+# ----- Kept for 2 years -----
+def test_keep_rule():
+    assert cash.KEEP_YEARS == 2
+    assert cash.kept_until("2026-03-15") == "2028-03-15"
+    assert cash.kept_until("2028-02-29") == "2030-02-28"
+    from datetime import datetime
+    assert cash.kept_until("2026-01-10", datetime(2026, 2, 1, 9)) == "2028-02-01"  # entered late
+
+
+def test_removed_entries_are_kept_and_can_be_put_back(client, shop):
+    from app.db import SessionLocal
+    from app.models import Photo, Record
+    s, m = shop["staff"], shop["mgr"]
+    co = client.post("/api/cash-out/cash_out", headers=s, json=cash_out(shop["a"])).json()
+    photo = client.post("/api/photos", headers=s, json={
+        "location_id": shop["a"], "data_url": "data:image/png;base64," + PNG}).json()["id"]
+    p = client.post("/api/cash-out/purchase", headers=s, json={
+        "location_id": shop["a"], "date": TODAY, "vendor": "Costco", "amount": 40,
+        "payment": "cash", "till": "Till 1", "photo_id": photo}).json()
+    assert client.get(f"/api/cash-out/cash_out/{co['id']}", headers=s).json()["cash_purchases"] == 40
+    r = client.delete(f"/api/cash-out/purchase/{p['id']}?reason=Wrong+store", headers=m)
+    assert r.status_code == 200 and r.json()["kept_until"] == cash.kept_until(TODAY)
+    r = client.delete(f"/api/cash-out/cash_out/{co['id']}?reason=Counted+again", headers=m)
+    assert r.status_code == 200
+    # Hidden from the lists and the sums, but still saved, with its photo.
+    base = f"location_id={shop['a']}"
+    assert client.get(f"/api/cash-out/purchase?{base}", headers=m).json() == []
+    assert client.get(f"/api/cash-out/cash_out/{co['id']}", headers=m).status_code == 404
+    with SessionLocal() as db:
+        assert db.get(Record, p["id"]).deleted and db.get(Record, co["id"]).deleted
+        assert db.get(Photo, photo) is not None
+    # Managers can see removed entries; staff cannot.
+    assert client.get(f"/api/cash-out/purchase?{base}&removed=true", headers=s).status_code == 403
+    gone = client.get(f"/api/cash-out/purchase?{base}&removed=true", headers=m).json()
+    assert [(g["id"], g["removed_reason"], g["removed_by_name"]) for g in gone] == \
+        [(p["id"], "Wrong store", "Mgr")]
+    assert client.get(f"/api/photos/{photo}", headers=m).status_code == 200
+    # A new end-of-day cash out for the same till is fine now; the old one cannot come back too.
+    new = client.post("/api/cash-out/cash_out", headers=s, json=cash_out(shop["a"])).json()
+    assert client.post(f"/api/cash-out/cash_out/{co['id']}/restore", headers=m).status_code == 409
+    client.delete(f"/api/cash-out/cash_out/{new['id']}?reason=Use+the+first+one", headers=m)
+    assert client.post(f"/api/cash-out/cash_out/{co['id']}/restore", headers=s).status_code == 403
+    assert client.post(f"/api/cash-out/cash_out/{co['id']}/restore", headers=m).status_code == 200
+    # Putting the purchase back puts it back in the cash out's sums.
+    back = client.post(f"/api/cash-out/purchase/{p['id']}/restore", headers=m).json()
+    assert back["removed"] is False and back["removed_reason"] == ""
+    assert client.get(f"/api/cash-out/cash_out/{co['id']}", headers=m).json()["cash_purchases"] == 40
+    log = [e["summary"] for e in client.get("/api/audit", headers=shop["admin"]).json()]
+    assert any(x.startswith("Removed local purchase") and x.endswith("Wrong store") for x in log)
+    assert any(x.startswith("Put back local purchase") for x in log)
+
+
+def test_storage_check(client, shop):
+    r = client.get("/api/storage", headers=shop["admin"])
+    assert r.status_code == 200
+    j = r.json()
+    assert j["limit_mb"] == 1024 and j["keep_years"] == 2 and j["used_mb"] > 0
+    assert j["per_month_mb"] is None and j["fits_keep_years"] is None  # less than a week of use
+    assert client.get("/api/storage", headers=shop["mgr"]).status_code == 403
 
 
 def test_staff_meals_and_list_dates(client, shop):

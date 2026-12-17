@@ -239,6 +239,31 @@ async function viewBrands(box) {
         : "No brands yet. Click <b>+ Add brand</b> to add your first brand, for example Between the Buns."}</div></div>`}`;
   $("#add-brand", box)?.addEventListener("click", () => brandDialog(null, (b) => { location.hash = `#brand/${b.id}`; }));
   $("#show-archived", box).addEventListener("change", (e) => { f.archived = e.target.checked; viewBrands(box); });
+  if (!f.archived) showStorage(box);
+}
+
+/** How much room the saved data takes, and whether the database has room to keep it. */
+async function showStorage(box) {
+  let s;
+  try { s = await api("/api/storage"); } catch (_) { return; }
+  const size = (mb) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+  const pct = Math.min(100, Math.round((s.used_mb / s.limit_mb) * 100));
+  const warn = s.nearly_full || s.fits_keep_years === false;
+  const el = document.createElement("div");
+  el.className = "card panel storage" + (warn ? " warn" : "");
+  el.innerHTML = `
+    <h2>Saved data</h2>
+    <div class="meter" role="img" aria-label="${pct}% used"><span style="width:${pct}%"></span></div>
+    <p><b>${size(s.used_mb)}</b> used of <b>${size(s.limit_mb)}</b> (${pct}%). Bill photos: ${s.photos} (${size(s.photos_mb)}).
+      Entries: ${s.entries}.</p>
+    <p class="small">Cash Out is kept for at least ${s.keep_years} years. Nothing is cleared to make room.
+      ${s.per_month_mb == null ? "Once the system has been used for a week, this shows how long the room will last."
+        : `At the current rate it grows about <b>${size(s.per_month_mb)}</b> a month, so the room lasts about
+           <b>${s.months_left >= 120 ? "10+ years" : s.months_left + " months"}</b>.`}</p>
+    ${warn ? `<p class="note warn"><b>Plan for more room.</b> ${s.nearly_full ? "The database is nearly full."
+      : `At this rate it fills up before ${s.keep_years} years.`} When it is full, new cash outs cannot be saved.
+      In Vercel, open <b>Storage</b>, then the database, and move it to a paid plan with more space.</p>` : ""}`;
+  box.append(el);
 }
 
 async function viewBrand(box, brandId, tab = "locations") {

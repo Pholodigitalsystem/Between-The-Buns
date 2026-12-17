@@ -296,3 +296,12 @@ span.logo { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; box-
   .stat b { font-size: 18px; }
   .stat span { font-size: 12px; }
 }
+
+/* Saved data (storage) card */
+.storage { margin-top: 22px; max-width: 760px; }
+.storage p { margin: 6px 0; }
+.storage .note { margin: 10px 0 0; }
+.meter { height: 10px; border-radius: 99px; background: var(--tint); overflow: hidden; margin: 6px 0 10px; }
+.meter span { display: block; height: 100%; background: var(--bun); border-radius: 99px; }
+.storage.warn .meter span { background: #c77700; }
+.keep-note { margin: -6px 0 12px; }

@@ -237,9 +237,10 @@ def _kind(kind: str) -> str:
     return kind
 
 
-def _record(db: Session, user: User, kind: str, record_id: str) -> tuple[Record, Location]:
+def _record(db: Session, user: User, kind: str, record_id: str,
+            removed: bool = False) -> tuple[Record, Location]:
     r = db.get(Record, record_id)
-    if not r or r.deleted or r.module != MODULE or r.kind != kind:
+    if not r or r.deleted != removed or r.module != MODULE or r.kind != kind:
         raise HTTPException(404, "Not found")
     return r, _location(db, user, r.location_id)
 
@@ -269,7 +270,10 @@ def out(r: Record) -> dict:
         d["has_photo"] = bool(d.get("photo_id"))
     return {"id": r.id, "kind": r.kind, "location_id": r.location_id, "date": r.day,
             "status": r.status, **d, "created_at": r.created_at, "created_by": r.created_by,
-            "created_by_name": r.created_by_name, "updated_at": r.updated_at}
+            "created_by_name": r.created_by_name, "updated_at": r.updated_at,
+            "removed": r.deleted, "removed_at": r.removed_at,
+            "removed_by_name": r.removed_by_name or "", "removed_reason": r.removed_reason or "",
+            "kept_until": cash.kept_until(r.day, r.created_at)}
 
 
 def _label(r: Record, loc: Location) -> str:
@@ -288,21 +292,27 @@ def _changes(old: dict, new: dict) -> tuple[dict, dict]:
     return {k: old.get(k) for k in keys}, {k: new.get(k) for k in keys}
 
 
+def _one_end_of_day(db: Session, loc: Location, data: dict, rec_id: str | None) -> None:
+    """One end-of-day cash out per till per day."""
+    if data.get("type") != "end_of_day":
+        return
+    q = select(Record).where(Record.module == MODULE, Record.kind == "cash_out",
+                             Record.location_id == loc.id, Record.day == data["date"],
+                             Record.deleted.is_(False))
+    for r in db.scalars(q):
+        if r.id != rec_id and r.data.get("type") == "end_of_day" \
+                and r.data.get("till", "").lower() == data["till"].lower():
+            raise HTTPException(409, f"There is already an end-of-day cash out for "
+                                     f"{data['till']} on {data['date']}")
+
+
 def _check_data(db: Session, user: User, kind: str, loc: Location, data: dict, old: dict | None,
                 rec_id: str | None = None) -> dict:
     """Rules from the SOP; fills in the worked-out fields."""
     if kind == "cash_out":
         if data["open_ticket"] and not data["open_ticket_details"]:
             raise HTTPException(422, "Open ticket: add the details")
-        if data["type"] == "end_of_day":
-            q = select(Record).where(Record.module == MODULE, Record.kind == "cash_out",
-                                     Record.location_id == loc.id, Record.day == data["date"],
-                                     Record.deleted.is_(False))
-            for r in db.scalars(q):
-                if r.id != rec_id and r.data.get("type") == "end_of_day" \
-                        and r.data.get("till", "").lower() == data["till"].lower():
-                    raise HTTPException(409, f"There is already an end-of-day cash out for "
-                                             f"{data['till']} on {data['date']}")
+        _one_end_of_day(db, loc, data, rec_id)
         keep = {k: (old or {}).get(k) for k in (
             "submitted_at", "submitted_by", "reviewed_at", "reviewed_by", "review_note",
             "handover_status", "handover_comment", "handover_by", "handover_at")}
@@ -346,7 +356,7 @@ def cash_out_locations(user: User = Depends(current_user), db: Session = Depends
                       .order_by(Brand.name, Location.city, Location.name)).all() if ids else []
     return {"locations": [{"id": l.id, "name": l.name, "city": l.city, "brand_name": bn}
                           for l, bn in rows],
-            "is_manager": _is_manager(user), "user_id": user.id,
+            "is_manager": _is_manager(user), "user_id": user.id, "keep_years": cash.KEEP_YEARS,
             "variance_alert": CASH_VARIANCE_ALERT, "edit_hours": EDIT_HOURS,
             "denominations": [{"key": k, "value": v} for k, v in cash.DENOMINATIONS],
             "types": cash.TYPES, "statuses": cash.STATUSES, "payments": cash.PAYMENTS,
@@ -355,15 +365,18 @@ def cash_out_locations(user: User = Depends(current_user), db: Session = Depends
 
 @router.get("/cash-out/{kind}")
 def list_records(kind: str, location_id: str, date_from: date | None = None,
-                 date_to: date | None = None, user: User = Depends(current_user),
-                 db: Session = Depends(get_db)):
+                 date_to: date | None = None, removed: bool = False,
+                 user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The entries between two dates. removed=true: the removed ones (managers only)."""
     _kind(kind)
     loc = _location(db, user, location_id)
+    if removed and not _is_manager(user):
+        raise HTTPException(403, "Only a manager can see removed entries")
     date_to = date_to or date.today() + timedelta(days=1)
     date_from = date_from or date_to - timedelta(days=31)
     rows = db.scalars(select(Record).where(
         Record.module == MODULE, Record.kind == kind, Record.location_id == loc.id,
-        Record.deleted.is_(False), Record.day >= date_from.isoformat(),
+        Record.deleted.is_(removed), Record.day >= date_from.isoformat(),
         Record.day <= date_to.isoformat()).order_by(Record.day.desc(), Record.created_at.desc()))
     return [out(r) for r in rows]
 
@@ -426,20 +439,46 @@ def update_record(kind: str, record_id: str, body: dict, user: User = Depends(cu
 
 
 @router.delete("/cash-out/{kind}/{record_id}")
-def delete_record(kind: str, record_id: str, user: User = Depends(current_user),
-                  db: Session = Depends(get_db)):
+def remove_record(kind: str, record_id: str, reason: str = "",
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Hide an entry from the lists and totals. It is not erased: it is kept for at least
+    KEEP_YEARS, and a manager can put it back."""
     r, loc = _record(db, user, _kind(kind), record_id)
     if not _is_manager(user):
-        raise HTTPException(403, "Only a manager can delete entries")
+        raise HTTPException(403, "Only a manager can remove entries")
     if kind == "cash_out" and r.status == "approved" and not is_admin(user):
-        raise HTTPException(423, "An approved cash out can only be deleted by an admin")
-    r.deleted, r.updated_at, r.updated_by = True, utcnow(), user.id
+        raise HTTPException(423, "An approved cash out can only be removed by an admin")
+    reason = " ".join(reason.split())[:500]
+    if len(reason) < 3:
+        raise HTTPException(422, "Say why it is being removed")
+    now = utcnow()
+    r.deleted, r.updated_at, r.updated_by = True, now, user.id
+    r.removed_at, r.removed_by_name, r.removed_reason = now, user.name, reason
     if kind == "purchase":
         db.flush()
         _refresh_open_cash_outs(db, loc.id, r.day)
-    audit(db, user, "delete", kind, r.id, f"Deleted {_label(r, loc)}", old=dict(r.data))
+    audit(db, user, "remove", kind, r.id, f"Removed {_label(r, loc)}: {reason}", old=dict(r.data))
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "kept_until": cash.kept_until(r.day, r.created_at)}
+
+
+@router.post("/cash-out/{kind}/{record_id}/restore")
+def restore_record(kind: str, record_id: str, user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    """Put a removed entry back."""
+    r, loc = _record(db, user, _kind(kind), record_id, removed=True)
+    if not _is_manager(user):
+        raise HTTPException(403, "Only a manager can put entries back")
+    if kind == "cash_out":
+        _one_end_of_day(db, loc, {**r.data, "date": r.day}, r.id)
+    r.deleted, r.updated_at, r.updated_by = False, utcnow(), user.id
+    r.removed_at = r.removed_by_name = r.removed_reason = None
+    db.flush()
+    if kind in ("purchase", "cash_out"):
+        _refresh_open_cash_outs(db, loc.id, r.day)
+    audit(db, user, "restore", kind, r.id, f"Put back {_label(r, loc)}")
+    db.commit()
+    return out(r)
 
 
 @router.post("/cash-out/cash_out/{record_id}/submit")

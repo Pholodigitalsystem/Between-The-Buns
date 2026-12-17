@@ -1,7 +1,7 @@
 /* Cash Out (Phase 1 Task Management, module 5). Uses the helpers in app.js. */
 "use strict";
 
-const CO = { cfg: null, loc: null, tab: "cash_out", from: null, to: null };
+const CO = { cfg: null, loc: null, tab: "cash_out", from: null, to: null, removed: false };
 const CO_TABS = { cash_out: "Cash outs", purchase: "Local purchases", wastage: "Wastage",
   staff_meal: "Staff meals" };
 const CO_NEW = { cash_out: "+ New cash out", purchase: "+ Add purchase", wastage: "+ Add wastage",
@@ -35,7 +35,9 @@ async function viewCashOut(box, tab) {
   CO.from = CO.from || daysAgo(31);
   CO.to = CO.to || today();
   const loc = cfg.locations.find((l) => l.id === CO.loc);
-  const rows = await api(`/api/cash-out/${CO.tab}?location_id=${CO.loc}&date_from=${CO.from}&date_to=${CO.to}`);
+  if (!cfg.is_manager) CO.removed = false;
+  const rows = await api(`/api/cash-out/${CO.tab}?location_id=${CO.loc}&date_from=${CO.from}&date_to=${CO.to}` +
+    (CO.removed ? "&removed=true" : ""));
 
   box.innerHTML = `
     <div class="crumbs"><a href="#task-management">Task Management</a> › Cash Out</div>
@@ -49,14 +51,27 @@ async function viewCashOut(box, tab) {
     <div class="toolbar">
       <label class="inline">From <input id="co-from" type="date" value="${CO.from}" max="${today()}"></label>
       <label class="inline">To <input id="co-to" type="date" value="${CO.to}"></label>
+      ${cfg.is_manager ? `<label class="check"><input id="co-removed" type="checkbox" ${CO.removed ? "checked" : ""}>
+        Show removed</label>` : ""}
     </div>
+    <p class="muted small keep-note">Everything in Cash Out is kept for at least ${cfg.keep_years} years, with its
+      bill photos. Removing an entry only hides it; a manager can put it back.</p>
     <div class="stats">${coSummary(rows)}</div>
-    <div class="table-wrap">${rows.length ? coTable(rows) : `<div class="empty">Nothing between these dates yet.</div>`}</div>`;
+    <div class="table-wrap">${rows.length ? coTable(rows) : `<div class="empty">${CO.removed
+      ? "Nothing was removed between these dates." : "Nothing between these dates yet."}</div>`}</div>`;
 
   $("#co-loc", box)?.addEventListener("change", (e) => { CO.loc = e.target.value; viewCashOut(box); });
   $("#co-from", box).addEventListener("change", (e) => { CO.from = e.target.value || daysAgo(31); viewCashOut(box); });
   $("#co-to", box).addEventListener("change", (e) => { CO.to = e.target.value || today(); viewCashOut(box); });
+  $("#co-removed", box)?.addEventListener("change", (e) => { CO.removed = e.target.checked; viewCashOut(box); });
   const reload = () => viewCashOut(box);
+  box.querySelectorAll("[data-restore]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await api(`/api/cash-out/${CO.tab}/${b.dataset.restore}/restore`, { method: "POST" });
+      toast("Put back");
+      reload();
+    } catch (ex) { toast(ex.message, true); }
+  }));
   $("#co-new", box).addEventListener("click", () =>
     CO.tab === "cash_out" ? openCashOut(null, reload) : openEntry(CO.tab, null, reload));
   box.querySelectorAll("tbody tr[data-id]").forEach((tr) => tr.addEventListener("click", (e) => {
@@ -75,6 +90,7 @@ function late(r) {
 function coSummary(rows) {
   const chip = (n, label, cls = "") => `<div class="stat static ${cls}"><b>${n}</b><span>${esc(label)}</span></div>`;
   const sum = (list, k) => fromCents(list.reduce((a, r) => a + cents(r[k]), 0));
+  if (CO.removed) return chip(rows.length, "Removed (kept, not counted in totals)");
   if (CO.tab === "cash_out") {
     const waiting = rows.filter((r) => r.status === "submitted");
     return chip(rows.length, "Cash outs") +
@@ -125,8 +141,15 @@ function coTable(rows) {
     } else {
       c = [niceDate(r.date), `<b>${esc(r.employee)}</b>${by(r)}`, esc(r.items), money(r.cost)];
     }
+    if (CO.removed) {
+      c.push(`${esc(r.removed_by_name)}<div class="sub">${esc(when(r.removed_at))}</div>
+        <div class="sub">${esc(r.removed_reason)}</div>
+        <button class="btn small ghost" data-restore="${esc(r.id)}" type="button">Put back</button>`);
+      return `<tr>${c.map((h, i) => cell(cols[i] || "Removed", h)).join("")}</tr>`;
+    }
     return `<tr data-id="${esc(r.id)}" class="click">${c.map((h, i) => cell(cols[i], h)).join("")}</tr>`;
   };
+  if (CO.removed) cols.push("Removed");
   return `<table class="cards"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(row).join("")}</tbody></table>`;
 }
@@ -221,7 +244,7 @@ function openCashOut(rec, done) {
 
       <p class="error" hidden></p>
       <div class="actions sticky">
-        ${canDelete ? '<button class="btn danger-ghost" type="button" data-act="delete">Delete</button>' : ""}
+        ${canDelete ? '<button class="btn danger-ghost" type="button" data-act="delete">Remove</button>' : ""}
         <span class="grow"></span>
         <button class="btn ghost" type="button" data-act="close">Close</button>
         ${editable ? `<button class="btn ghost" type="submit" data-act="save">Save draft</button>
@@ -348,10 +371,19 @@ function openCashOut(rec, done) {
       body: { status: "disagreed", comment } }), "Handover questioned");
   });
   on("delete", () => {
-    if (confirm("Delete this cash out? It stays in the Activity log.")) {
-      act(() => api(`/api/cash-out/cash_out/${rec.id}`, { method: "DELETE" }), "Deleted");
-    }
+    const reason = askRemoveReason("cash out");
+    if (reason) act(() => api(`/api/cash-out/cash_out/${rec.id}?reason=${encodeURIComponent(reason)}`,
+      { method: "DELETE" }), "Removed. It is kept and can be put back.");
   });
+}
+
+/** Ask why an entry is being removed. Returns the reason, or null to cancel. */
+function askRemoveReason(what) {
+  const reason = prompt(`Why are you removing this ${what}?\n\nIt is not erased: it is kept for at least ` +
+    `${CO.cfg.keep_years} years, and a manager can put it back under "Show removed".`);
+  if (reason === null) return null;
+  if (reason.trim().length < 3) { toast("Please say why it is being removed", true); return null; }
+  return reason.trim();
 }
 
 /* ---------- Purchases, wastage, staff meals ---------- */
@@ -416,7 +448,7 @@ function openEntry(kind, rec, done) {
         editable ? "" : `. Only a manager can change it now.`}</p>` : ""}
       <p class="error span2" hidden></p>
       <div class="actions span2">
-        ${rec && cfg.is_manager ? '<button class="btn danger-ghost" type="button" data-delete>Delete</button>' : ""}
+        ${rec && cfg.is_manager ? '<button class="btn danger-ghost" type="button" data-delete>Remove</button>' : ""}
         <span class="grow"></span>
         <button class="btn ghost" type="button" data-cancel>Close</button>
         ${editable ? '<button class="btn primary" type="submit">Save</button>' : ""}
@@ -444,10 +476,11 @@ function openEntry(kind, rec, done) {
     }
   });
   f.querySelector("[data-delete]")?.addEventListener("click", async () => {
-    if (!confirm(`Delete this ${ENTRY_NAMES[kind]}? It stays in the Activity log.`)) return;
+    const reason = askRemoveReason(ENTRY_NAMES[kind]);
+    if (!reason) return;
     try {
-      await api(`/api/cash-out/${kind}/${rec.id}`, { method: "DELETE" });
-      d.close(); toast("Deleted"); done();
+      await api(`/api/cash-out/${kind}/${rec.id}?reason=${encodeURIComponent(reason)}`, { method: "DELETE" });
+      d.close(); toast("Removed. It is kept and can be put back."); done();
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   });
   f.addEventListener("submit", async (e) => {

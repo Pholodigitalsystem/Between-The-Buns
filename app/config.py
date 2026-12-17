@@ -7,6 +7,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # are shown to that brand's people after they sign in.
 PLATFORM_NAME = os.getenv("PLATFORM_NAME", "Restaurant Digital System").strip() or \
     "Restaurant Digital System"
+# The database plan's size, to warn admins before it is full (Neon's free plan: 1 GB a project).
+STORAGE_LIMIT_MB = int(os.getenv("STORAGE_LIMIT_MB", "1024"))
 # Locations made before brands existed are put in this brand when the app is upgraded.
 FIRST_BRAND = "Between the Buns"
 

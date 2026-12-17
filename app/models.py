@@ -119,7 +119,11 @@ class Record(Base):
     day: Mapped[str] = mapped_column(String(10), index=True)  # the business date, YYYY-MM-DD
     status: Mapped[str] = mapped_column(String(20), default="")
     data: Mapped[dict] = mapped_column(JSON, default=dict)
+    # "Removed" entries are only hidden: they stay here (see cash.KEEP_YEARS) and can be put back.
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    removed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    removed_by_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    removed_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     created_by_name: Mapped[str] = mapped_column(String(200), default="")

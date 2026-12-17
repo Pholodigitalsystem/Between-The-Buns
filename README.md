@@ -53,7 +53,12 @@ In Cash Out, **owners and managers** approve and delete; **supervisors and staff
   Cash purchases are taken off the expected cash automatically.
 - **Wastage** (item, quantity, reason and cost) and **staff meals.**
 - Staff can change their own purchases, wastage and meals for 24 hours. After that, only a
-  manager can. Only managers can delete, and every change is in the Activity log.
+  manager can. Every change is in the Activity log.
+- **Kept for at least 2 years.** Cash outs, purchases, wastage, staff meals and bill photos are
+  never erased by the system. A manager can **remove** an entry (with a reason), which only hides
+  it from the lists and totals; under **Show removed** a manager sees who removed it, when and
+  why, and can **put it back**. An approved cash out can only be removed by an admin. The rule is
+  `KEEP_YEARS` in `app/cash.py`. Nothing is cleared after 2 years either.
 - The lists show anything waiting for a manager, anything red, and anything waiting more than 24 hours.
 
 ### Rules for locations and sign-in
@@ -80,6 +85,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `ADMIN_RESET_PASSWORD` | Use this only when the password is forgotten: set it to `1`. See DEPLOY_VERCEL.md, step 7. |
 | `SESSION_HOURS` | How long a sign-in lasts. The default is 12. |
 | `CASH_VARIANCE_ALERT` | The over/short amount that turns a cash out red. The default is 2.00. |
+| `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
 | `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Restaurant Digital System". Optional. |
 
 ## For a developer: run it on a computer
@@ -110,6 +116,7 @@ app/routers/locations.py       locations
 app/routers/people.py          people, roles, their locations, and the activity log
 app/routers/task_management.py which module is on at which location (admins)
 app/routers/cash_out.py        the Cash Out module
+app/routers/storage.py         how much room the saved data takes (the Saved data card)
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and cash-out.js for the module)
 tests/                         automatic tests

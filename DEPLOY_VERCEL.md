@@ -89,6 +89,17 @@ already exist. Those settings only create the first admin.
 | The admin pages show "Restaurant Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people. |
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
 
+## Keep Cash Out for 2 years
+- The system never erases Cash Out entries or bill photos. "Remove" only hides an entry, and
+  a manager can put it back under **Show removed**.
+- **Room:** the free Neon plan holds 1 GB. Bill photos take most of it (about 0.2–0.3 MB each,
+  so roughly 4,000 photos). The **Saved data** card at the bottom of **Brands** shows how much is
+  used and, after a week of use, how many months the room will last. If it warns you, open
+  **Storage** in Vercel, then the database, and move to a paid plan. Then set
+  `STORAGE_LIMIT_MB` to the new size (for example `10240` for 10 GB) and redeploy.
+- **Never delete the Neon database or the Vercel project.** On the free plan, Neon can only undo
+  mistakes from the last 6 hours.
+
 ## Keep it safe
 - Keep the GitHub repository **private**.
 - Only give the **Admin** role to people who should see every brand and location. Restaurant

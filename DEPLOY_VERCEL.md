@@ -1,0 +1,82 @@
+# Put the Between the Buns portal on Vercel
+
+These are the same steps you followed for the Restaurant System, done as a **new, separate
+Vercel project** with **its own database**. The two systems never share data.
+
+You need:
+- your Vercel account, which you can sign in to with GitHub
+- this GitHub repository: `Pholodigitalsystem/between-the-buns`
+
+---
+
+## 1. Create the project
+1. Go to **vercel.com**, sign in, and click **Add New… → Project**.
+2. Find **between-the-buns** in the list and click **Import**.
+   - If you don't see it, click **Adjust GitHub App Permissions** and give Vercel access to the repository.
+3. **Framework Preset:** Vercel should choose **FastAPI** by itself. If it says "Other", leave it.
+   Don't change any other build settings.
+4. Click **Deploy**. This first deploy **will show an error page**. That is normal, because there
+   is no database yet. Continue with step 2.
+
+## 2. Add a database (Neon Postgres, free plan)
+1. Open the project, then go to the **Storage** tab and click **Create Database**.
+2. Choose **Neon** (Serverless Postgres) and click **Continue**.
+3. Choose the free plan and a region close to you (for example **US West** or **US East**),
+   name it `between-the-buns-db`, and click **Create**.
+4. When asked, **connect it to this project**, with all environments ticked, and click **Connect**.
+   This adds `DATABASE_URL` and the related settings for you.
+
+## 3. Add the first admin
+Go to **Settings → Environment Variables** and add these:
+
+| Key | Value |
+|---|---|
+| `ADMIN_EMAIL` | the email you will sign in with |
+| `ADMIN_PASSWORD` | a password **you choose**, at least 10 characters |
+| `ADMIN_NAME` | your name (optional; it is shown in the Activity log) |
+
+Click **Save** after each one.
+> Never send this password in a chat or an email. Keep it in a password manager.
+
+## 4. Redeploy
+Go to **Deployments**, click **⋯** next to the newest deployment, choose **Redeploy**, and
+click **Redeploy** again to confirm. Wait until it says **Ready**.
+
+## 5. Sign in
+1. Click **Visit**, or open the web address shown on the project page.
+2. Sign in with your `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+3. Click **+ Add location** and add your first restaurant.
+
+To check that everything is working, add `/api/health` to the end of the web address. You
+should see `"admin_ready": true`.
+
+**On iPhone:** open the address in Safari, tap **Share**, then tap **Add to Home Screen**.
+
+## 6. Add other admins
+In the portal, open **Admins**, then fill in their name, email and a temporary password, and
+click **Add admin**. Give them the password in person or by phone. They can change it under
+**My account**.
+
+Changing `ADMIN_EMAIL` or `ADMIN_PASSWORD` in Vercel later does **not** change accounts that
+already exist. Those settings only create the first admin.
+
+## 7. If you forget your password
+- **If another admin can sign in:** they open **Admins** and click **Reset password**.
+- **If no admin can sign in:**
+  1. In Vercel, set `ADMIN_EMAIL` to your admin email and `ADMIN_PASSWORD` to a **new**
+     password, and add `ADMIN_RESET_PASSWORD` with the value `1`.
+  2. Redeploy, then sign in with the new password.
+  3. **Delete `ADMIN_RESET_PASSWORD`** and redeploy again.
+
+## Troubleshooting
+| What you see | What to do |
+|---|---|
+| A white page or `500` error, and the logs say "No database connected" | Do step 2, then step 4. |
+| The sign-in page says "No admin account yet" | Do step 3, then step 4. |
+| "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |
+| You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
+
+## Keep it safe
+- Keep the GitHub repository **private**.
+- Only give admin accounts to people who should see every location.
+- Turn off an admin's account as soon as they leave. They are signed out right away.

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4a2c17">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Between the Buns · Admin</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Sign in -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="card login-card" autocomplete="on">
+      <div class="brand-block">
+        <img src="/icon.svg" alt="" class="logo-lg">
+        <h1>Between the Buns</h1>
+        <p class="muted">Admin portal</p>
+      </div>
+      <div id="setup-note" class="note warn" hidden>
+        No admin account yet. In Vercel, add the settings <b>ADMIN_EMAIL</b> and
+        <b>ADMIN_PASSWORD</b> (at least 10 characters), then redeploy.
+      </div>
+      <label>Email<input name="email" type="email" required autocomplete="username"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <p id="login-error" class="error" hidden></p>
+      <button class="btn primary wide" type="submit">Sign in</button>
+    </form>
+  </main>
+
+  <!-- Portal -->
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <div class="brand"><img src="/icon.svg" alt="" class="logo"><span>Between the Buns</span></div>
+      <nav id="nav">
+        <a href="#locations" data-view="locations">Locations</a>
+        <a href="#admins" data-view="admins">Admins</a>
+        <a href="#activity" data-view="activity">Activity</a>
+        <a href="#account" data-view="account">My account</a>
+      </nav>
+      <button id="logout" class="btn ghost small" type="button">Sign out</button>
+    </header>
+    <main id="content" class="content"></main>
+  </div>
+
+  <!-- Add / edit a location -->
+  <dialog id="loc-dialog">
+    <form id="loc-form" method="dialog" novalidate>
+      <h2 id="loc-title">Add location</h2>
+      <div class="grid">
+        <label class="span2">Location name<input name="name" required maxlength="200"
+          placeholder="e.g. Between the Buns – Kensington"></label>
+        <label>City or town<input name="city" required maxlength="120" placeholder="e.g. Calgary"></label>
+        <label>Province<select name="province"></select></label>
+        <label class="span2">Street address<input name="address" required maxlength="300"
+          placeholder="e.g. 1201 Kensington Rd NW"></label>
+        <label><span>Postal code <span class="opt">(optional)</span></span><input name="postal_code" maxlength="7"
+          placeholder="T2N 3P8" autocapitalize="characters"></label>
+        <label>Restaurant phone<input name="phone" type="tel" required placeholder="403-555-0123"></label>
+        <label>Contact name<input name="contact_name" required maxlength="200"
+          placeholder="Manager or owner"></label>
+        <label>Contact email<input name="contact_email" type="email" required maxlength="200"></label>
+        <label>Status<select name="status"></select></label>
+        <label class="span2"><span>Notes <span class="opt">(optional)</span></span><textarea name="notes" rows="3"
+          maxlength="5000" placeholder="Hours, parking, opening date…"></textarea></label>
+      </div>
+      <p id="loc-error" class="error" hidden></p>
+      <div class="actions">
+        <button id="loc-archive" class="btn danger-ghost" type="button" hidden>Archive</button>
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" data-close>Cancel</button>
+        <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

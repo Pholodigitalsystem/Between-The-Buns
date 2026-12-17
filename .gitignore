@@ -1,0 +1,11 @@
+# Never upload these
+data.db
+data.db-*
+.venv/
+venv/
+.env
+.vercel/
+# Generated files
+__pycache__/
+*.pyc
+.pytest_cache/

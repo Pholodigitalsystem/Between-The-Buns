@@ -1,0 +1,41 @@
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+_tmp = tempfile.mkdtemp()
+# Set TEST_DATABASE_URL to run the tests on PostgreSQL (the database is wiped).
+os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL", f"sqlite:///{_tmp}/test.db")
+os.environ.pop("POSTGRES_URL", None)
+os.environ.pop("VERCEL", None)
+os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
+os.environ["ADMIN_PASSWORD"] = "first-password-123"
+os.environ["ADMIN_NAME"] = "Owner"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import Base, engine  # noqa: E402
+from app.main import app  # noqa: E402
+
+OWNER = ("owner@example.com", "first-password-123")
+
+
+@pytest.fixture()
+def client():
+    Base.metadata.drop_all(engine)
+    with TestClient(app) as c:  # starting the app makes the tables and the first admin
+        yield c
+
+
+def login(client, email=OWNER[0], password=OWNER[1]):
+    r = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": "Bearer " + r.json()["token"]}
+
+
+@pytest.fixture()
+def auth(client):
+    return login(client)

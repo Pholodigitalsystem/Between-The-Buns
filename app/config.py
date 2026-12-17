@@ -1,0 +1,36 @@
+"""Settings, read from environment variables (Vercel: Project > Settings > Environment Variables)."""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+BRAND = "Between the Buns"
+
+# Vercel sets VERCEL=1 during builds and at run time.
+ON_VERCEL = os.getenv("VERCEL") == "1"
+
+
+def _database_url() -> str:
+    # POSTGRES_URL is the name the Vercel/Neon integration may use.
+    url = (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
+           or f"sqlite:///{BASE_DIR / 'data.db'}")
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+DATABASE_URL = _database_url()
+SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
+
+# The first admin account. Used only while there is no admin at all; after that, add
+# admins in the portal. Changing these later does not change existing accounts.
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+ADMIN_NAME = os.getenv("ADMIN_NAME", "Admin").strip() or "Admin"
+# Forgot the password? Set ADMIN_RESET_PASSWORD=1 (with ADMIN_EMAIL and a new ADMIN_PASSWORD),
+# redeploy, sign in, then delete ADMIN_RESET_PASSWORD and redeploy again.
+ADMIN_RESET_PASSWORD = os.getenv("ADMIN_RESET_PASSWORD") == "1"
+
+# Sign-in protection: this many wrong passwords locks the account for LOCK_MINUTES.
+MAX_FAILED_LOGINS = 5
+LOCK_MINUTES = 15

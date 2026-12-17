@@ -26,7 +26,7 @@ from .config import BASE_DIR, ON_VERCEL
 from .deps import is_admin, my_location_ids
 from .models import (Location, Setting, User, UserLocation, VaultAlert, VaultEntry, VaultLeaver,
                      VaultLeaverItem, VaultSettings, utcnow)
-from .phase1 import is_on
+from .phase1 import is_on, role_may_use
 
 MODULE = "login_vault"
 UNLOCK_MINUTES = 10          # the vault stays open this long after the last use
@@ -193,6 +193,8 @@ def otpauth_uri(secret_b32: str, account: str, issuer: str) -> str:
 # ----------------------------------------------------------------------------- who sees what
 
 def vault_location_ids(db: Session, user: User) -> list[str]:
+    if not role_may_use(user, MODULE):
+        return []
     return [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
 
 

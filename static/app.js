@@ -326,6 +326,8 @@ function brandDialog(b, done) {
       <label>Brand colour<input name="colour" type="color" value="${esc(b?.colour || "#e8a317")}"></label>
       <p class="muted small">Its people see this colour, and the logo, after they sign in.</p>
       <label class="span2">Notes <span class="opt">(optional)</span><textarea name="notes" rows="2" maxlength="5000">${esc(b?.notes)}</textarea></label>
+      <label class="check span2"><input type="checkbox" name="full_package" ${b?.full_package ? "checked" : ""}>
+        Full package <span class="opt">(an outside accountant can be added, and given the Compliance Folder's Tax Filings)</span></label>
       <p class="error span2" hidden></p>
       <div class="actions span2">
         ${b && !b.archived ? '<button class="btn danger-ghost" type="button" data-archive>Archive brand</button>' : ""}
@@ -358,7 +360,8 @@ function brandDialog(b, done) {
   });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const body = { name: f.querySelector("[name=name]").value, colour: f.colour.value, notes: f.notes.value };
+    const body = { name: f.querySelector("[name=name]").value, colour: f.colour.value, notes: f.notes.value,
+      full_package: f.full_package.checked };
     try {
       let saved = b ? await api(`/api/brands/${b.id}`, { method: "PUT", body })
         : await api("/api/brands", { method: "POST", body });
@@ -537,13 +540,15 @@ async function exportCsv(brand) {
 }
 
 /* ---------- People ---------- */
-const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "admin"];
-const ROLE_NAMES = { admin: "Admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff" };
+const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "admin"];
+const ROLE_NAMES = { admin: "Admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff",
+  accountant: "Accountant" };
 const ROLE_HELP = {
   staff: "Works at the chosen locations: does cash outs, purchases, wastage and staff meals.",
   supervisor: "Runs shifts at the chosen locations. In Cash Out the same as staff for now.",
   manager: "Runs the chosen locations: approves cash outs, fixes and deletes entries.",
   owner: "Owns the chosen locations: the same rights as a manager there.",
+  accountant: "An outside accountant (full package brands only). Sees nothing but the Compliance Folder's Tax Filings, once the owner gives access.",
   admin: "Runs the whole platform: every brand, location, person and module. Not linked to one brand.",
 };
 

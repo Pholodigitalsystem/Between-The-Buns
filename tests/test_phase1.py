@@ -57,8 +57,10 @@ def test_phase_lists_all_14_modules_built_ones_ready(client, auth):
     r = client.get("/api/task-management", headers=auth).json()
     assert r["phase"]["name"] == "Task Management" and r["can_set_up"] is True
     assert len(r["modules"]) == 14
-    assert [m["key"] for m in r["modules"] if m["ready"]] == ["cash_out", "login_vault"]
+    assert [m["key"] for m in r["modules"] if m["ready"]] == ["cash_out", "compliance",
+                                                              "login_vault"]
     assert r["modules"][9]["name"] == "Login Vault" and r["modules"][9]["number"] == 10
+    assert r["modules"][7]["name"] == "Compliance Folder" and r["modules"][7]["number"] == 8
     assert r["modules"][4]["name"] == "Cash Out" and r["modules"][4]["number"] == 5
     assert r["modules"][13]["name"] == "Shift Log and Team Chat"
 

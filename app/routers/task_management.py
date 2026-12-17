@@ -8,7 +8,7 @@ from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin, current_user, is_admin, my_location_ids
 from ..models import Brand, Location, LocationModule, User, utcnow
-from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map
+from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map, role_may_use
 
 router = APIRouter(prefix="/api/task-management", tags=["task management"])
 
@@ -36,7 +36,7 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
     mods = []
     for m in MODULES:
         where = sorted(on.get(m["key"], set()) & set(ids))
-        if not is_admin(user) and not where:
+        if not is_admin(user) and (not where or not role_may_use(user, m["key"])):
             continue
         mods.append({**m, "location_ids": where})
     return {"phase": PHASE, "can_set_up": is_admin(user), "modules": mods, "brands": brands,

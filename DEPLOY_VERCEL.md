@@ -111,6 +111,25 @@ second account with the **Owner** role in the brand (with a different email).
 access ends at once, and the vault's **Someone left** tab lists every login they could see, so a
 manager can change each password within 24 hours.
 
+## 9. Turn on the Compliance Folder
+1. Open **Brands → the brand → Modules**. On the **Compliance Folder** card, tick the locations.
+2. Sign in as the **owner** (an admin is "Corporate" here and can only look and download
+   reports). Open **Task Management → Compliance Folder**.
+3. Open **Corporate registry → Add company**. Enter the company's legal name, numbers, fiscal
+   year-end and accountant, and tick the locations it holds.
+4. Open **Tax filings** and click **Set up GST** (and **Set up PST** for Saskatchewan locations).
+   Check each due date against the CRA or Saskatchewan schedule with your accountant.
+5. Upload the licenses, the insurance policy (a PDF is read for you; confirm each coverage line),
+   and each person's certificates. Add the safety service providers.
+6. Under **Settings**, choose who else may see insurance, tax and the registry, and the lead times.
+
+**An accountant:** in **Brands → the brand → Edit**, tick **Full package**. Then add the person in
+**People** with the role **Accountant** and their location, and the owner ticks them under
+**Compliance Folder → Settings → Tax filings**. They see only Tax filings.
+
+Files can be **4 MB** at most (Vercel's limit). A big PDF can be saved smaller, or photographed
+page by page. Use only made-up details while you try it out.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -126,6 +145,10 @@ manager can change each password within 24 hours.
 | The Login Vault says "VAULT_KEY is not the key the vault was locked with" | Put back the key you saved first (step 8) and redeploy. Never make a new one once passwords are saved. |
 | Someone's authenticator code is always wrong | Check that the phone's time is set automatically. If that is not it, an admin resets their two-step sign-in (step 8, **Lost phone**). |
 | "The vault is locked for 15 minutes" | 5 wrong codes were typed. Wait 15 minutes. The owner was alerted. |
+| "The file is larger than 4 MB" in the Compliance Folder | Save the PDF smaller (for example "Reduce file size" in Preview on a Mac), or upload a photo of each page. |
+| "First link this location to its company" | Add the company under **Corporate registry** and tick the location (step 9). |
+| The policy was not read | Only PDFs with text can be read. For a photo or a scan, type in the figures. |
+| An accountant cannot be added | Tick **Full package** on the brand first (step 9). |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years
@@ -136,6 +159,7 @@ manager can change each password within 24 hours.
   used and, after a week of use, how many months the room will last. If it warns you, open
   **Storage** in Vercel, then the database, and move to a paid plan. Then set
   `STORAGE_LIMIT_MB` to the new size (for example `10240` for 10 GB) and redeploy.
+- Compliance documents count toward the same room, and are never erased either.
 - **Never delete the Neon database or the Vercel project.** On the free plan, Neon can only undo
   mistakes from the last 6 hours.
 

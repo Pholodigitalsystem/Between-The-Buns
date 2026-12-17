@@ -8,6 +8,7 @@ from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin
 from ..models import ROLES, AuditLog, AuthSession, Brand, Location, User, UserLocation
+from ..compliance import archive_person_certs
 from ..vault import rank_of_role, start_leaver
 from .brands import get_brand
 from ..security import hash_password
@@ -53,12 +54,16 @@ def _check_role(db: Session, role: str, brand_id: str | None,
                 location_ids: list[str]) -> tuple[str | None, list[str]]:
     """Returns the brand and locations to keep for this role."""
     if role not in ROLES:
-        raise HTTPException(422, "Choose a role: Admin, Owner, Manager, Supervisor or Staff")
+        raise HTTPException(422, "Choose a role: Admin, Owner, Manager, Supervisor, Staff "
+                                 "or Accountant")
     if role == "admin":
         return None, []  # platform admins see every brand
     if not brand_id:
         raise HTTPException(422, "Choose the brand this person works for")
     brand = get_brand(db, brand_id, open_only=True)
+    if role == "accountant" and not brand.full_package:
+        raise HTTPException(422, f"An accountant can only be added when {brand.name} has the "
+                                 "full package. Turn it on when you edit the brand.")
     ids = list(dict.fromkeys(location_ids))
     if not ids:
         raise HTTPException(422, "Choose at least one location for this person")
@@ -160,6 +165,7 @@ def update_person(person_id: str, body: PersonPatch, admin: User = Depends(curre
             notes.append(f"locations: {_names(db, ids)}")
     if body.active is not None and body.active != a.active:
         a.active = body.active
+        archive_person_certs(db, a, body.active)  # Compliance: archived, never deleted
         notes.append("turned on" if body.active else "turned off")
     if body.password:
         try:

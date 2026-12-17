@@ -25,6 +25,7 @@ class BrandIn(BaseModel):
     name: str
     colour: str = "#e8a317"
     notes: str = ""
+    full_package: bool | None = None  # None: leave as it is
 
     @field_validator("name")
     @classmethod
@@ -66,6 +67,7 @@ def brand_out(db: Session, b: Brand) -> dict:
     people = db.scalar(select(func.count()).select_from(User).where(User.brand_id == b.id))
     return {"id": b.id, "name": b.name, "colour": b.colour, "notes": b.notes,
             "archived": b.archived, "logo_url": logo_url(b), "locations": locs, "people": people,
+            "full_package": bool(b.full_package),
             "created_at": b.created_at}
 
 
@@ -95,7 +97,7 @@ def list_brands(archived: bool = False, admin: User = Depends(current_admin),
 @router.post("")
 def create_brand(body: BrandIn, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
     _check_duplicate(db, body.name)
-    b = Brand(**body.model_dump())
+    b = Brand(**{**body.model_dump(), "full_package": bool(body.full_package)})
     db.add(b)
     db.flush()
     audit(db, admin, "create", "brand", b.id, f"Added the brand {b.name}")
@@ -113,8 +115,9 @@ def update_brand(brand_id: str, body: BrandIn, admin: User = Depends(current_adm
                  db: Session = Depends(get_db)):
     b = get_brand(db, brand_id)
     _check_duplicate(db, body.name, b.id)
-    old = {"name": b.name, "colour": b.colour, "notes": b.notes}
-    new = body.model_dump()
+    old = {"name": b.name, "colour": b.colour, "notes": b.notes,
+           "full_package": bool(b.full_package)}
+    new = {k: v for k, v in body.model_dump().items() if v is not None}
     changed = [k for k in new if new[k] != old[k]]
     for k in changed:
         setattr(b, k, new[k])

@@ -19,11 +19,12 @@ they only see their own brand's locations.
 | **People** | Admins | Everyone on the platform, with a brand filter. Platform admins are added here. |
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
+| **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted, with two-step sign-in. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Cash Out and Login Vault are built so far.** The other 12 modules show *Waiting for SOP* and
+**Cash Out, Compliance Folder and Login Vault are built so far.** The other 11 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -34,6 +35,10 @@ cannot be turned on. Each one will be built from the brand's SOP.
 | **Manager** | One brand | Their locations | Use the modules there, approve or send back cash outs, give the reason for a missing bill, change or delete entries |
 | **Supervisor** | One brand | Their locations | Runs shifts. In Cash Out, the same as staff until the brand's SOP says otherwise |
 | **Staff** | One brand | Their locations | Use the modules there: do cash outs, confirm handovers, and add purchases, wastage and staff meals |
+| **Accountant** | One brand with the **full package** | The locations they are given | The Compliance Folder's **Tax filings** only, once the owner allows it: view and upload. No other module. |
+
+The **full package** is a tick box on the brand (**Brands → the brand → Edit**). Without it, the
+Accountant role cannot be given.
 
 If a brand is **archived**, its people cannot sign in until it is restored. Nothing is deleted.
 
@@ -116,6 +121,64 @@ People who cannot see a login do not see that it exists.
 used instead), alerts by email or text (alerts are shown in the app, under **Alerts**), and
 links from emergency procedures and the cleaning schedule, which will come with those modules.
 
+### Compliance Folder
+This follows the Between the Buns **Compliance Folder SOP**. Each location has six folders:
+**Staff certificates, Licenses, Safety services, Insurance, Tax filings** and **Corporate
+registry**. Tax filings and the registry belong to the **company** (the corporation that holds the
+location), so the owner first adds the company under **Corporate registry** and ticks its
+locations.
+
+- **Every document has a date.** A PDF or a photo is uploaded with its expiry or due date. Photos
+  are made smaller on the phone first; a file can be 4 MB at most.
+- **Status:** *Valid*, *Expiring soon*, *Expired* or *Missing* (for filings: *Upcoming*, *Due
+  soon*, *Filed*, *Overdue*). Each tab and the **Dashboard** show them.
+- **Renewing never deletes.** A renewed certificate, license or policy moves the old one to the
+  archive. Only the owner can move a document to the archive by hand, with a reason. Managers and
+  staff cannot remove anything. Every upload, change and opening of a document is in its
+  **History**, with the value before.
+- **Reminders** come at the lead time (2 months for certificates and licenses, 30 days for fire
+  safety and hood cleaning, 14 days for the grease trap, 3 months for insurance, 14 days for
+  GST/PST, 60 days before the year-end, 2 months for the registry), again at 30, 14, 7 and 0 days
+  (GST/PST: 14, 7, 3 and 0), then every day while it is late. The owner can change the lead times
+  under **Settings** (company ones under **Corporate registry → Edit details**). Reminders are shown
+  in the app, under **Reminders**.
+- **Staff certificates:** Food Safe, First Aid and WHMIS for each manager, supervisor and staff
+  member. Staff upload their own. When someone leaves, their certificates are archived. The owner
+  chooses which certificates are required.
+- **Licenses:** business license, health and safety license, and any other (liquor and so on),
+  one per location, with number, authority, dates and renewal cost.
+- **Safety services:** fire safety and hood cleaning every 6 months, grease trap every 3 months.
+  *Record a service* needs the report or receipt and the date; the next due date is set from it.
+  The provider's details show in every reminder, and old providers stay in the history.
+- **Insurance:** upload the policy PDF and the system **reads it** and suggests the insurer, policy
+  number, dates, premium and coverage lines (limit, deductible, notes). They are saved as
+  **Unconfirmed** until the owner checks each line against the policy. Each line also has who to
+  call and the claim steps, and documents can be attached to it. The reader only works on PDFs with
+  text in them; for a photo or a scan, type the figures in.
+- **GST and PST:** set up per location (PST is offered for Saskatchewan locations), monthly,
+  quarterly or annual. The periods and due dates for the next 12 months are made by themselves.
+  *Mark filed* needs the confirmation upload, the filed date and the confirmation number. Changing
+  the set-up rebuilds future periods; past and filed ones are kept.
+- **Year-end:** for each company with a fiscal year-end: T2 (due 6 months after, balance due 3
+  months after), financial statements (prepared and approved dates), payroll slips (T4, end of
+  February) and any other filing. **The due dates are suggestions: change them to what the
+  accountant confirms.**
+- **Corporate registry:** legal name, numbers, registry, registered office, directors, officers,
+  annual filing due date and the company's records.
+- **Who sees what:** staff see their own certificates; managers see certificates, licenses, safety
+  services and (unless the owner turns it off) insurance; the owner sees everything. Tax filings
+  and the registry are for the owner and Corporate only, unless the owner gives a manager (or, for
+  tax, an accountant) access under **Settings**. **Admins are "Corporate"**: they see everything
+  and download reports, but do not change anything.
+- **Dashboard and monthly check:** every location and company side by side, with counts of
+  expired, due soon and missing items. Each month the manager marks the check done, the owner
+  reviews, and any open item is **given to a named person with a date**.
+- **Records:** every version of every document, filtered by location, company, folder and date,
+  and downloaded as CSV. The **compliance report** (CSV) lists every item and its status.
+
+**Not included yet:** reminders by email or text (they are shown in the app), and reading photos
+or scanned policies (that would need a paid reading service).
+
 ### Rules for locations and sign-in
 - **Location names** must be unique within a brand. Two brands can both have a "Downtown".
 - **Logos** can be PNG, JPEG or WebP. They are made smaller (512 pixels at most) before saving.
@@ -178,8 +241,11 @@ app/routers/cash_out.py        the Cash Out module
 app/routers/storage.py         how much room the saved data takes (the Saved data card)
 app/vault.py                   Login Vault: encryption, authenticator codes, who sees what, alerts, leaving checklists
 app/routers/vault.py           the Login Vault module
+app/compliance.py              Compliance Folder: folders, who sees what, statuses, reminders, filing periods
+app/policy_reader.py           reads insurance policy PDFs and suggests coverage lines
+app/routers/compliance.py      the Compliance Folder module
 app/routers/auth.py            sign in, sign out, change password
-static/                        the screens (app.js, and cash-out.js and login-vault.js for the modules)
+static/                        the screens (app.js, and cash-out.js, compliance.js and login-vault.js for the modules)
 tests/                         automatic tests
 ```
 A new module gets its own `app/routers/<module>.py` and `static/<module>.js`. It stores its

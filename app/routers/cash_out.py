@@ -24,7 +24,7 @@ from ..config import CASH_VARIANCE_ALERT
 from ..db import get_db
 from ..deps import can_manage, current_user, is_admin, my_location_ids
 from ..models import Brand, Location, Photo, Record, User, utcnow
-from ..phase1 import is_on
+from ..phase1 import is_on, role_may_use
 
 router = APIRouter(prefix="/api", tags=["cash out"])
 MODULE = "cash_out"
@@ -219,7 +219,7 @@ class PhotoIn(BaseModel):
 
 def _location(db: Session, user: User, location_id: str) -> Location:
     loc = db.get(Location, location_id)
-    if not loc or location_id not in my_location_ids(db, user):
+    if not loc or location_id not in my_location_ids(db, user) or not role_may_use(user, MODULE):
         raise HTTPException(404, "Location not found")
     if not is_on(db, loc.id, MODULE):
         raise HTTPException(403, f"Cash Out is not turned on for {loc.name}. "
@@ -350,7 +350,8 @@ def _may_change(user: User, r: Record) -> None:
 
 @router.get("/cash-out/locations")
 def cash_out_locations(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    ids = [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
+    ids = [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)] \
+        if role_may_use(user, MODULE) else []
     rows = db.execute(select(Location, Brand.name).join(Brand, Brand.id == Location.brand_id)
                       .where(Location.id.in_(ids))
                       .order_by(Brand.name, Location.city, Location.name)).all() if ids else []
@@ -573,7 +574,8 @@ def add_photo(body: PhotoIn, user: User = Depends(current_user), db: Session = D
 @router.get("/photos/{photo_id}")
 def get_photo(photo_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p = db.get(Photo, photo_id)
-    if not p or p.purpose == "vault" or p.location_id not in my_location_ids(db, user):
+    if not p or p.purpose == "vault" or p.location_id not in my_location_ids(db, user) \
+            or not role_may_use(user, MODULE):
         raise HTTPException(404, "Photo not found")  # vault photos only through the vault
     return Response(p.content, media_type=p.content_type,
                     headers={"Cache-Control": "private, max-age=86400"})

@@ -21,8 +21,8 @@ def utcnow() -> datetime:
 # "admin" runs the platform (every brand). The others belong to one brand and work at the
 # locations they are given.
 ROLES = {"admin": "Admin", "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
-         "staff": "Staff"}
-BRAND_ROLES = ("owner", "manager", "supervisor", "staff")
+         "staff": "Staff", "accountant": "Accountant"}
+BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant")
 
 
 class Brand(Base):
@@ -38,6 +38,8 @@ class Brand(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # The "full package": an outside accountant may be given the Compliance Tax Filings folder.
+    full_package: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True, default=False)
 
 
 class User(Base):
@@ -102,6 +104,8 @@ class Location(Base):
     created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    # The company (legal entity) that holds this location; used by the Compliance Folder.
+    entity_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
 
 class LocationModule(Base):
@@ -319,4 +323,196 @@ class VaultLeaverItem(Base):
     status: Mapped[str] = mapped_column(String(12), default="open")  # open / done / not_needed
     note: Mapped[str] = mapped_column(String(300), default="")
     done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+# ----------------------------------------------------------------------------- Compliance Folder
+# Module 8, following SOP - Compliance Folder Module. Dates are text, YYYY-MM-DD.
+
+class LegalEntity(Base):
+    """A company (corporation) that holds one or more locations. Tax filings, the year-end and
+    the corporate registry belong to it."""
+    __tablename__ = "legal_entities"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    legal_name: Mapped[str] = mapped_column(String(200))
+    operating_name: Mapped[str] = mapped_column(String(200), default="")
+    corporation_number: Mapped[str] = mapped_column(String(60), default="")
+    business_number: Mapped[str] = mapped_column(String(40), default="")  # CRA business number
+    registered_with: Mapped[str] = mapped_column(String(80), default="")  # e.g. Alberta, Federal
+    registered_office: Mapped[str] = mapped_column(Text, default="")
+    directors: Mapped[str] = mapped_column(Text, default="")
+    officers: Mapped[str] = mapped_column(Text, default="")
+    fiscal_year_end: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)  # MM-DD
+    accountant_name: Mapped[str] = mapped_column(String(200), default="")
+    accountant_contact: Mapped[str] = mapped_column(String(300), default="")
+    lead_days: Mapped[dict] = mapped_column(JSON, default=dict)  # the owner's reminder lead times
+    notes: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ComplianceFile(Base):
+    """An uploaded file (PDF or photo). Only reachable through the document that uses it."""
+    __tablename__ = "compliance_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    content_type: Mapped[str] = mapped_column(String(60))
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class ComplianceItem(Base):
+    """One thing that must stay current: a staff certificate, a license, a recurring service,
+    an insurance policy, a tax filing period, a year-end (and its filings) or a registry filing."""
+    __tablename__ = "compliance_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    folder: Mapped[str] = mapped_column(String(20), index=True)
+    kind: Mapped[str] = mapped_column(String(30), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    person_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    parent_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    number: Mapped[str] = mapped_column(String(120), default="")
+    issue_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    due_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # expiry / due / next
+    done_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # filed / last service
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open/filed/done/replaced/archived
+    fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ComplianceDoc(Base):
+    """One uploaded document (one version). Never deleted: a replaced or removed one is archived."""
+    __tablename__ = "compliance_docs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    doc_type: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    number: Mapped[str] = mapped_column(String(120), default="")
+    issue_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    expiry_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    current: Mapped[bool] = mapped_column(Boolean, default=True)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    archived_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    archived_by_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    uploaded_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    uploaded_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class InsuranceCoverage(Base):
+    """One coverage line of a policy: limit, deductible, conditions, who to call, claim steps.
+    Lines the system read from the policy stay Unconfirmed until the owner confirms them."""
+    __tablename__ = "compliance_coverages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    limit_text: Mapped[str] = mapped_column(String(120), default="")
+    deductible_text: Mapped[str] = mapped_column(String(120), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    who_to_call: Mapped[str] = mapped_column(Text, default="")
+    claim_steps: Mapped[str] = mapped_column(Text, default="")
+    doc_ids: Mapped[list] = mapped_column(JSON, default=list)
+    suggested: Mapped[bool] = mapped_column(Boolean, default=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    source_text: Mapped[str] = mapped_column(Text, default="")
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class TaxSetup(Base):
+    """GST or PST filing for one location, linked to its company. The system makes one filing
+    period after another from the frequency and the first period end."""
+    __tablename__ = "compliance_tax_setups"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    tax: Mapped[str] = mapped_column(String(10))  # gst / pst
+    frequency: Mapped[str] = mapped_column(String(12))  # monthly / quarterly / annual
+    period_end: Mapped[str] = mapped_column(String(10))  # the end of the first period to track
+    due_months: Mapped[int] = mapped_column(Integer, default=1)  # due this many months after
+    due_day: Mapped[int] = mapped_column(Integer, default=0)  # on this day (0 = last day)
+    account_number: Mapped[str] = mapped_column(String(60), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ComplianceSettings(Base):
+    """The owner's settings for a location: reminder lead times, who sees the restricted
+    folders, and which staff certificates are required."""
+    __tablename__ = "compliance_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    lead_days: Mapped[dict] = mapped_column(JSON, default=dict)
+    managers_see_insurance: Mapped[bool] = mapped_column(Boolean, default=True)
+    tax_people: Mapped[list] = mapped_column(JSON, default=list)
+    registry_people: Mapped[list] = mapped_column(JSON, default=list)
+    required_certs: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ComplianceReminder(Base):
+    """A reminder shown in the app to the people it is for (SOP section 14)."""
+    __tablename__ = "compliance_reminders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    person_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    audience: Mapped[list] = mapped_column(JSON, default=list)  # owner / manager / person
+    folder: Mapped[str] = mapped_column(String(20))
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    message: Mapped[str] = mapped_column(String(400))
+    due_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    read_by: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class ComplianceTask(Base):
+    """An open item given to a named person with a date (SOP section 16, monthly check)."""
+    __tablename__ = "compliance_tasks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    flag_key: Mapped[str] = mapped_column(String(200), index=True)
+    folder: Mapped[str] = mapped_column(String(20), default="")
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    assigned_to: Mapped[str] = mapped_column(String(36), index=True)
+    assigned_name: Mapped[str] = mapped_column(String(200))
+    due: Mapped[str] = mapped_column(String(10))
+    note: Mapped[str] = mapped_column(Text, default="")
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ComplianceCheck(Base):
+    """The monthly compliance check: the manager's for a location, the owner's review."""
+    __tablename__ = "compliance_checks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    month: Mapped[str] = mapped_column(String(7))  # YYYY-MM
+    kind: Mapped[str] = mapped_column(String(10))  # manager / owner
+    open_count: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(Text, default="")
+    done_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     done_by_name: Mapped[str] = mapped_column(String(200), default="")

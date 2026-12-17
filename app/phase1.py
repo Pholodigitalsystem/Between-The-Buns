@@ -20,7 +20,9 @@ MODULES = [
               "wastage and staff meals. Managers approve."},
     {"key": "order_sheet", "name": "Digital Order Sheet", "ready": False},
     {"key": "inspection", "name": "Inspection", "ready": False},
-    {"key": "compliance", "name": "Compliance Folder", "ready": False},
+    {"key": "compliance", "name": "Compliance Folder", "ready": True,
+     "about": "Licenses, staff certificates, safety services, insurance, GST and PST, year-end "
+              "and corporate registry, each with its expiry or due date and reminders."},
     {"key": "emergency_contacts", "name": "Emergency Contact List", "ready": False},
     {"key": "login_vault", "name": "Login Vault", "ready": True,
      "about": "Every login, code and service contact of the location in one place, encrypted. "
@@ -33,6 +35,15 @@ MODULES = [
 for _n, _m in enumerate(MODULES, 1):
     _m["number"] = _n
 BY_KEY = {m["key"]: m for m in MODULES}
+
+# Roles that may only use some modules. An accountant (an outside person, "full package" brands
+# only) sees nothing but the Compliance Folder's Tax Filings.
+ONLY_MODULES = {"accountant": {"compliance"}}
+
+
+def role_may_use(user, module: str) -> bool:
+    allowed = ONLY_MODULES.get(getattr(user, "role", None) or "")
+    return allowed is None or module in allowed
 
 
 def is_on(db: Session, location_id: str, module: str) -> bool:

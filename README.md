@@ -22,6 +22,7 @@ they only see their own brand's locations.
 | **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
+| **Temperature Log** (module 4) | People at locations where it is on | Cooler, freezer and sanitizer readings typed in by hand at set times, colours (Safe, Warning, Danger), re-checks, missed and late readings, manager corrections, the Repair List, 90 days of records and a PDF for the inspector. See below. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
 | **Inspection** (module 7) | Managers and supervisors (in-house), owners, Corporate and its inspectors (staff see the actions given to them) | Monthly in-house inspections on a phone (Pass, Needs attention or Fail, photos, no score), Corporate's unannounced surprise inspections scored by area with grade bands, ready-made templates, corrective actions with before and after photos, rankings, trend charts and reports. Works without internet. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
@@ -34,7 +35,7 @@ they only see their own brand's locations.
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cleaning Schedule, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far (11 of 14).** The other 3 modules show *Waiting for SOP* and
+**Checklist, Cleaning Schedule, Temperature Log, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far (12 of 14).** The other 2 modules (Prep Count Sheet and Digital Order Sheet) show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Industries and the three admin levels
@@ -132,7 +133,7 @@ This follows the Between the Buns **Checklist Module SOP** (Opening, Closing and
 - **Activity:** every publish, assignment, submit, sign-off, correction and locked-item change is
   in the Activity log.
 
-**Not included yet:** the link to the **Temperature Log** (it comes with that module), and a
+**Not included yet:** a
 checklist task that opens the previous shift's handover note in the Shift Log. The **Repairs**
 list lives in the Checklist for now; the Shift Log can add to it.
 
@@ -174,9 +175,56 @@ This follows the Between the Buns **Cleaning Schedule Module SOP**.
 - **Corporate templates.** Corporate keeps franchise-wide cleaning tasks; managers copy them, and a
   Corporate video shows wherever the template is used. Tasks can also be imported from Excel or CSV.
 - **Records:** kept **30 days**, with filters and Excel, CSV and PDF exports. Photos of repairs that
-  are still open are kept until they are resolved. The coolers and freezers listed here are the
-  ones the Temperature Log will use.
+  are still open are kept until they are resolved. The coolers and freezers listed here are
+  suggested by name when a unit is added in the Temperature Log.
 - Photos need the internet: there is no offline mode for cleaning tasks.
+
+### Temperature Log
+This follows the Between the Buns **Temperature Log Module SOP**, sections 1 to 17. Every reading
+is **typed in by hand**. There is nothing for Bluetooth probe thermometers, temperature or
+humidity sensors, or label printers: those optional parts of the SOP (sections 18 and 19) are
+left out on purpose.
+
+- **Set-up (managers).** List the **coolers and freezers** (single door, double door, line cooler,
+  chef base, walk-in cooler, chest freezer, walk-in freezer, or a custom type) and the **sanitizer
+  stations** (three-compartment sink, sanitizer bucket, dish machine) with the sanitizer used.
+  Set the **three reading times** (Opening 8:00 AM, Middle of the day 2:00 PM and Closing 9:00 PM to
+  start), the window to finish (30 minutes), and under **Duties** who takes each reading on each day
+  of the week and which units and stations they check. A time with nobody given to it includes
+  every unit and station, and anyone at the location can do it. A unit removed or replaced is
+  **deactivated**, never deleted, so its history stays. Two active units never share a name.
+- **Ranges (the owner).** Coolers: Safe 0.0 to 3.9 °C, Warning at 4.0 °C (or below 0.0 °C), Danger
+  above 4.0 °C. Freezers: Safe -18.0 °C or colder, Warning up to -15.0 °C, Danger above that.
+  Sanitizer: Safe 200 ppm or more, Warning 150 to 199, Danger below 150. The freezer range and the
+  sanitizer warning band are the SOP's suggested starting points; the owner can change them per type
+  of unit. Changing a station's safe level also needs the owner.
+- **Taking readings (staff).** **My duties** shows each reading time given to you. Type the
+  temperature in °C with one decimal (like 3.5 or -18.2) and the sanitizer in ppm; the colour shows
+  as you type. A **Warning** or **Danger** reading needs a comment with what was done, and shows what
+  to do (close the door properly, move the food, adjust the setting, call for repair, remix the
+  sanitizer). A yellow temperature is **taken again after 30 minutes**; a sanitizer reading that is
+  not Safe is taken again right away. Readings can be entered from 30 minutes before the time. One
+  not entered by the end of the window shows as **Missed** and the manager is told; it can still be
+  entered as **Late** (with a comment) for up to 36 hours. The time comes from the system and cannot
+  be typed.
+- **Alerts.** Danger temperatures and sanitizer problems go to the managers at once; Warnings go to
+  the managers. The owner can also be told of every Danger temperature (a setting). Missed readings,
+  re-checks not done, and repairs still open after the set number of days are sent too. Alerts show
+  under **Alerts** and go by email and text once those are set up.
+- **Managers** see the whole day, give a reading time to someone else for today, add follow-up
+  notes, and **correct** a value typed wrongly, with a reason. The original value stays on the record
+  next to the correction, and it is in the Activity log.
+- **Repair List.** A reading tagged **Repair needed** goes to the same Repair List as the Checklist
+  and the Cleaning Schedule, with who to call (from the Login Vault's service contacts). It is
+  resolved with a photo of the work done.
+- **Records:** kept **90 days**, read-only, with filters by date, unit or station, and colour
+  (missed readings included). **Inspector report:** a PDF of the chosen dates and units, with the
+  ranges, every reading, comments, corrections and photos, to download or share. Each report made is
+  logged.
+- **All locations** (owners and Corporate): Danger, Warning and Missed readings at each location,
+  today and over 7 days, open repairs, and units that keep showing yellow or red.
+- The Checklist's **Temperature Log** link opens this page for its location.
+- Photos need the internet: there is no offline mode for readings.
 
 ### Cash Out
 This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
@@ -417,8 +465,7 @@ This follows the Between the Buns **Emergency Contact List SOP**.
   hood cleaning and grease trap; the insurance claims line links to the Compliance Folder's
   insurance; the Login Vault's Service contacts tab shows this list.
 
-**Not included yet:** links from the Cleaning Schedule, Checklist and Temperature Log (they come
-with those modules), a link to the lease document (the Compliance Folder has no lease folder yet),
+**Not included yet:** links from the Cleaning Schedule, Checklist and Temperature Log, a link to the lease document (the Compliance Folder has no lease folder yet),
 and alerts by email or text (they are shown in the app, under **Alerts**).
 
 ### Manuals Library
@@ -616,8 +663,8 @@ This follows the Between the Buns **Shift Log & Team Chat Module SOP**.
   day's **Manager log** with a link to it.
 
 **Not included yet:** phone push notifications (alerts show in the app, and by email and text
-once set up), links from modules that are not built yet (Order Sheet, Cleaning Schedule,
-Temperature Log), and a checklist task that opens the handover note.
+once set up), links from the Order Sheet (not built yet), the Cleaning Schedule and the
+Temperature Log, and a checklist task that opens the handover note.
 
 ### Rules for locations and sign-in
 - **Location names** must be unique within a brand. Two brands can both have a "Downtown".
@@ -711,9 +758,11 @@ app/routers/inspection.py      the Inspection module
 app/cleaning.py                Cleaning Schedule: equipment, schedules, today's tasks, statuses, reminders, repairs, keeping 30 days
 app/cleaning_ai.py             Cleaning Schedule: AI help, one safe step at a time
 app/routers/cleaning.py        the Cleaning Schedule module
+app/temperature.py             Temperature Log: units, stations, ranges, colours, reading times, alerts, repairs, keeping 90 days
+app/routers/temperature.py     the Temperature Log module
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js and inspection.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js and temperature.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

@@ -374,6 +374,28 @@ The platform is set out as **Industry → Brand → Location**. Your own admin a
 
 Test this with made-up names and emails first.
 
+## 19. Turn on the Temperature Log
+
+Readings are typed in by hand. There is nothing to connect: no Bluetooth thermometers, sensors or
+label printers.
+
+1. Open **Brands → the brand → Modules**. On the **Temperature Log** card, tick the locations.
+2. The manager opens **Task Management → Temperature Log → Set-up**:
+   - **+ Add a unit** for each cooler and freezer, with a name staff will recognise (like
+     "Line Cooler 1"), its type, and whether it is a cooler or a freezer. Names already entered in
+     the Cleaning Schedule are suggested.
+   - **+ Add a station** for each sanitizer sink, bucket or dish machine, with the sanitizer used.
+   - **Reading times:** check the three times and the window to finish, then **Save the times**.
+   - **Duties:** click a day under each reading time and choose who takes it and which units and
+     stations they check.
+3. The owner checks the **Temperature ranges** (Set-up page, **Change**). The cooler range comes
+   from the SOP; the freezer range and the sanitizer levels are suggested starting points.
+4. The owner adds the refrigeration company under **Login Vault → Service contacts**, so the right
+   number shows on each repair.
+
+Missed readings, re-check reminders and repair alerts go out when the scheduler from step 12 calls
+`/api/tick`. Use only made-up units and readings while you try it out. Records are kept for 90 days.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|

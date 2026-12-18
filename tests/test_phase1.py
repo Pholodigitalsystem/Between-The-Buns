@@ -57,7 +57,7 @@ def test_phase_lists_all_14_modules_built_ones_ready(client, auth):
     r = client.get("/api/task-management", headers=auth).json()
     assert r["phase"]["name"] == "Task Management" and r["can_set_up"] is True
     assert len(r["modules"]) == 14
-    assert [m["key"] for m in r["modules"] if m["ready"]] == ["checklist", "cleaning", "cash_out", "inspection",
+    assert [m["key"] for m in r["modules"] if m["ready"]] == ["checklist", "cleaning", "temperature_log", "cash_out", "inspection",
                                                               "compliance", "emergency_contacts",
                                                               "login_vault", "manuals",
                                                               "branding_orders", "marketing",
@@ -73,7 +73,7 @@ def test_phase_lists_all_14_modules_built_ones_ready(client, auth):
 
 def test_modules_waiting_for_sop_cannot_be_turned_on(client, auth):
     loc = add(client, auth)
-    r = turn_on(client, auth, loc["id"], module="temperature_log")
+    r = turn_on(client, auth, loc["id"], module="prep_count")
     assert r.status_code == 409 and "waiting for its SOP" in r.json()["detail"]
     assert turn_on(client, auth, loc["id"], module="nope").status_code == 404
     assert turn_on(client, auth, "nope").status_code == 404

@@ -1821,4 +1821,7 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     from .. import cleaning
     cleaning.sweep(db)
     cleaning.purge(db)
+    from .. import temperature
+    temperature.sweep(db)
+    temperature.purge(db)
     return {"ok": True}

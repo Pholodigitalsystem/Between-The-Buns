@@ -21,7 +21,11 @@ MODULES = [
               "review, problem reports with AI help to try a safe basic fix, the Repair List "
               "with the recommended company, and links to checklists."},
     {"key": "prep_count", "name": "Prep Count Sheet", "ready": False},
-    {"key": "temperature_log", "name": "Temperature Log", "ready": False},
+    {"key": "temperature_log", "name": "Temperature Log", "ready": True,
+     "about": "Coolers, freezers and sanitizer stations checked at three set times a day by the "
+              "person on duty, with Safe, Warning and Danger colours, re-checks, comments, "
+              "photos and the Repair List. Alerts for red, yellow and missed readings, a rolling "
+              "90-day record, and a PDF report for the food inspector."},
     {"key": "cash_out", "name": "Cash Out", "ready": True,
      "about": "Count the till, cash sales and payouts, see over/short, local purchases, "
               "wastage and staff meals. Managers approve."},

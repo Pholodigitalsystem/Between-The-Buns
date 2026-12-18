@@ -18,6 +18,7 @@ os.environ["BO_AUTO_SWEEP"] = "0"  # and the Branding Orders tests
 os.environ["MK_AUTO_SWEEP"] = "0"  # and the Marketing tests
 os.environ["IN_AUTO_SWEEP"] = "0"  # and the Inspection tests
 os.environ["CL_AUTO_SWEEP"] = "0"  # and the Cleaning Schedule tests
+os.environ["TL_AUTO_SWEEP"] = "0"  # and the Temperature Log tests
 os.environ.pop("ANTHROPIC_API_KEY", None)  # AI help is tested with a stand-in
 os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
 os.environ["ADMIN_PASSWORD"] = "first-password-123"

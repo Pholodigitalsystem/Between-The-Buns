@@ -59,7 +59,7 @@ LINKS = {
     "cash_out": {"name": "Cash Out", "module": "cash_out", "page": "cash-out/cash_out"},
     "wastage": {"name": "Wastage Sheet", "module": "cash_out", "page": "cash-out/wastage"},
     "temperature_log": {"name": "Temperature Log", "module": "temperature_log",
-                        "page": "temperature-log"},
+                        "page": "temperature-log/{loc}"},
     "handover": {"name": "Previous shift's handover note", "module": "shift_log",
                  "page": "shift-log"},
     "cleaning_problem": {"name": "Report a problem with equipment", "module": "cleaning",

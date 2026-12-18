@@ -22,7 +22,7 @@ from ..checklist_files import pdf_table, to_csv, to_xlsx
 from ..db import get_db
 from ..deps import admin_brand_ids, admin_of_brand, current_user, is_admin
 from ..models import (Brand, ClEquipment, ClFile, ClJob, ClProblem, ClSupply, ClTask, Location,
-                      MlManual, Photo, RepairItem, User, utcnow)
+                      MlManual, Photo, RepairItem, TlFile, User, utcnow)
 from ..phase1 import is_on
 from ..vault import PROBLEMS
 
@@ -1412,7 +1412,8 @@ def repair_out(db: Session, r: RepairItem, loc: Location) -> dict:
     return {"id": r.id, "source": r.source, "source_id": r.source_id, "source_name": r.source_name,
             "what": r.what, "note": r.note, "photos": r.photos or [], "status": r.status,
             "problem_type": ptype, "calls": r.calls or [], "ai_notes": r.ai_notes or "",
-            "fixed_photos": [{"id": f, "url": _file_url(f)} for f in r.fixed_photos or []],
+            "fixed_photos": [{"id": f, "url": f"/api/temperature/files/{f}" if db.get(TlFile, f)
+                              else _file_url(f)} for f in r.fixed_photos or []],
             "created_at": _iso(r.created_at), "created": local_now(loc, r.created_at).strftime("%b %d, %I:%M %p"),
             "days_open": (utcnow() - r.created_at).days, "created_by_name": r.created_by_name,
             "fixed_at": _iso(r.fixed_at), "fixed_by_name": r.fixed_by_name, "fixed_note": r.fixed_note,

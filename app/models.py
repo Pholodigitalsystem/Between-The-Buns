@@ -2163,3 +2163,153 @@ class ClFile(Base):
     created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     created_by_name: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+# ----------------------------------------------------------------------------- Temperature Log
+# SOP - Temperature Log Module, sections 1 to 17. Readings are entered by hand (no connected
+# devices: no Bluetooth probes, sensors or label printers). Everything is kept 90 days.
+
+class TlSettings(Base):
+    """A location's Temperature Log settings: the three reading times, the window to do them,
+    the temperature ranges by equipment type (the owner's), and alerts."""
+    __tablename__ = "tl_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    times: Mapped[list] = mapped_column(JSON, default=list)        # ["08:00", "14:00", "21:00"]
+    names: Mapped[list] = mapped_column(JSON, default=list)        # ["Opening", ...]
+    window: Mapped[int] = mapped_column(Integer, default=30)       # minutes to complete a reading
+    recheck: Mapped[int] = mapped_column(Integer, default=30)      # minutes before a yellow re-check
+    ranges: Mapped[dict] = mapped_column(JSON, default=dict)       # "type:cold" -> range (owner)
+    custom_types: Mapped[list] = mapped_column(JSON, default=list)  # [{"key", "name"}]
+    owner_red: Mapped[bool] = mapped_column(Boolean, default=False)  # also tell the owner of a red
+    repair_days: Mapped[int] = mapped_column(Integer, default=3)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class TlUnit(Base):
+    """A cooler or freezer. Never deleted: deactivated, so its history stays."""
+    __tablename__ = "tl_units"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    type: Mapped[str] = mapped_column(String(60), default="single_door")
+    cold: Mapped[str] = mapped_column(String(10), default="cooler")  # cooler / freezer
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class TlStation(Base):
+    """A sanitizer station (three-compartment sink, bucket, spray bottle...). Never deleted."""
+    __tablename__ = "tl_stations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40), default="sink")
+    sanitizer: Mapped[str] = mapped_column(String(160), default="")
+    safe_ppm: Mapped[int] = mapped_column(Integer, default=200)
+    warn_ppm: Mapped[int] = mapped_column(Integer, default=150)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class TlDuty(Base):
+    """Who does a reading time (slot 0, 1 or 2) on a day of the week, and which units and
+    sanitizer stations they check."""
+    __tablename__ = "tl_duties"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    slot: Mapped[int] = mapped_column(Integer, default=0)
+    weekday: Mapped[int] = mapped_column(Integer, default=0)       # 0 Monday ... 6 Sunday
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    unit_ids: Mapped[list] = mapped_column(JSON, default=list)
+    station_ids: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class TlRound(Base):
+    """One reading time on one day (made from the duty): who, what, and its window."""
+    __tablename__ = "tl_rounds"
+    __table_args__ = (UniqueConstraint("location_id", "day", "slot"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    slot: Mapped[int] = mapped_column(Integer, default=0)
+    name: Mapped[str] = mapped_column(String(80), default="")
+    due_at: Mapped[datetime] = mapped_column(DateTime)              # the reading time (UTC)
+    closes_at: Mapped[datetime] = mapped_column(DateTime)           # end of the window
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    unit_ids: Mapped[list] = mapped_column(JSON, default=list)
+    station_ids: Mapped[list] = mapped_column(JSON, default=list)
+    reassigned_by_name: Mapped[str] = mapped_column(String(200), default="")
+    missed_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    notes: Mapped[list] = mapped_column(JSON, default=list)         # the manager's follow-up
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class TlReading(Base):
+    """A temperature (°C, one decimal) or a sanitizer test (ppm). Read-only once saved: only a
+    manager corrects it, with a reason, and the original value stays."""
+    __tablename__ = "tl_readings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    round_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    item: Mapped[str] = mapped_column(String(10), default="unit")   # unit / station
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    item_name: Mapped[str] = mapped_column(String(160), default="")
+    value: Mapped[float] = mapped_column(Float)
+    colour: Mapped[str] = mapped_column(String(10), default="green")  # green / yellow / red
+    limits: Mapped[dict] = mapped_column(JSON, default=dict)          # the range used
+    late: Mapped[bool] = mapped_column(Boolean, default=False)
+    recheck_of: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    recheck_due_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    rechecked_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)  # the re-check
+    recheck_reminded_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    comment: Mapped[str] = mapped_column(Text, default="")
+    tag: Mapped[str] = mapped_column(String(20), default="")          # repair / proof / corrective / other
+    photos: Mapped[list] = mapped_column(JSON, default=list)
+    repair_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)  # set by the system
+    corrections: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[list] = mapped_column(JSON, default=list)           # the manager's follow-up
+
+
+class TlFile(Base):
+    """A photo with a reading, or of a service report or invoice for a repair."""
+    __tablename__ = "tl_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="reading")  # reading / report
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class TlReport(Base):
+    """Each Food Inspector Report made: who, when and what it covered."""
+    __tablename__ = "tl_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    items: Mapped[int] = mapped_column(Integer, default=0)
+    readings: Mapped[int] = mapped_column(Integer, default=0)

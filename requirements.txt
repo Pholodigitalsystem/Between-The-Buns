@@ -6,6 +6,9 @@ psycopg[binary]>=3.1   # PostgreSQL (Neon on Vercel)
 cryptography>=42       # Login Vault encryption
 pypdf>=5               # Compliance and Manuals: read PDFs
 segno>=1.6             # Manuals: QR code on printed posters
+openpyxl>=3.1          # Checklist: Excel import and export
+fpdf2>=2.7             # Checklist: PDF export
+tzdata                 # Checklist: each location's clock (always the newest time zone rules)
 # tests
 pytest>=8
 httpx>=0.27

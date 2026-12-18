@@ -12,6 +12,7 @@ os.environ.pop("POSTGRES_URL", None)
 os.environ.pop("VERCEL", None)
 os.environ.pop("VAULT_KEY", None)
 os.environ["VAULT_KEY_FILE"] = f"{_tmp}/vault_key"  # Login Vault test key
+os.environ["CK_AUTO_SWEEP"] = "0"  # Checklist tests run the reminders with their own clock
 os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
 os.environ["ADMIN_PASSWORD"] = "first-password-123"
 os.environ["ADMIN_NAME"] = "Owner"

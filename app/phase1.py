@@ -11,7 +11,10 @@ from .models import LocationModule
 PHASE = {"number": 1, "name": "Task Management"}
 
 MODULES = [
-    {"key": "checklist", "name": "Checklist", "ready": False},
+    {"key": "checklist", "name": "Checklist", "ready": True,
+     "about": "Opening, closing, mid-shift and other checklists given to staff by name, with "
+              "photos, comments and critical items. Managers get reminders and overdue alerts, "
+              "review and sign off; owners see the dashboards. Works without internet."},
     {"key": "cleaning", "name": "Cleaning Schedule", "ready": False},
     {"key": "prep_count", "name": "Prep Count Sheet", "ready": False},
     {"key": "temperature_log", "name": "Temperature Log", "ready": False},

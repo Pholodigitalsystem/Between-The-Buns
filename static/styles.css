@@ -1666,3 +1666,72 @@ img.bc-logo { background: #fff; padding: 4px; }
   .ph-icon .ic { width: 20px; height: 20px; }
   .stat { min-width: 0; flex: 1 1 40%; }
 }
+
+/* ---------- Forms ---------- */
+/* A field's name, its "(optional)" or example note, then the box: the note stays on the name's line,
+   so fields side by side line up. */
+label:not([class]), label[class=""], label.span2:not(.check):not(.btn), label.ticket, label.look-tag { display: block; }
+:is(label:not([class]), label[class=""], label.span2:not(.check):not(.btn), label.ticket, label.look-tag)
+  > :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { display: block; margin-top: 6px; }
+:is(label:not([class]), label[class=""], label.span2:not(.check):not(.btn))
+  > :is(input, select, textarea) ~ :is(small, em, .muted, .sub) { display: block; margin-top: 4px; font-weight: 400; }
+label .opt { font-size: 13px; }
+/* a tick box with a longer explanation: the text wraps under itself, next to the box */
+label.check:has(> .opt, > small) { display: block; position: relative; padding-left: 28px; }
+label.check:has(> .opt, > small) > input:first-child { position: absolute; left: 0; top: 1px; margin: 0; }
+.grid { gap: 14px 16px; }
+input, select, textarea { min-height: 42px; transition: border-color .12s, box-shadow .12s; }
+textarea { line-height: 1.45; resize: vertical; }
+::placeholder { color: #98a1ab; opacity: 1; }
+input:hover:not(:disabled):not(:focus), select:hover:not(:disabled):not(:focus), textarea:hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--input-line) 55%, var(--brown)); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--bun);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bun) 18%, transparent); }
+select:not([multiple]):not([size]) { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7480' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 16px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--bun); width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; cursor: pointer; }
+input[type=color] { padding: 4px; cursor: pointer; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 6px; }
+input[type=color]::-moz-color-swatch { border: 0; border-radius: 6px; }
+fieldset { border-color: var(--line); border-radius: 12px; padding: 12px 16px 14px;
+  background: color-mix(in srgb, var(--cream) 55%, transparent); }
+legend { font-weight: 700; color: var(--brown); padding: 0 6px; }
+p.error { background: #fdecea; border: 1px solid #f3c1bb; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.actions { gap: 10px; }
+
+/* ---------- Pop-up windows ---------- */
+dialog { border-radius: 18px; max-height: calc(100vh - 40px); overflow: auto;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28), 0 2px 6px rgba(0, 0, 0, .08); }
+dialog::backdrop { background: rgba(15, 20, 28, .5); backdrop-filter: blur(3px); }
+dialog[open] { animation: dlg-in .18s ease-out; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+/* the title bar: the brand colour along the top, and it stays in view while the form scrolls */
+.dlg { padding: 0 24px 20px; }
+.dlg-head, dialog > form > h2:first-child { position: sticky; top: 0; z-index: 3; background: var(--paper);
+  margin: 0 -24px 18px; padding: 18px 24px 14px; border-top: 4px solid var(--bun); border-bottom: 1px solid var(--line); }
+.dlg-head h2, dialog > form > h2:first-child { font-size: 20px; }
+dialog > form { padding: 0 24px 20px; }
+.x { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: 26px;
+  transition: background .12s, color .12s; }
+.x:hover { background: var(--tint); color: var(--brown); }
+/* the buttons at the bottom stay in view on long forms */
+.dlg form > .actions:last-child, .dlg > .actions:last-child, .dlg .actions.sticky, dialog > form > .actions:last-child {
+  position: sticky; bottom: 0; z-index: 2; background: var(--paper); margin: 18px -24px 0;
+  padding: 14px 24px 20px; border-top: 1px solid var(--line); }
+/* when the buttons are the very end of the pop-up, no extra space under them */
+.dlg:has(> form:last-child > .actions:last-child), .dlg:has(> .actions:last-child),
+dialog > form:has(> .actions:last-child) { padding-bottom: 0; }
+.dlg .grid > .actions:last-child { margin-left: -24px; margin-right: -24px; }
+
+@media (max-width: 760px) {
+  /* on a phone a pop-up rises from the bottom of the screen */
+  dialog, dialog.wide { width: 100vw; max-width: 100vw; max-height: 92vh; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+  dialog[open] { animation: sheet-in .22s ease-out; }
+  @keyframes sheet-in { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+  .dlg, dialog > form { padding: 0 16px 16px; }
+  .dlg-head, dialog > form > h2:first-child { margin: 0 -16px 14px; padding: 14px 16px 12px; }
+  .dlg form > .actions:last-child, .dlg > .actions:last-child, .dlg .actions.sticky, dialog > form > .actions:last-child,
+  .dlg .grid > .actions:last-child { margin: 16px -16px 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+}

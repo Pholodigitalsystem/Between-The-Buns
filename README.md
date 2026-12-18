@@ -99,6 +99,10 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
 - **Browser tab:** shows the brand's logo (or its initials in the brand colour).
 - **Every page** has the same kind of title: the module's icon, its name, then its location picker.
   Empty lists and modules that are not turned on show a short message with an icon.
+- **Forms and pop-up windows:** each field's "(optional)" or example note sits on the same line as its
+  name, so fields side by side line up. Pop-ups have a title bar in the brand colour, and their
+  Save / Cancel buttons stay in view on long forms. On a phone a pop-up rises from the bottom of the
+  screen.
 - **Admin pages:** the admin's home page opens with a welcome banner (what they look after). Each brand
   on the Brands page, and the top of each brand's page, shows that brand's own photo, colours, logo,
   font and tagline.

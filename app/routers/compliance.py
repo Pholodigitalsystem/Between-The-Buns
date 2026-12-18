@@ -27,6 +27,7 @@ from ..models import (AuditLog, Brand, ComplianceCheck, ComplianceDoc, Complianc
                       ComplianceItem, ComplianceReminder, ComplianceTask, InsuranceCoverage,
                       LegalEntity, Location, TaxSetup, User, UserLocation, utcnow)
 from ..policy_reader import read_policy
+from .emergency import primary_for
 
 router = APIRouter(prefix="/api/compliance", tags=["compliance folder"])
 
@@ -934,8 +935,13 @@ def services(location_id: str, user: User = Depends(current_user), db: Session =
     items = ensure_services(db, loc.id)
     db.commit()
     docs = _docs(db, [i.id for i in items])
-    return {"services": [item_out(db, c, i, docs.get(i.id, [])) for i in items],
-            "can_edit": can_edit(c, "safety", loc.id)}
+    out = []
+    for i in items:
+        row = item_out(db, c, i, docs.get(i.id, []))
+        # Emergency Contacts' Primary contact for this service (its SOP, section 10)
+        row["ec_primary"] = primary_for(db, user, loc.id, i.kind)
+        out.append(row)
+    return {"services": out, "can_edit": can_edit(c, "safety", loc.id)}
 
 
 class ProviderIn(BaseModel):
@@ -1668,7 +1674,9 @@ def reminders(user: User = Depends(current_user), db: Session = Depends(get_db))
         if it and it.folder == "safety":  # always the current provider (SOP 13.7)
             f = it.fields or {}
             row["service"] = {"provider": f.get("provider") or {}, "last_done": it.done_date,
-                              "due_date": it.due_date, "last_doc_id": f.get("last_doc_id")}
+                              "due_date": it.due_date, "last_doc_id": f.get("last_doc_id"),
+                              "ec_primary": primary_for(db, user, it.location_id, it.kind)
+                              if it.location_id else None}
         out.append(row)
         if len(out) >= 300:
             break

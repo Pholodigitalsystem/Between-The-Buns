@@ -23,7 +23,8 @@ from ..deps import current_user, is_admin
 from ..models import (AuditLog, Brand, Location, Photo, ServiceContact, User, VaultAccess,
                       VaultAlert, VaultDevice, VaultEntry, VaultHistory, VaultLeaver,
                       VaultLeaverItem, utcnow)
-from ..phase1 import role_may_use
+from ..phase1 import is_on, role_may_use
+from .emergency import list_for
 from ..vault import (CATEGORIES, CLIPBOARD_SECONDS, DEVICE_KINDS, MODULE, PROBLEMS, STARTER,
                      access_ids, alert, close_finished_leavers, key_problem, manages,
                      mark_changed, people_at, refresh_due, reminder_due, role_at, seal,
@@ -645,7 +646,11 @@ def contacts(location_id: str, user: User = Depends(current_user), db: Session =
     rows = [_contact_out(c) for c in own] + \
         [_contact_out(c, c.problem.lower() in mine) for c in wide]
     rows.sort(key=lambda c: (c["problem"].lower(), c["overridden"], c["company"].lower()))
-    return {"contacts": rows, "problems": PROBLEMS, "role": role}
+    # Emergency Contacts on here: its list is the one list of companies (its SOP, 6.5), so
+    # new companies are added there and shown here.
+    ec_on = is_on(db, location_id, "emergency_contacts")
+    return {"contacts": rows, "problems": PROBLEMS, "role": role, "emergency_on": ec_on,
+            "emergency": list_for(db, user, location_id) if ec_on else None}
 
 
 @router.post("/contacts")
@@ -653,6 +658,9 @@ def add_contact(body: ContactIn, user: User = Depends(current_user),
                 db: Session = Depends(get_db)):
     role = _role(db, user, body.location_id)
     _contact_rights(role, body.scope)
+    if is_on(db, body.location_id, "emergency_contacts"):
+        raise HTTPException(409, "Emergency Contacts is on at this location: add the company "
+                                 "there, and it shows here too.")
     loc = db.get(Location, body.location_id)
     c = ServiceContact(brand_id=loc.brand_id,
                        location_id=loc.id if body.scope == "location" else None,

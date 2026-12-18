@@ -126,6 +126,22 @@ access away (the vault asks first).
 Files can be **4 MB** at most (Vercel's limit). A big PDF can be saved smaller, or photographed
 page by page. Use only made-up details while you try it out.
 
+## 10. Turn on Emergency Contacts
+1. Open **Brands → the brand → Modules**. On the **Emergency Contact List** card, tick the
+   locations. Open **Task Management → Emergency Contact List**.
+2. As the admin (Corporate), add the contacts every location shares, such as the linen provider
+   or the internet provider: **+ Add contact**, then **For: Every location of the brand**.
+3. As the owner or manager, add each location's own contacts: 2 to 3 for each category. Tap a
+   category under **No contacts yet** to add its Primary contact.
+4. As the owner, open **Settings**: write what the landlord looks after and the after-hours
+   "who to call first" list. The manager ticks the staff who may see the contact list.
+5. Under **Locations**, add rows such as the gas shut-off location or the meeting point, and tick
+   **All staff see it** where staff need it in an emergency.
+6. To use it without internet, open Emergency Contacts once on each phone or tablet while signed
+   in. It stays on that device until someone signs out.
+
+Use only made-up companies and numbers while you try it out.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -144,6 +160,9 @@ page by page. Use only made-up details while you try it out.
 | "First link this location to its company" | Add the company under **Corporate registry** and tick the location (step 9). |
 | The policy was not read | Only PDFs with text can be read. For a photo or a scan, type in the figures. |
 | An accountant cannot be added | Tick **Full package** on the brand first (step 9). |
+| A staff member sees only the Emergency steps | That is the SOP. The manager ticks them under **Emergency Contacts → Settings → Assigned supervisors** to let them see the contact list (step 10). |
+| "already has 3 contacts" | Each category holds 3. Mark one **No longer works**, or **Hide here** a franchise-wide one, first. |
+| The offline copy is not there | Open Emergency Contacts once while online and signed in on that device. Signing out removes it (step 10). |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years
@@ -154,7 +173,8 @@ page by page. Use only made-up details while you try it out.
   used and, after a week of use, how many months the room will last. If it warns you, open
   **Storage** in Vercel, then the database, and move to a paid plan. Then set
   `STORAGE_LIMIT_MB` to the new size (for example `10240` for 10 GB) and redeploy.
-- Compliance documents count toward the same room, and are never erased either.
+- Compliance documents and Emergency Contacts invoice photos count toward the same room, and are
+  never erased either.
 - **Never delete the Neon database or the Vercel project.** On the free plan, Neon can only undo
   mistakes from the last 6 hours.
 

@@ -20,11 +20,12 @@ they only see their own brand's locations.
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
+| **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Cash Out, Compliance Folder and Login Vault are built so far.** The other 11 modules show *Waiting for SOP* and
+**Cash Out, Compliance Folder, Emergency Contact List and Login Vault are built so far.** The other 10 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -100,6 +101,8 @@ saved (AES-256-GCM, with the `VAULT_KEY` setting), and nobody can read it from t
   too. The owner can also start one by hand. The owner is alerted when it starts and if it is late.
 - **Service contacts:** who to call for each kind of problem (internet, POS, alarm and so on),
   for every location of the brand (set by an admin) and for one location (set by its owner).
+  Where **Emergency Contact List** is on, this tab shows that module's contacts instead, so each
+  company is entered once.
 - **Device list:** tablets, phones, computers and terminals at the location, and the logins used
   on them.
 - **Turn off, not delete:** a login that is no longer used is turned off and stays on record. Only
@@ -109,8 +112,8 @@ saved (AES-256-GCM, with the `VAULT_KEY` setting), and nobody can read it from t
   so on), for a new location.
 
 **Not included:** an authenticator or text-message codes (left out on purpose), alerts by email
-or text (alerts are shown in the app, under **Alerts**), and links from emergency procedures and
-the cleaning schedule, which will come with those modules.
+or text (alerts are shown in the app, under **Alerts**), and links from the cleaning schedule,
+which will come with that module.
 
 ### Compliance Folder
 This follows the Between the Buns **Compliance Folder SOP**. Each location has six folders:
@@ -169,6 +172,56 @@ locations.
 
 **Not included yet:** reminders by email or text (they are shown in the app), and reading photos
 or scanned policies (that would need a paid reading service).
+
+### Emergency Contact List
+This follows the Between the Buns **Emergency Contact List SOP**.
+
+- **Who sees what.** All staff see the **911 banner**, the **Emergency steps** and the after-hours
+  "who to call first" list. The **contact list** is for owners, managers, supervisors and the
+  staff a manager ticks as **assigned supervisors** (Settings tab). Managers add, change and
+  reorder contacts; owners also add categories, columns, the landlord note and the after-hours
+  list. Admins are **Corporate**: franchise-wide defaults, categories and columns for every location
+  of a brand. Accountants have no access.
+- **Categories:** the SOP's 14 (plumber, HVAC and refrigeration, electrician, handyman, roofing,
+  hood cleaning, fire safety services, grease trap, used oil, pest control, linen, garbage,
+  internet, security) and the additions (power, gas and water utility lines, landlord or property
+  manager, insurance claims line, locksmith and glass, water damage and restoration, snow removal,
+  POS, debit machine, delivery platforms, phone provider, health inspector, fire department
+  non-emergency, corporate support). Owners and Corporate can add more.
+- **2 to 3 ranked contacts** in each: Primary, Backup 1, Backup 2, with main and after-hours
+  phones (each with a label), email, hours, how fast they come, account (or policy) number,
+  service area and notes; landlords also have the building address and the lease reference. At
+  least one phone or email is needed. Move contacts up or down to change the call order.
+- **Franchise-wide defaults** (set by an admin) show at every location below the location's own
+  contacts, until the location hides one and adds its own. Owners are told when a default changes.
+- **One tap** to Call, Text or Email. Afterwards the app asks how it went: *Reached*, *No answer*,
+  *Booked* or *Not available*, and suggests the next contact. Each call goes in the **Service calls**
+  log with the problem; the next calls about the same problem join the same entry.
+- **Service calls:** who called whom, when, about what and how it went. The manager adds the job
+  date, cost and a photo of the invoice; only managers and owners see costs. An entry stays
+  **open** until it is resolved and a manager or owner has closed it (a supervisor's "resolved"
+  waits for them). Filter by category and download as CSV.
+- **Keeping it current:** every contact is checked every **6 months** (manager), then the owner is
+  told when it is 14 days overdue. A contact not reached twice in a row is **flagged for review**;
+  if a franchise-wide one is flagged at 2 or more locations, Corporate is told. When all contacts
+  in a category were tried and none was reached, the manager and the owner are told. A contact that
+  no longer works is marked **inactive** with a reason (the owner is told); it is never deleted.
+- **Emergency steps** for fire, gas leak, no power, no internet, debit machine, phone line and POS,
+  word for word from the SOP, with Call buttons for the matching contacts beside each step. The
+  sign-in screen also has an **Emergency steps** button (the steps only, no saved details).
+- **Locations tab:** a column for each location (Primary contact of every category) and extra
+  rows the owner or Corporate add, such as the gas shut-off or the meeting point (text, phone,
+  email, date or photo). Rows can be moved, hidden or shown, and marked for all staff to see.
+- **Offline:** the list and the steps are kept on the phone or tablet of the person signed in, so
+  they still work with no internet (calls work; logging a call needs the internet). Signing out
+  removes them from the device.
+- **Links:** the Compliance Folder's safety services show the Primary contact for fire safety,
+  hood cleaning and grease trap; the insurance claims line links to the Compliance Folder's
+  insurance; the Login Vault's Service contacts tab shows this list.
+
+**Not included yet:** links from the Cleaning Schedule, Checklist and Temperature Log (they come
+with those modules), a link to the lease document (the Compliance Folder has no lease folder yet),
+and alerts by email or text (they are shown in the app, under **Alerts**).
 
 ### Rules for locations and sign-in
 - **Location names** must be unique within a brand. Two brands can both have a "Downtown".
@@ -235,8 +288,11 @@ app/routers/vault.py           the Login Vault module
 app/compliance.py              Compliance Folder: folders, who sees what, statuses, reminders, filing periods
 app/policy_reader.py           reads insurance policy PDFs and suggests coverage lines
 app/routers/compliance.py      the Compliance Folder module
+app/emergency.py               Emergency Contacts: categories, who sees what, call order, flags and alerts
+app/routers/emergency.py       the Emergency Contact List module
 app/routers/auth.py            sign in, sign out, change password
-static/                        the screens (app.js, and cash-out.js, compliance.js and login-vault.js for the modules)
+static/                        the screens (app.js, and cash-out.js, compliance.js, emergency.js and login-vault.js
+                               for the modules; sw.js keeps the app's files on the device for offline use)
 tests/                         automatic tests
 ```
 A new module gets its own `app/routers/<module>.py` and `static/<module>.js`. It stores its

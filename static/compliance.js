@@ -513,6 +513,16 @@ function cfLicenseDialog(kind, it) {
 }
 
 /* ---------- Safety services ---------- */
+/** The Primary contact in Emergency Contacts for this service (when that module is on). */
+function cfEcPrimary(e) {
+  if (!e) return "";
+  const link = `<a href="#emergency-contacts/contacts/${esc(e.category)}">Emergency Contacts</a>`;
+  if (!e.company) return `<div class="cf-provider small muted">No contact for this service in ${link} yet.</div>`;
+  const ph = e.phone || e.after_hours_phone;
+  return `<div class="cf-provider"><b>Primary in ${link}</b> ${esc(e.company)}${e.contact_name ? ", " + esc(e.contact_name) : ""}
+    ${ph ? `· <a href="tel:${esc(ph.replace(/[^0-9+]/g, ""))}">${esc(ph)}</a>` : ""}${e.count > 1 ? ` <span class="muted small">(+${e.count - 1} backup${e.count > 2 ? "s" : ""})</span>` : ""}</div>`;
+}
+
 async function cfSafety(body) {
   const d = await api(`/api/compliance/services?location_id=${CF.loc}`);
   body.innerHTML = `<p class="muted">Fire safety and hood cleaning are due twice a year, grease trap cleaning every 3 months.
@@ -526,6 +536,7 @@ async function cfSafety(body) {
         <div class="cf-provider"><b>Provider</b> ${p.company ? `${esc(p.company)}${p.contact ? ", " + esc(p.contact) : ""}<br>
           ${p.phone ? `<a href="tel:${esc(p.phone.replace(/[^0-9+]/g, ""))}">${esc(p.phone)}</a>` : ""} ${p.email ? `· <a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ""}
           ${p.account ? `· Account ${esc(p.account)}` : ""}` : '<span class="muted">Not entered yet</span>'}</div>
+        ${cfEcPrimary(s.ec_primary)}
         <div class="row-actions left">${d.can_edit ? `<button class="btn small primary" type="button" data-done="${esc(s.id)}">Record a service</button>
           <button class="btn small ghost" type="button" data-prov="${esc(s.id)}">${p.company ? "Change provider" : "Add provider"}</button>
           ${!s.done_date ? `<button class="btn small ghost" type="button" data-due="${esc(s.id)}">Set next due date</button>` : ""}` : ""}
@@ -916,7 +927,9 @@ async function cfReminders(body) {
         <span class="cf-line">${esc(CF.ov.folders[r.folder])}</span>
         ${s ? `<span class="cf-line">Due ${cfDate(s.due_date)} · last done ${cfDate(s.last_done)} · Provider: ${p.company ? `${esc(p.company)}${p.contact ? ", " + esc(p.contact) : ""}
           ${p.phone ? `· <a href="tel:${esc(p.phone.replace(/[^0-9+]/g, ""))}">${esc(p.phone)}</a>` : ""} ${p.email ? `· <a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ""}` : "not entered"}
-          ${s.last_doc_id ? ` · <a href="#" data-lastrep="${esc(s.last_doc_id)}">last report</a>` : ""}</span>` : ""}</span></li>`;
+          ${s.last_doc_id ? ` · <a href="#" data-lastrep="${esc(s.last_doc_id)}">last report</a>` : ""}</span>
+          ${s.ec_primary?.company ? `<span class="cf-line">To book: ${esc(s.ec_primary.company)}${s.ec_primary.phone ? ` · <a href="tel:${esc(s.ec_primary.phone.replace(/[^0-9+]/g, ""))}">${esc(s.ec_primary.phone)}</a>` : ""}
+            (Primary in Emergency Contacts)</span>` : ""}` : ""}</span></li>`;
     }).join("")}</ul>` : '<div class="table-wrap"><div class="empty">No reminders.</div></div>'}`;
   body.querySelectorAll("[data-lastrep]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); cfOpenDoc(a.dataset.lastrep); }));
   $("#cf-readall", body)?.addEventListener("click", async () => {

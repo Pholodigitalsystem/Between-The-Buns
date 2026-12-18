@@ -413,6 +413,7 @@ async function vtAccess(body) {
 /* ---------- Service contacts ---------- */
 async function vtContacts(body) {
   const r = await vapi(`/api/vault/contacts?location_id=${VT.loc}`);
+  if (r.emergency_on) return vtEmergencyContacts(body, r);
   const role = r.role, canLoc = role === "owner" || role === "admin", canBrand = role === "admin";
   const probs = [...new Set(r.contacts.map((c) => c.problem))];
   body.innerHTML = `<div class="toolbar"><p class="muted grow">Who to call when something stops working.
@@ -464,6 +465,27 @@ async function vtContacts(body) {
   };
   body.querySelector("[data-add]")?.addEventListener("click", () => open(null));
   body.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => open(r.contacts.find((c) => c.id === b.dataset.edit))));
+}
+
+/** Emergency Contacts is on at this location: its list is the one list of companies (its SOP,
+    6.5), shown here read-only. Companies saved in the vault before stay listed below. */
+function vtEmergencyContacts(body, r) {
+  const tel = (p) => String(p || "").replace(/[^\d+]/g, "");
+  const list = r.emergency;
+  body.innerHTML = `<div class="toolbar"><p class="muted grow">The service companies come from <b>Emergency Contacts</b>,
+      so each company is entered once.</p><a class="btn primary" href="#emergency-contacts/contacts">Open Emergency Contacts</a></div>
+    ${list === null ? '<div class="table-wrap"><div class="empty">The contact list is for managers and supervisors. Ask your manager.</div></div>'
+      : list.length ? `<div class="vt-list">${list.map((c) => `<div class="card vt-contact"><div class="vt-top"><span class="badge">${esc(c.name)}</span></div>
+        ${c.contacts.map((x) => `<div class="vt-grid"><div><span>${esc(x.rank || "Contact")}</span><b>${esc(x.company)}</b>${x.contact_name ? `, ${esc(x.contact_name)}` : ""}</div>
+          ${x.phone ? `<div><span>Phone</span><a href="tel:${esc(tel(x.phone))}">${esc(x.phone)}</a></div>` : ""}
+          ${x.after_hours_phone ? `<div><span>${esc(x.after_hours_label || "After hours")}</span><a href="tel:${esc(tel(x.after_hours_phone))}">${esc(x.after_hours_phone)}</a></div>` : ""}
+          ${x.email ? `<div><span>Email</span><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></div>` : ""}
+          ${x.account_number ? `<div><span>Account number</span>${esc(x.account_number)}</div>` : ""}</div>`).join("")}</div>`).join("")}</div>`
+      : '<div class="table-wrap"><div class="empty">No contacts in Emergency Contacts yet.</div></div>'}
+    ${r.contacts.length ? `<h3 class="vt-cat">Saved in the Login Vault before</h3><div class="vt-list">${r.contacts.map((c) => `<div class="card vt-contact">
+      <div class="vt-top"><span class="badge">${esc(c.problem)}</span><b>${esc(c.company)}</b>
+        ${c.phone ? `<a href="tel:${esc(tel(c.phone))}">${esc(c.phone)}</a>` : ""}</div></div>`).join("")}</div>
+      <p class="muted small">Add these in Emergency Contacts if they are still used.</p>` : ""}`;
 }
 
 /* ---------- Devices ---------- */

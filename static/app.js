@@ -16,8 +16,13 @@ async function api(path, opts = {}) {
   const headers = { ...(opts.headers || {}) };
   if (token) headers.Authorization = "Bearer " + token;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(path, { ...opts, headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+  let res;
+  try {
+    res = await fetch(path, { ...opts, headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+  } catch (_) { // no internet: Emergency Contacts can show its offline copy
+    throw Object.assign(new Error("No internet connection. Try again when you are back online."), { offline: true });
+  }
   if (res.status === 401 && path !== "/api/auth/login") {
     signedOut();
     throw new Error("Please sign in again");
@@ -142,6 +147,7 @@ function signedOut() {
   $("#toast").className = "";
   localStorage.removeItem("rds_token");
   localStorage.removeItem("btb_token");
+  localStorage.removeItem("rds_ec_offline"); // the Emergency Contacts offline copy goes with the sign-in
   state.me = null;
   showLogin();
 }
@@ -804,6 +810,11 @@ async function viewAccount(box) {
 
 /* ---------- Start ---------- */
 window.addEventListener("DOMContentLoaded", () => {
-  if (token) start().catch(() => signedOut());
+  // No internet but still signed in on this device: show the Emergency Contacts offline copy.
+  if (token) start().catch((ex) => (ex.offline && window.offlineStart ? offlineStart() : signedOut()));
   else showLogin();
+  // Keeps the app's own files on the device, so the page opens without internet.
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
 });

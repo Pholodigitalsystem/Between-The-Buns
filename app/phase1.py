@@ -23,7 +23,10 @@ MODULES = [
     {"key": "compliance", "name": "Compliance Folder", "ready": True,
      "about": "Licenses, staff certificates, safety services, insurance, GST and PST, year-end "
               "and corporate registry, each with its expiry or due date and reminders."},
-    {"key": "emergency_contacts", "name": "Emergency Contact List", "ready": False},
+    {"key": "emergency_contacts", "name": "Emergency Contact List", "ready": True,
+     "about": "2 to 3 ranked contacts for every service (plumber, HVAC, landlord, utilities...), "
+              "one-tap Call, Text and Email, the service call log, and step-by-step emergency "
+              "instructions for all staff, also offline."},
     {"key": "login_vault", "name": "Login Vault", "ready": True,
      "about": "Every login, code and service contact of the location in one place, encrypted. "
               "Each location has its own vault; the owner chooses who can open it, and every "

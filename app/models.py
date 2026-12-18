@@ -531,3 +531,180 @@ class ComplianceCheck(Base):
     note: Mapped[str] = mapped_column(Text, default="")
     done_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     done_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+# ----------------------------------------------------------------------------- Emergency Contacts
+# Module 9, following SOP - Emergency Contact List Module.
+
+class EcCategory(Base):
+    """A category added by an admin (Corporate) for every location of the brand (location_id
+    empty), or by an owner for one location. The SOP's own categories are built in."""
+    __tablename__ = "ec_categories"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(ForeignKey("locations.id"), nullable=True,
+                                                       index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    use: Mapped[str] = mapped_column(String(200), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcContact(Base):
+    """A company or person to call. location_id empty: a franchise-wide default the admin set,
+    shown at every location of the brand until a location hides it. Never deleted: a contact
+    that stops working is marked inactive with a reason."""
+    __tablename__ = "ec_contacts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(ForeignKey("locations.id"), nullable=True,
+                                                       index=True)
+    category: Mapped[str] = mapped_column(String(60), index=True)
+    company: Mapped[str] = mapped_column(String(200))
+    contact_name: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    phone_label: Mapped[str] = mapped_column(String(60), default="")
+    after_hours_phone: Mapped[str] = mapped_column(String(40), default="")
+    after_hours_label: Mapped[str] = mapped_column(String(60), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    hours: Mapped[str] = mapped_column(String(200), default="")
+    response: Mapped[str] = mapped_column(String(200), default="")
+    account_number: Mapped[str] = mapped_column(String(100), default="")
+    service_area: Mapped[str] = mapped_column(String(200), default="")
+    building_address: Mapped[str] = mapped_column(String(300), default="")  # landlord only
+    lease_reference: Mapped[str] = mapped_column(String(200), default="")  # landlord only
+    notes: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    inactive_reason: Mapped[str] = mapped_column(String(300), default="")
+    inactive_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    verified_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcPlace(Base):
+    """A contact's place in one location's call order: its position, whether a franchise-wide
+    default is hidden (replaced) there, and the not-reached count that flags it for review."""
+    __tablename__ = "ec_places"
+    __table_args__ = (UniqueConstraint("location_id", "contact_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    contact_id: Mapped[str] = mapped_column(ForeignKey("ec_contacts.id"), index=True)
+    position: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    fails: Mapped[int] = mapped_column(Integer, default=0)
+    flagged_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class EcViewer(Base):
+    """A staff member the manager assigns as a supervisor for Emergency Contacts: they see the
+    contact list, call and log calls."""
+    __tablename__ = "ec_viewers"
+    __table_args__ = (UniqueConstraint("location_id", "user_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("admins.id"), index=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    granted_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcSettings(Base):
+    """The owner's notes for one location: what the landlord looks after, and who is called
+    first after hours."""
+    __tablename__ = "ec_settings"
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), primary_key=True)
+    responsibilities: Mapped[str] = mapped_column(Text, default="")
+    after_hours: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcCall(Base):
+    """A service call log entry: one problem at one location, with every call made about it.
+    It stays open until it is resolved and a manager or owner has closed it."""
+    __tablename__ = "ec_calls"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    category: Mapped[str] = mapped_column(String(60), index=True)
+    problem: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / resolved / closed
+    all_failed: Mapped[bool] = mapped_column(Boolean, default=False)
+    job_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    cost_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    photo_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    work_note: Mapped[str] = mapped_column(Text, default="")
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    resolved_by_name: Mapped[str] = mapped_column(String(200), default="")
+    resolution: Mapped[str] = mapped_column(Text, default="")
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    closed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcAttempt(Base):
+    """One call, text or email to a contact about a service call, and how it went."""
+    __tablename__ = "ec_attempts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    call_id: Mapped[str] = mapped_column(ForeignKey("ec_calls.id"), index=True)
+    contact_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    company: Mapped[str] = mapped_column(String(200), default="")
+    method: Mapped[str] = mapped_column(String(10), default="call")  # call / text / email
+    outcome: Mapped[str] = mapped_column(String(20))  # reached / no_answer / booked / not_available
+    note: Mapped[str] = mapped_column(String(500), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcField(Base):
+    """An extra column for the locations table (SOP section 16), e.g. gas shut-off location.
+    location_ids empty: every location of the brand (added by an admin)."""
+    __tablename__ = "ec_fields"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    location_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(10), default="text")  # text/phone/email/date/photo
+    staff_see: Mapped[bool] = mapped_column(Boolean, default=False)
+    shown: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcFieldValue(Base):
+    __tablename__ = "ec_field_values"
+    __table_args__ = (UniqueConstraint("field_id", "location_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    field_id: Mapped[str] = mapped_column(ForeignKey("ec_fields.id"), index=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey("locations.id"), index=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    photo_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class EcAlert(Base):
+    """An Emergency Contacts alert. audience: who at the location sees it (manager, owner);
+    admins see every one. location_id empty: an alert for Corporate (admins) about the brand."""
+    __tablename__ = "ec_alerts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    audience: Mapped[list] = mapped_column(JSON, default=list)
+    kind: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str] = mapped_column(String(400))
+    contact_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    call_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    key: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, unique=True)
+    read_by: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

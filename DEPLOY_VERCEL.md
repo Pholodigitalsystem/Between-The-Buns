@@ -273,6 +273,33 @@ system, and **Reports → Export orders (CSV)** gives every order line for it.
 
 Use only made-up items and orders while you try it out. Orders are kept for 7 years.
 
+## 15. Turn on Marketing and Social Media
+1. Open **Brands → the brand → Modules**. On the **Marketing and Social Media** card, tick the
+   locations. As the admin, open **Task Management → Marketing**: you see the **Corporate** side
+   (every location of the brand).
+2. **Settings:** add the Corporate email addresses that receive promotion requests and quote
+   requests (one per line), the days the locations post their own content (Tuesday and Thursday
+   to start), how many months ahead a request must be sent (1), how many business days Corporate
+   has to answer (2), the promotion types and the **brand check** lines you tick before approving
+   a post or a proof. Save. Add **caption templates** below if you like.
+3. **People → + Add person** with the role **Social media team** for the agency or person who
+   makes the posts. Choose the brand only: they work for every location, in Marketing only.
+4. **Print & signage:** the print items from the SOP are there already. Click each one to add its
+   price, lead time, rules, photo and template. For the items ordered in Branding Orders, choose
+   the matching **Branding Orders item** (add it there first, step 14).
+5. **Promotions → + Add to the calendar:** add the promotions, local events and blackout dates for
+   the next 3 months, then open each promotion and **Publish** it so the locations see it.
+6. Each location's **owner** opens **Marketing → Logins** and ticks the Facebook, Instagram and
+   Google logins (saved in the Login Vault, step 8) that the social media team may use.
+
+Requests and quote requests are emailed once the email settings are added (step 12); until then
+they show under **Requests**, **Print & signage** and **Alerts**. The scheduler from step 12 (or
+`/api/tick`) also sends the promotion reminders and the late-answer reminders. Nothing is posted to
+Facebook, Instagram or Google by the app: the team posts there and marks the post **Posted**.
+
+Use only made-up promotions, posts and pictures while you try it out (no real customers' or staff
+photos). Marketing records are kept for 1 year.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -319,6 +346,16 @@ Use only made-up items and orders while you try it out. Orders are kept for 7 ye
 | "Set the delivery price" | Corporate sets the delivery price on a delivery order before it ships; the location sees it on the order. |
 | "After approval only Corporate can cancel" | Click **Request cancellation** on the order. Corporate accepts it if nothing was packed or shipped. |
 | A repeat order was paused | The person who set it up can no longer order. Someone who can order starts it again under **Repeat orders**. |
+| Staff do not see the posts, requests or print | That is the SOP: staff and supervisors see the promotion calendar only. Managers and owners see the rest (step 15). |
+| A promotion is not on the locations' calendar | It is still a draft: open it and click **Publish to the locations**. Or it is only for other locations: click **Change** and check the ticked locations. |
+| "Locations post their own content on the location days only" | Choose one of the location days. Corporate changes them under **Marketing → Settings** (step 15). |
+| "Tick every line of the brand check" | Corporate ticks each line before approving a post or a proof. The lines are changed under **Settings**. |
+| "People are in the picture: record their consent first" | Open the post, click **Photo consent**, write who is in it and how they agreed (attach the signed form if there is one). |
+| "Ask at least 1 month ahead" on a request | Choose a later start date, or tick that Corporate decides if it can still run. |
+| "Waiting for the owner to approve the cost" | The request has a budget: the location's owner opens it and clicks **Approve the cost** first. |
+| "This item is ordered through Branding Orders" | Standard print items are ordered in Branding Orders. Quotes are for large formats and signage. |
+| "The file is larger than 4 MB. For a video, add a link instead" | Put the video on Google Drive, Dropbox or YouTube and add its link to the post. |
+| The social media team sees no logins | The location's owner ticks them under **Marketing → Logins**, and the Login Vault must be on at that location (step 15). |
 | There is no **Show in my language** | Translation is not set up yet (step 13), or no language is chosen under **Settings**. |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 

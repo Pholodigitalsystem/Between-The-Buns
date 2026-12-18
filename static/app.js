@@ -205,7 +205,7 @@ const NAV = [
   { view: "account", label: "My account" },
 ];
 
-function homeView() { return state.me.is_admin ? "brands" : "task-management"; }
+function homeView() { return state.me.is_admin ? "brands" : state.me.role === "social_media" ? "marketing" : "task-management"; }
 
 async function route() {
   if (!state.me) return;
@@ -560,15 +560,16 @@ async function exportCsv(brand) {
 }
 
 /* ---------- People ---------- */
-const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "admin"];
+const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "admin"];
 const ROLE_NAMES = { admin: "Admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff",
-  accountant: "Accountant" };
+  accountant: "Accountant", social_media: "Social media team" };
 const ROLE_HELP = {
   staff: "Works at the chosen locations: does cash outs, purchases, wastage and staff meals.",
   supervisor: "Runs shifts at the chosen locations. In Cash Out the same as staff for now.",
   manager: "Runs the chosen locations: approves cash outs, fixes and deletes entries.",
   owner: "Owns the chosen locations: the same rights as a manager there.",
   accountant: "An outside accountant (full package brands only). Sees nothing but the Compliance Folder's Tax Filings, once the owner gives access.",
+  social_media: "The outside social media agency: one login for each team member. Sees nothing but Marketing and Social Media, for every location of the brand. Turn the account off when they leave.",
   admin: "Runs the whole platform: every brand, location, person and module. Not linked to one brand.",
 };
 
@@ -602,6 +603,7 @@ async function renderPeople(box, brand, brands = null) {
         <td data-label="Role"><span class="badge role-${esc(a.role)}">${esc(a.role_name)}</span></td>
         ${brand ? "" : `<td data-label="Brand">${a.brand_name ? esc(a.brand_name) : '<span class="muted">Platform</span>'}</td>`}
         <td data-label="Locations">${a.role === "admin" ? '<span class="muted">Every brand</span>'
+          : a.role === "social_media" ? '<span class="muted">Every location (Marketing only)</span>'
           : a.location_ids.map((id) => esc(locName[id] || "(archived)")).join(", ")}</td>
         <td data-label="Status"><span class="badge ${a.active ? "on" : "off"}">${a.active ? "Active" : "Turned off"}</span></td>
         <td data-label="Last sign-in">${esc(when(a.last_login_at))}</td>
@@ -657,7 +659,7 @@ function personDialog(p, brands, brand, done) {
   const sync = () => {
     const admin = roleSel.value === "admin";
     f.querySelector(".brand-pick").hidden = admin;
-    f.querySelector(".locs").hidden = admin;
+    f.querySelector(".locs").hidden = admin || roleSel.value === "social_media";
     f.querySelector(".role-help").textContent = ROLE_HELP[roleSel.value];
   };
   roleSel.addEventListener("change", sync);
@@ -671,7 +673,7 @@ function personDialog(p, brands, brand, done) {
     const body = { name: f.querySelector("[name=name]").value, role };
     if (role !== "admin") {
       body.brand_id = brandSel.value || null;
-      body.location_ids = [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
+      body.location_ids = role === "social_media" ? [] : [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
     }
     if (f.password.value) body.password = f.password.value;
     try {

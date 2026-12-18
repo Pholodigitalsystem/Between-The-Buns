@@ -43,7 +43,11 @@ MODULES = [
               "sizes and options, the cart with GST and PST, pickup or delivery, Corporate's "
               "approval and every step to the door, receipt with a signature, problems with "
               "photos, reorder, repeat orders and the starter kit."},
-    {"key": "marketing", "name": "Marketing and Social Media", "ready": False},
+    {"key": "marketing", "name": "Marketing and Social Media", "ready": True,
+     "about": "The 3-month promotion calendar with holidays and blackout dates, the post "
+              "calendar with Corporate's brand check before anything is posted, the asset "
+              "library, print and signage with quotes and proofs, special promotion requests, "
+              "in-store displays with photos, results and the marketing budget."},
     {"key": "shift_log", "name": "Shift Log and Team Chat", "ready": True,
      "about": "One shift log per location (shift notes, handover note, manager log, tags, photos, "
               "sign-off and acknowledgement) and the team chat: channels, threads, @mentions, "
@@ -55,8 +59,9 @@ for _n, _m in enumerate(MODULES, 1):
 BY_KEY = {m["key"]: m for m in MODULES}
 
 # Roles that may only use some modules. An accountant (an outside person, "full package" brands
-# only) sees nothing but the Compliance Folder's Tax Filings.
-ONLY_MODULES = {"accountant": {"compliance"}}
+# only) sees nothing but the Compliance Folder's Tax Filings; the social media team (an outside
+# agency) nothing but Marketing and Social Media.
+ONLY_MODULES = {"accountant": {"compliance"}, "social_media": {"marketing"}}
 
 
 def role_may_use(user, module: str) -> bool:

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin, current_user, is_admin, my_location_ids
-from ..models import Brand, Location, LocationModule, User, utcnow
+from ..models import BRAND_WIDE_ROLES, Brand, Location, LocationModule, User, utcnow
 from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map, role_may_use
 
 router = APIRouter(prefix="/api/task-management", tags=["task management"])
@@ -28,6 +28,10 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
         if brand_id not in {b["id"] for b in brands}:
             brand_id = brands[0]["id"] if brands else ""
         ids = my_location_ids(db, user, brand_id) if brand_id else []
+    elif user.role in BRAND_WIDE_ROLES:
+        # The social media team works for every open location of its brand (Marketing only)
+        ids = list(db.scalars(select(Location.id).where(Location.brand_id == user.brand_id,
+                                                        Location.archived.is_(False))))
     else:
         ids = my_location_ids(db, user)
     locs = list(db.scalars(select(Location).where(Location.id.in_(ids))

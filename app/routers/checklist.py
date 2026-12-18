@@ -1799,4 +1799,7 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     from .. import branding
     branding.sweep(db)
     branding.purge(db)
+    from .. import marketing
+    marketing.sweep(db)
+    marketing.purge(db)
     return {"ok": True}

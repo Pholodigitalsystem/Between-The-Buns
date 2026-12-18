@@ -23,9 +23,11 @@ from .errors import friendly
 from .models import User as Admin
 from . import branding as branding_rules
 from . import checklist as checklist_rules
+from . import marketing as marketing_rules
 from . import shiftlog as shiftlog_rules
 from .routers import (auth, branding, brands, cash_out, checklist, compliance, emergency,
-                      locations, manuals, people, shift_log, storage, task_management, vault)
+                      locations, manuals, marketing, people, shift_log, storage, task_management,
+                      vault)
 from .vault import VaultKeyError
 from .upgrade import upgrade_data
 from .security import hash_password, verify_password
@@ -123,7 +125,7 @@ app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
 app.add_api_route("/api/tick", checklist.tick, methods=["GET", "POST"], include_in_schema=False)
 for r in (auth.router, brands.router, locations.router, people.router, task_management.router,
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
-          manuals.router, checklist.router, shift_log.router, branding.router):
+          manuals.router, checklist.router, shift_log.router, branding.router, marketing.router):
     app.include_router(r)
 
 
@@ -158,6 +160,7 @@ async def need_database(request: Request, call_next):
         await run_in_threadpool(checklist_rules.maybe_sweep)
         await run_in_threadpool(shiftlog_rules.maybe_sweep)
         await run_in_threadpool(branding_rules.maybe_sweep)
+        await run_in_threadpool(marketing_rules.maybe_sweep)
     response = await call_next(request)
     if path.endswith((".js", ".css", ".html")) or path == "/":
         response.headers["Cache-Control"] = "no-cache"  # phones pick up new screens after an update

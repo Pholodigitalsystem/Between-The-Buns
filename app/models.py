@@ -21,8 +21,11 @@ def utcnow() -> datetime:
 # "admin" runs the platform (every brand). The others belong to one brand and work at the
 # locations they are given.
 ROLES = {"admin": "Admin", "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
-         "staff": "Staff", "accountant": "Accountant"}
-BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant")
+         "staff": "Staff", "accountant": "Accountant", "social_media": "Social media team"}
+BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_media")
+# Roles that belong to the brand as a whole and are given no locations: the social media team
+# (an outside agency) works on every location's marketing and sees nothing else.
+BRAND_WIDE_ROLES = ("social_media",)
 
 
 class Brand(Base):
@@ -1439,3 +1442,295 @@ class BoRecurring(Base):
     created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     created_by_name: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ----------------------------------------------------------------------------- Marketing and Social Media
+# Corporate (admins) plan the promotions and approve every post and request; the social media
+# team (an outside agency, role "social_media") sees only this module; locations see what is
+# published for them. Records are kept for 1 year (app/marketing.py).
+
+class MkSettings(Base):
+    __tablename__ = "mk_settings"
+    brand_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    emails: Mapped[list] = mapped_column(JSON, default=list)  # Corporate addresses for requests
+    local_days: Mapped[list] = mapped_column(JSON, default=list)  # 0 = Monday: days for location posts
+    lead_months: Mapped[int] = mapped_column(Integer, default=1)
+    answer_days: Mapped[int] = mapped_column(Integer, default=2)  # business days
+    start_days: Mapped[int] = mapped_column(Integer, default=3)  # "about to start" this many days before
+    types: Mapped[list] = mapped_column(JSON, default=list)  # promotion types to filter by
+    brand_check: Mapped[list] = mapped_column(JSON, default=list)  # the brand check list
+    next_request: Mapped[int] = mapped_column(Integer, default=1)
+    next_print: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    updated_by: Mapped[str] = mapped_column(String(200), default="")
+
+
+class MkFile(Base):
+    """A photo, video, PDF or design file (up to 4 MB), kept in the database."""
+    __tablename__ = "mk_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="photo")
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkPromotion(Base):
+    """A promotion on the 3-month calendar, or a holiday, local event or blackout date Corporate
+    adds. location_ids empty: every location of the brand."""
+    __tablename__ = "mk_promotions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(12), default="promotion")  # promotion/holiday/event/blackout
+    name: Mapped[str] = mapped_column(String(200))
+    ptype: Mapped[str] = mapped_column(String(60), default="")
+    start_date: Mapped[date] = mapped_column(Date, index=True)
+    end_date: Mapped[date] = mapped_column(Date, index=True)
+    offer: Mapped[str] = mapped_column(Text, default="")
+    items: Mapped[str] = mapped_column(Text, default="")  # items and prices
+    rules: Mapped[str] = mapped_column(Text, default="")
+    exclusions: Mapped[str] = mapped_column(Text, default="")
+    location_ids: Mapped[list] = mapped_column(JSON, default=list)
+    published: Mapped[bool] = mapped_column(Boolean, default=False)
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    request_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    review_link: Mapped[str] = mapped_column(String(500), default="")  # Google review cards
+    stock_items: Mapped[str] = mapped_column(Text, default="")  # to order enough of (Order Sheet)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkDisplay(Base):
+    """The in-store display checklist of one promotion at one location: put up on the start
+    date, taken down on the end date, with photos."""
+    __tablename__ = "mk_displays"
+    __table_args__ = (UniqueConstraint("promotion_id", "location_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    promotion_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    up_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    up_by: Mapped[str] = mapped_column(String(200), default="")
+    down_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    down_by: Mapped[str] = mapped_column(String(200), default="")
+    photo_ids: Mapped[list] = mapped_column(JSON, default=list)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
+class MkResult(Base):
+    """How a promotion went at one location, entered by the manager after it ends."""
+    __tablename__ = "mk_results"
+    __table_args__ = (UniqueConstraint("promotion_id", "location_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    promotion_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    redeemed: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkCost(Base):
+    """Money spent on a promotion (the marketing budget tracker). location_id empty: Corporate's
+    own spend for every location."""
+    __tablename__ = "mk_costs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    promotion_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    what: Mapped[str] = mapped_column(String(200), default="")
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    paid_by: Mapped[str] = mapped_column(String(12), default="location")  # location | corporate
+    spent_on: Mapped[date] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(20), default="")  # "" | print
+    source_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkPost(Base):
+    """A social media post: by the social media team (kind "brand") or a location's own post on
+    a location day (kind "local"). Corporate approves every post first."""
+    __tablename__ = "mk_posts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="brand")
+    platform: Mapped[str] = mapped_column(String(20), default="facebook")
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    promotion_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    post_date: Mapped[date] = mapped_column(Date, index=True)
+    post_time: Mapped[str] = mapped_column(String(5), default="")
+    caption: Mapped[str] = mapped_column(Text, default="")
+    hashtags: Mapped[str] = mapped_column(Text, default="")
+    media: Mapped[list] = mapped_column(JSON, default=list)  # [{file_id} or {link}]
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    check: Mapped[dict] = mapped_column(JSON, default=dict)  # brand check: {item: true}, by, at
+    has_people: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    notes: Mapped[list] = mapped_column(JSON, default=list)  # [{by, role, at, text, change}]
+    change_open: Mapped[bool] = mapped_column(Boolean, default=False)
+    results: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    timeline: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkCaption(Base):
+    """An approved caption template with places for the offer and dates."""
+    __tablename__ = "mk_captions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    text: Mapped[str] = mapped_column(Text, default="")
+    updated_by: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkAsset(Base):
+    """One version of a file in the asset library. All versions share group_id; the newest is
+    current and the older ones are marked replaced."""
+    __tablename__ = "mk_assets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    group_id: Mapped[str] = mapped_column(String(36), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    current: Mapped[bool] = mapped_column(Boolean, default=True)
+    kind: Mapped[str] = mapped_column(String(20), default="other")
+    season: Mapped[str] = mapped_column(String(60), default="")
+    promotion_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[str] = mapped_column(String(300), default="")
+    file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    link: Mapped[str] = mapped_column(String(500), default="")
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved_by: Mapped[str] = mapped_column(String(200), default="")
+    has_people: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    replaced_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class MkPrintItem(Base):
+    """The print and signage catalog: each size with its price, lead time, artwork rules and
+    template. how: "order" (through Branding Orders) or "quote" (Corporate quotes first)."""
+    __tablename__ = "mk_print_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    size: Mapped[str] = mapped_column(String(120), default="")
+    use: Mapped[str] = mapped_column(String(300), default="")
+    price: Mapped[str] = mapped_column(String(120), default="")  # "$45 per 100", "Quote"
+    lead_time: Mapped[str] = mapped_column(String(80), default="")
+    rules: Mapped[str] = mapped_column(Text, default="")  # artwork rules
+    photo_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    template_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    fields: Mapped[list] = mapped_column(JSON, default=list)  # what the location fills in
+    how: Mapped[str] = mapped_column(String(10), default="quote")
+    bo_item_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    site_check: Mapped[bool] = mapped_column(Boolean, default=False)  # channel letter signage
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class MkPrintJob(Base):
+    """Large format and signage requested here: a quote, the cost approval, a proof, production,
+    pickup, delivery or installation, and the location's receipt."""
+    __tablename__ = "mk_print_jobs"
+    __table_args__ = (UniqueConstraint("brand_id", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    number: Mapped[str] = mapped_column(String(30))
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    item_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    item_name: Mapped[str] = mapped_column(String(200), default="")
+    size: Mapped[str] = mapped_column(String(120), default="")
+    qty: Mapped[int] = mapped_column(Integer, default=1)
+    fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    promotion_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    request_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    needed_by: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    method: Mapped[str] = mapped_column(String(10), default="delivery")  # pickup/delivery/install
+    address: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="requested", index=True)
+    quote_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    quote_note: Mapped[str] = mapped_column(Text, default="")
+    quote_file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    cost_ok_by: Mapped[str] = mapped_column(String(200), default="")
+    cost_ok_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    proof_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    proof_state: Mapped[str] = mapped_column(String(10), default="")  # sent/checked/changes/approved
+    proof_note: Mapped[str] = mapped_column(Text, default="")
+    check: Mapped[dict] = mapped_column(JSON, default=dict)  # brand check of the proof
+    site_check_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    install_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    permit: Mapped[str] = mapped_column(String(12), default="")  # "", needed, applied, approved, none
+    signed_name: Mapped[str] = mapped_column(String(120), default="")
+    received_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    messages: Mapped[list] = mapped_column(JSON, default=list)
+    timeline: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkRequest(Base):
+    """A location's own special promotion, asked for at least a month ahead. Only that location,
+    Corporate and (once approved) the social media team see it."""
+    __tablename__ = "mk_requests"
+    __table_args__ = (UniqueConstraint("brand_id", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    number: Mapped[str] = mapped_column(String(30))
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    offer: Mapped[str] = mapped_column(Text, default="")
+    products: Mapped[str] = mapped_column(Text, default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    audience: Mapped[str] = mapped_column(Text, default="")
+    posts: Mapped[list] = mapped_column(JSON, default=list)  # [{platform, count, note}]
+    prints: Mapped[list] = mapped_column(JSON, default=list)  # [{item_id, name, size, qty, note}]
+    budget_cents: Mapped[int] = mapped_column(Integer, default=0)
+    file_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(12), default="submitted", index=True)
+    late: Mapped[bool] = mapped_column(Boolean, default=False)
+    answer_by: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    owner_ok: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # {by, at}
+    answer_note: Mapped[str] = mapped_column(Text, default="")
+    resubmitted: Mapped[bool] = mapped_column(Boolean, default=False)  # a change to an approved one
+    promotion_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    messages: Mapped[list] = mapped_column(JSON, default=list)
+    timeline: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MkLoginShare(Base):
+    """A login of the location's Login Vault that its owner shares with the social media team."""
+    __tablename__ = "mk_login_shares"
+    __table_args__ = (UniqueConstraint("entry_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    entry_id: Mapped[str] = mapped_column(String(36))
+    shared_by: Mapped[str] = mapped_column(String(200), default="")
+    shared_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

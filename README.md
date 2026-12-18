@@ -24,12 +24,13 @@ they only see their own brand's locations.
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
 | **Manuals Library** (module 11) | People at locations where it is on | Every manual, chart and guide in folders: read on phones and location devices, search the words inside, pin favourites, print (when allowed) with a footer and a poster QR code, and save manuals for offline reading. See below. |
 | **Branding Orders** (module 12) | People at locations where it is on, and Corporate | Order branded and corporate-only supplies (packaging, equipment, gift cards, uniforms, printed marketing) from head office: sizes and colours, GST and PST, pickup or delivery, Corporate's approval, every step to the door, receipt with a signature, problems with photos, repeat orders and spending reports. See below. |
+| **Marketing and Social Media** (module 13) | Managers and owners where it is on, Corporate and the social media team (staff see the promotions) | The 3-month promotion calendar with holidays and blackout dates, the post calendar with Corporate's brand check before anything is posted, the asset library, print and signage with quotes and proofs, special promotion requests, in-store displays with photos, results, the marketing budget and reports. See below. |
 | **Shift Log & Team Chat** (module 14) | People at locations where it is on | Each shift's log with handover notes and manager sign-off, team chat channels, private chats, announcements with acknowledgement, tasks, flags, search and alerts. Messages can be written without internet. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders and Shift Log & Team Chat are built so far.** The other 6 modules show *Waiting for SOP* and
+**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far.** The other 5 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -41,6 +42,7 @@ cannot be turned on. Each one will be built from the brand's SOP.
 | **Supervisor** | One brand | Their locations | Runs shifts. In Cash Out, the same as staff until the brand's SOP says otherwise |
 | **Staff** | One brand | Their locations | Use the modules there: do cash outs, confirm handovers, and add purchases, wastage and staff meals |
 | **Accountant** | One brand with the **full package** | The locations they are given | The Compliance Folder's **Tax filings** only, once the owner allows it: view and upload. No other module. |
+| **Social media team** | One brand | Every location of the brand, in Marketing only | Makes the brand's posts and sends them to Corporate for approval, marks them scheduled and posted, enters their results, adds files to the asset library (Corporate approves them), and uses the platform logins an owner shares. No other module, and never a location's budget or quotes. |
 
 The **full package** is a tick box on the brand (**Brands → the brand → Edit**). Without it, the
 Accountant role cannot be given.
@@ -373,6 +375,67 @@ This follows the Between the Buns **Branding and Corporate Supply Orders Module 
 **Not included:** payment and invoices (Corporate bills through its own system), and the link
 from the Order Sheet, which waits for that module.
 
+### Marketing and Social Media
+This follows the Between the Buns **Marketing and Social Media Module SOP**.
+
+- **Who does what.** Admins are **Corporate**: they plan the promotion calendar, approve every
+  post and proof (the **brand check**), answer special promotion requests, send quotes and keep
+  the print catalog, the asset library and the settings. The **social media team** (a login made
+  under **People** with the role *Social media team*) works for every location of the brand in
+  Marketing only. **Managers and owners** see the calendar and the posts for their location, make
+  their location's own posts, ask for print and signage, send special promotion requests, tick the
+  display up and down and enter the results. **Owners** also approve costs, see the budget and the
+  reports, and choose which logins the team may use. **Staff and supervisors** see the promotion
+  calendar only.
+- **The 3-month promotion calendar:** promotions, holidays, local events and **blackout dates**,
+  for every location or chosen ones, with the offer, items and prices, rules, what is not
+  included, stock to order ahead and a review link. Canadian holidays and food days (National
+  Burger Day, National Cheeseburger Day…) are shown already. A promotion is a draft until
+  Corporate **publishes** it; then the managers and owners are told, and it can also go to the
+  Shift Log's Announcements. Corporate is warned when dates clash with a blackout or another
+  promotion. Filter by type.
+- **Posts:** Facebook, Instagram and Google Business, with date and time, caption (or a caption
+  template), hashtags, pictures, short videos (up to 4 MB) or a video link, and the promotion it
+  belongs to. Draft → In review → **Approved by Corporate** after every line of the brand check is
+  ticked (and the photo consent recorded when people can be recognized) → Scheduled → Posted, then
+  the results (reach, likes, comments, shares, clicks). A change after approval sends it back for
+  approval. Managers see the posts once they are past Draft and can **ask for a change** (a wrong
+  price, a wrong date); Corporate and the team are told. Locations post their own content on the
+  **location days** (Tuesday and Thursday to start; Corporate changes them), also approved first.
+- **Print and signage:** the print catalog with size, use, price, lead time, rules, photo and
+  template. Standard items (flyers, posters, table tents…) are ordered in **Branding Orders**;
+  large formats and signage get a **quote** first. The owner approves the cost (it goes on the
+  location's budget), the location checks the proof, Corporate approves it after the brand check,
+  then production, ready, shipped or installed, and the location confirms it arrived. Channel
+  letter signs also need the site check, installation date and permits before production.
+- **Special promotion requests:** at least **1 month** ahead (or ticked for Corporate to decide),
+  with the offer, products, reason, who it is for, posts and print needed, budget and files.
+  Corporate answers within **2 business days** (it is reminded when late): approve, approve with
+  changes, ask a question or decline with a reason. The location pays: the owner approves the
+  cost first. An approved request goes on that location's calendar with draft posts for the team
+  and quote requests for the print, and becomes Live and Completed by its dates. A declined one can
+  be changed and sent again; a change to an approved one needs approval again.
+- **In the restaurant:** the manager ticks when the materials are put up and taken down, adds
+  display photos for Corporate, and enters how many were redeemed or sold. Reminders go out a few
+  days before a promotion starts (with the stock to order), on the start day and when it ends.
+- **Asset library:** logos, brand rules, menu and food photos, captions, print templates, videos,
+  by type, season and promotion, with search. Locations see approved files only. A new version
+  keeps the old ones.
+- **Budget and reports:** every cost (quotes approved, spending added by the owner or Corporate)
+  by promotion and location; the monthly report by location and promotion, also as a spreadsheet
+  (CSV). Owners see their location; Corporate sees all.
+- **Platform logins** stay in the **Login Vault**. The owner ticks which ones the social media
+  team may use (**Logins** tab); the team can show or copy the password, and each time is logged
+  with their name.
+- **Alerts:** in the app (the **Alerts** tab), and by email once the email settings are added
+  (DEPLOY_VERCEL.md, step 12). Requests and quote requests are emailed to the Corporate addresses
+  under **Settings**.
+- **Records:** promotions, requests, approvals, posts, results and costs are kept for **1 year**,
+  then removed by themselves. The asset library and the print catalog stay.
+
+**Not included:** posting to Facebook, Instagram or Google from the app (the team posts there
+and marks it posted here), and reading the results from those sites (the team enters them).
+
 ### Shift Log & Team Chat
 This follows the Between the Buns **Shift Log & Team Chat Module SOP**.
 
@@ -451,7 +514,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `VAULT_KEY` | The Login Vault's secret key: 32 random bytes in base64. The vault shows the admin a new key to copy the first time it is opened. **Never change or delete it** once passwords are saved, or they cannot be opened. On a computer, a `.vault_key` file is made instead. |
 | `IDLE_MINUTES` | Sign everyone out after this many minutes without use. The default is 30. |
 | `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist, Shift Log and Branding Orders alerts by email (and every new order to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist, Shift Log, Branding Orders and Marketing alerts by email (and every new order, promotion request and quote request to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist and Shift Log alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
 | `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
@@ -506,9 +569,11 @@ app/shiftlog.py                Shift Log & Team Chat: who sees and writes what, 
 app/routers/shift_log.py       the Shift Log & Team Chat module
 app/branding.py                Branding Orders: who orders, prices, GST and PST, steps, parts, stock, budgets, repeat orders
 app/routers/branding.py        the Branding and Corporate Supply Orders module
+app/marketing.py               Marketing: who sees what, holidays, clashes, numbers, reminders, keeping 1 year
+app/routers/marketing.py       the Marketing and Social Media module
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js, shift-log.js and branding-orders.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js, branding-orders.js and marketing.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

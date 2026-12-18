@@ -270,6 +270,10 @@ def test_one_end_of_day_per_till_and_date(client, shop):
     r = client.post("/api/cash-out/cash_out", headers=s, json=cash_out(shop["a"], till="till 1"))
     assert r.status_code == 409
     assert client.post("/api/cash-out/cash_out", headers=s,
+                       json=cash_out(shop["a"], till="Till 2")).status_code == 422   # not a till here yet
+    assert client.put("/api/cash-out/settings", headers=shop["mgr"],
+                      json={"location_id": shop["a"], "tills": ["Till 1", "Till 2"]}).status_code == 200
+    assert client.post("/api/cash-out/cash_out", headers=s,
                        json=cash_out(shop["a"], till="Till 2")).status_code == 200
     assert client.post("/api/cash-out/cash_out", headers=s,
                        json=cash_out(shop["a"], type="shift_changeover")).status_code == 200

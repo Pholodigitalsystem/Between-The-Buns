@@ -1331,3 +1331,21 @@ a.iv-card:hover { border-color: var(--bun); }
 .dt-entry h2 { margin: 0 0 4px; }
 .dt-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .dt-mine .dt-card { cursor: default; }
+
+/* Cash Out: the last shift, set-up and corrections */
+.co-shift { padding: 14px 16px; margin-bottom: 14px; }
+.co-shift h2 { font-size: 17px; color: var(--brown); margin-bottom: 6px; }
+.co-shift h3 { font-size: 14px; margin: 12px 0 6px; }
+.co-shift-row { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.co-ticket { border-left: 4px solid #b54708; padding-left: 10px; }
+.co-note { font-style: italic; }
+.co-pic { display: inline-flex; gap: 2px; }
+.co-fixes { background: var(--tint); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.co-fixes ul { margin: 4px 0 6px 18px; }
+.co-fixes s { color: var(--muted); }
+.co-setup { padding: 16px 18px; }
+.co-setup h2 { font-size: 16px; color: var(--brown); margin: 18px 0 8px; }
+.co-setup h2:first-child { margin-top: 0; }
+.co-roster td, .co-roster th { padding: 6px 8px; }
+.co-roster select { width: 100%; }
+.co-item { grid-template-columns: 2fr 1fr auto; }

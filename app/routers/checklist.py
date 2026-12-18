@@ -1832,4 +1832,6 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     order_sheet.archive(db)
     from .. import inventory
     inventory.sweep(db)
+    from .. import cash
+    cash.sweep(db)
     return {"ok": True}

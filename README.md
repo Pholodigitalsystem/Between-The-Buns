@@ -413,13 +413,35 @@ is refused with "not set up yet".
   downloaded; it is not sent anywhere.
 
 ### Cash Out
-This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
-Between the Buns Cash Out SOP is ready.
+This follows the Between the Buns Cash Out SOP.
 In Cash Out, **owners and managers** approve and delete; **supervisors and staff** enter.
 - **Count the till** by bill and coin ($100 down to 5¢). The totals add up by themselves.
 - **Expected cash** = float + cash sales − driver fees and tips − cash purchases from that till that day.
-  **Over/short** = counted − expected. It shows **green** when exact, **yellow** up to $2, and
-  **red** over $2. A red one needs a comment before it can be submitted.
+  **Over/short** = counted − expected. It shows **green** when exact, **yellow** up to the
+  manager's limit ($2 unless changed), and **red** above it. A red one needs a comment before it
+  can be submitted. A submitted cash out keeps the limit it was counted under.
+- **Set-up (managers, per location):** the float (when set, staff cannot change it), the
+  over/short limit, the list of tills (staff pick one), the drivers, other items to count
+  (gift cards, coupons…) with the number expected, whether the owner is told about red ones,
+  whether a second person checks the safe deposit, how many hours before the owner hears that a
+  cash out is not approved (24 unless changed), and who does each cash out on each day of the
+  week. Every change is in the Activity log.
+- **Alerts** (in the app and by email/text where set up): red over/short → the manager (and the
+  owner if ticked); an open ticket → the manager; the incoming person questions the count → the
+  manager; no end-of-day cash out for a till by the end of the business day (4 AM) → the
+  manager; submitted but not approved after the set hours → the owner (the manager if there is
+  no owner). Each alert is sent once.
+- **From the last shift:** the Cash outs page shows who does today's cash outs, open tickets not
+  settled yet (anyone at the location closes one, saying how it was settled), and the last cash
+  out of each till with its handover note and photos.
+- **Safe deposit:** ticking "Cash put in the safe" stamps who and when. When the second check is
+  on, someone other than the counter taps "I checked the safe deposit".
+- **Photos:** up to 4 on the comments, the handover note and each wastage entry.
+- **Corrections:** a manager can **Correct** a submitted or approved cash out, and change anyone's
+  purchase, wastage or staff meal. They must say why. The original values are kept and shown
+  as "was X → now Y" with the manager's name, time and reason.
+- **All locations** (managers and owners): over/short, red ones, waiting and late approvals,
+  questioned handovers, open tickets, wastage, staff meals and purchases for each location.
 - **Flow:** draft → **submitted**, which locks it → the manager **approves** it, or **sends it
   back** with a note saying what to fix.
 - **Handover:** the incoming person (not the one who counted) accepts the cash out or questions it, with a reason.
@@ -427,7 +449,12 @@ In Cash Out, **owners and managers** approve and delete; **supervisors and staff
 - **Local purchases:** a photo of the bill is required. The photo is taken on the phone and made
   smaller before it is saved. If there is no bill, only a manager can save it, with a reason.
   Cash purchases are taken off the expected cash automatically.
-- **Wastage** (item, quantity, reason and cost) and **staff meals.**
+- **Local purchases** also record **who bought it** (the person entering it unless changed).
+- **Wastage:** pick the item from the Order Sheet product list, or, with Inventory Management, from
+  the products and the menu. The cost is filled in from the last price paid or the recipe
+  cost. An item not on the list can be typed in. Reasons: dropped, expired, spoiled,
+  overcooked, wrong order, customer return, made too much, other.
+- **Staff meals.**
 - Staff can change their own purchases, wastage and meals for 24 hours. After that, only a
   manager can. Every change is in the Activity log.
 - **Kept for at least 2 years.** Cash outs, purchases, wastage, staff meals and bill photos are
@@ -435,7 +462,7 @@ In Cash Out, **owners and managers** approve and delete; **supervisors and staff
   it from the lists and totals; under **Show removed** a manager sees who removed it, when and
   why, and can **put it back**. An approved cash out can only be removed by an admin. The rule is
   `KEEP_YEARS` in `app/cash.py`. Nothing is cleared after 2 years either.
-- The lists show anything waiting for a manager, anything red, and anything waiting more than 24 hours.
+- The lists show anything waiting for a manager, anything red, and anything waiting longer than the set hours.
 
 ### Inspection
 This follows the Between the Buns **Inspection Module SOP**.

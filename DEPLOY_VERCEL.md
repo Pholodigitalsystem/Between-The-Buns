@@ -64,6 +64,9 @@ should see `"admin_ready": true`.
 4. Give them the web address and their password in person or by phone. They can change the
    password under **My account**. When they sign in, they see their brand's name, logo and
    colour, and only **My modules → Cash Out** for their locations.
+5. A manager opens **Cash Out → Set-up** for each location and sets the float, the over/short
+   limit, the tills, the drivers, the items to count and who does each cash out. Until then,
+   there is one till ("Till 1") and a $2 limit.
 
 Changing `ADMIN_EMAIL` or `ADMIN_PASSWORD` in Vercel later does **not** change accounts that
 already exist. Those settings only create the first admin.

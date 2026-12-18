@@ -1,11 +1,15 @@
-"""Cash Out module (Phase 1, module 5): cash outs, local purchases, wastage and staff meals.
+"""Cash Out module (Phase 1, module 5), following the Between the Buns SOP - Cash Out Module:
+cash outs, local purchases, wastage and staff meals.
 
 Who can do what
-- Staff: make and submit their own cash outs, accept or question another person's cash out
-  at handover, and add purchases, wastage and staff meals (their own can be changed for 24 hours).
-- Supervisors: the same as staff (until the Between the Buns SOP says otherwise).
-- Owners and managers (at their locations) and admins: all of that, plus approve or send back cash outs,
-  give the reason when a purchase has no bill, change and delete entries.
+- Staff and supervisors: make and submit their own cash outs, accept or question another
+  person's cash out at handover, close an open ticket, and add purchases, wastage and staff
+  meals with photos (their own can be changed for 24 hours).
+- Managers and owners (at their locations) and admins: all of that, plus the set-up (float,
+  over/short limit, tills, drivers, items to count, who does each cash out), approve or send
+  back cash outs, give the reason when a purchase has no bill, and correct any entry with a
+  reason (the original value is kept next to the correction). Owners and Corporate also see
+  every location on the overview.
 """
 import base64
 import binascii
@@ -23,7 +27,8 @@ from ..audit import audit
 from ..config import CASH_VARIANCE_ALERT
 from ..db import get_db
 from ..deps import can_manage, current_user, is_admin, my_location_ids
-from ..models import Brand, Location, Photo, Record, User, utcnow
+from ..checklist import business_day, people_at
+from ..models import Brand, CoSettings, Location, Photo, Record, User, utcnow
 from ..phase1 import is_on, role_may_use
 
 router = APIRouter(prefix="/api", tags=["cash out"])
@@ -85,6 +90,9 @@ class CashOutIn(_Base):
     open_ticket_details: str = ""
     comments: str = ""
     handover_note: str = ""
+    comment_photos: list[str] = Field(default_factory=list, max_length=4)
+    handover_photos: list[str] = Field(default_factory=list, max_length=4)
+    correction_reason: str = ""
 
     @field_validator("till")
     @classmethod
@@ -145,6 +153,8 @@ class PurchaseIn(_Base):
     payment: Literal["cash", "business_card"]
     photo_id: str | None = None
     no_receipt_reason: str = ""
+    bought_by: str = ""
+    correction_reason: str = ""
 
     @field_validator("vendor")
     @classmethod
@@ -154,7 +164,7 @@ class PurchaseIn(_Base):
             raise ValueError("Vendor (store) is required")
         return v
 
-    @field_validator("till", "description", "no_receipt_reason")
+    @field_validator("till", "description", "no_receipt_reason", "bought_by")
     @classmethod
     def _t(cls, v):
         return _txt(v, 300)
@@ -165,8 +175,12 @@ class WastageIn(_Base):
     qty: Annotated[float, Field(gt=0, le=100_000)]
     unit: str = ""
     unit_cost: Money | None = None
-    reason: Literal["expired", "spoiled", "dropped", "overproduced", "returned", "other"]
+    reason: Literal["dropped", "expired", "spoiled", "overcooked", "wrong_order", "returned", "overproduced",
+                    "other"]
     note: str = ""
+    source_key: str = ""          # chosen from the list: order_sheet:<id>, product:<id> or menu:<id>
+    photos: list[str] = Field(default_factory=list, max_length=4)
+    correction_reason: str = ""
 
     @field_validator("item")
     @classmethod
@@ -186,6 +200,7 @@ class StaffMealIn(_Base):
     employee: str
     items: str
     cost: Money | None = None
+    correction_reason: str = ""
 
     @field_validator("employee", "items")
     @classmethod
@@ -310,14 +325,33 @@ def _check_data(db: Session, user: User, kind: str, loc: Location, data: dict, o
                 rec_id: str | None = None) -> dict:
     """Rules from the SOP; fills in the worked-out fields."""
     if kind == "cash_out":
+        st = cash.settings(db, loc.id)
         if data["open_ticket"] and not data["open_ticket_details"]:
-            raise HTTPException(422, "Open ticket: add the details")
+            raise HTTPException(422, "Open ticket: say how many, the ticket or order number and the reason")
+        tills = {t.lower(): t for t in st["tills"]}
+        if data["till"].lower() not in tills and data["till"].lower() != str((old or {}).get("till", "")).lower():
+            raise HTTPException(422, f"Choose the till: {', '.join(st['tills'])}. A manager adds tills in Set-up.")
+        data["till"] = tills.get(data["till"].lower(), data["till"])
+        if st["float"] is not None and not old:
+            data["opening_float"] = st["float"]       # the manager's float, the same every day (SOP 8.1)
+        elif st["float"] is not None and not _is_manager(user):
+            data["opening_float"] = (old or {}).get("opening_float", st["float"])
         _one_end_of_day(db, loc, data, rec_id)
+        data["comment_photos"] = _photos(db, loc, data.get("comment_photos"))
+        data["handover_photos"] = _photos(db, loc, data.get("handover_photos"))
         keep = {k: (old or {}).get(k) for k in (
             "submitted_at", "submitted_by", "reviewed_at", "reviewed_by", "review_note",
-            "handover_status", "handover_comment", "handover_by", "handover_at")}
+            "handover_status", "handover_comment", "handover_by", "handover_at", "corrections",
+            "deposit_by", "deposit_at", "second_by", "second_at", "ticket_closed", "ticket_closed_by",
+            "ticket_closed_at", "ticket_note", "limit")}
         data.update({k: v for k, v in keep.items() if v is not None})
-        return cash.compute(data, _cash_purchases(db, loc.id, data["date"], data["till"]))
+        if data["safe_deposit_confirmed"] and not data.get("deposit_at"):
+            data["deposit_by"], data["deposit_at"] = user.name, utcnow().isoformat()   # SOP 8.4
+        elif not data["safe_deposit_confirmed"]:
+            for k in ("deposit_by", "deposit_at"):
+                data.pop(k, None)
+        lim = data.get("limit") if old and old.get("status") in ("submitted", "approved") else st["limit"]
+        return cash.compute(data, _cash_purchases(db, loc.id, data["date"], data["till"]), lim)
     if kind == "purchase":
         old_reason = (old or {}).get("no_receipt_reason", "")
         if data["no_receipt_reason"] != old_reason and not _is_manager(user):
@@ -330,11 +364,34 @@ def _check_data(db: Session, user: User, kind: str, loc: Location, data: dict, o
             raise HTTPException(422, "Add a photo of the bill. If there is no bill, a manager "
                                      "must give the reason.")
         data["no_receipt"] = not data["photo_id"]
+        data["bought_by"] = data.get("bought_by") or (old or {}).get("bought_by") or user.name
         return data
     if kind == "wastage":
+        key = data.get("source_key") or ""
+        if key and key != (old or {}).get("source_key"):
+            hit = next((x for x in cash.waste_items(db, loc) if x["key"] == key), None)
+            if not hit:
+                raise HTTPException(422, "That item is no longer on the list: choose it again or type it in")
+            data["item"] = hit["name"]
+            data["unit"] = data.get("unit") or hit["unit"]
+            if data.get("unit_cost") is None and hit["cost"] is not None \
+                    and (not data["unit"] or data["unit"].lower() == hit["unit"].lower()):
+                data["unit_cost"] = hit["cost"]
+        data["photos"] = _photos(db, loc, data.get("photos"))
         data["cost"] = round(data["qty"] * data["unit_cost"], 2) \
             if data.get("unit_cost") is not None else None
     return data
+
+
+def _photos(db: Session, loc: Location, ids) -> list[str]:
+    out = []
+    for pid in ids or []:
+        p = db.get(Photo, pid)
+        if not p or p.location_id != loc.id or p.purpose == "vault":
+            raise HTTPException(422, "A photo was not found; add it again")
+        if pid not in out:
+            out.append(pid)
+    return out
 
 
 def _may_change(user: User, r: Record) -> None:
@@ -362,6 +419,179 @@ def cash_out_locations(user: User = Depends(current_user), db: Session = Depends
             "denominations": [{"key": k, "value": v} for k, v in cash.DENOMINATIONS],
             "types": cash.TYPES, "statuses": cash.STATUSES, "payments": cash.PAYMENTS,
             "waste_reasons": cash.WASTE_REASONS}
+
+
+def _staff(db: Session, loc: Location) -> list[User]:
+    return people_at(db, loc.id, ("owner", "manager", "supervisor", "staff"))
+
+
+def _settings_out(db: Session, loc: Location, user: User) -> dict:
+    st = cash.settings(db, loc.id)
+    row = db.get(CoSettings, loc.id)
+    people = _staff(db, loc)
+    names = {u.id: u.name for u in people}
+    return {**st, "may_change": _is_manager(user), "people": [{"id": u.id, "name": u.name} for u in people],
+            "duty_names": {wd: {t: names.get(u, "") for t, u in row_.items()} for wd, row_ in st["duties"].items()},
+            "days": cash.DAY_NAMES, "updated_by": row.updated_by_name if row else "",
+            "updated_at": row.updated_at if row else None}
+
+
+@router.get("/cash-out/settings")
+def get_settings(location_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The location's set-up. Everyone sees it (the tills, drivers and items to count fill the form)."""
+    loc = _location(db, user, location_id)
+    return _settings_out(db, loc, user)
+
+
+@router.put("/cash-out/settings")
+def put_settings(body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    loc = _location(db, user, str(body.get("location_id") or ""))
+    if not _is_manager(user):
+        raise HTTPException(403, "Only a manager changes the Cash Out set-up")
+    try:
+        new = cash.clean_settings(body, {u.id for u in _staff(db, loc)})
+    except (TypeError, ValueError) as e:
+        raise HTTPException(422, str(e) if isinstance(e, ValueError) and str(e)[:1].isupper()
+                            else "Check the numbers: they must be numbers")
+    row = db.get(CoSettings, loc.id)
+    old = dict(row.data) if row else {}
+    if not row:
+        row = CoSettings(location_id=loc.id)
+        db.add(row)
+    row.data, row.updated_by_name, row.updated_at = new, user.name, utcnow()
+    before, after = _changes(old, new)
+    audit(db, user, "update", "cash_out_settings", loc.id, f"Cash Out set-up changed for {loc.name}",
+          old=before, new=after)
+    db.commit()
+    return _settings_out(db, loc, user)
+
+
+@router.get("/cash-out/waste-items")
+def waste_items(location_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The Order Sheet product list, the Inventory products and the menu, with their costs."""
+    loc = _location(db, user, location_id)
+    return {"items": cash.waste_items(db, loc)}
+
+
+def _shift_row(r: Record) -> dict:
+    d = r.data
+    return {"id": r.id, "date": r.day, "type": d.get("type"), "till": d.get("till", ""), "status": r.status,
+            "by": r.created_by_name, "submitted_at": d.get("submitted_at"), "handover_note": d.get("handover_note", ""),
+            "handover_photos": d.get("handover_photos") or [], "comments": d.get("comments", ""),
+            "comment_photos": d.get("comment_photos") or [], "open_ticket": bool(d.get("open_ticket")),
+            "open_ticket_details": d.get("open_ticket_details", ""), "ticket_closed": bool(d.get("ticket_closed")),
+            "ticket_closed_by": d.get("ticket_closed_by", ""), "ticket_note": d.get("ticket_note", ""),
+            "handover_status": d.get("handover_status", ""), "handover_by": d.get("handover_by", ""),
+            "counted_cash": d.get("counted_cash"), "over_short": d.get("over_short"), "colour": d.get("colour"),
+            "created_by": r.created_by}
+
+
+@router.get("/cash-out/shift")
+def shift(location_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """For the next person (SOP 10, 11, 12): the last cash out of each till with its handover note,
+    open tickets not closed yet, and who does today's cash outs."""
+    loc = _location(db, user, location_id)
+    st = cash.settings(db, loc.id)
+    today_ = business_day(loc)
+    since = (today_ - timedelta(days=14)).isoformat()
+    rows = list(db.scalars(select(Record).where(
+        Record.module == MODULE, Record.kind == "cash_out", Record.location_id == loc.id,
+        Record.deleted.is_(False), Record.status.in_(("submitted", "approved")), Record.day >= since)
+        .order_by(Record.day.desc(), Record.created_at.desc())))
+    last, seen = [], set()
+    for r in rows:
+        t = str(r.data.get("till", "")).lower()
+        if t not in seen and r.day >= (today_ - timedelta(days=2)).isoformat():
+            seen.add(t)
+            last.append(_shift_row(r))
+    tickets = [_shift_row(r) for r in rows if r.data.get("open_ticket") and not r.data.get("ticket_closed")]
+    names = {u.id: u.name for u in _staff(db, loc)}
+    duty = {t: names.get(cash.duty_for(st, today_, t) or "", "") for t in cash.TYPES}
+    return {"day": today_.isoformat(), "last": last, "tickets": tickets, "duty": duty,
+            "mine": [t for t in cash.TYPES if cash.duty_for(st, today_, t) == user.id]}
+
+
+class TicketIn(BaseModel):
+    note: str = ""
+
+
+@router.post("/cash-out/cash_out/{record_id}/ticket")
+def close_ticket(record_id: str, body: TicketIn, user: User = Depends(current_user),
+                 db: Session = Depends(get_db)):
+    """An open ticket is settled: anyone at the location says how (the time and name are stamped)."""
+    r, loc = _record(db, user, "cash_out", record_id)
+    if not r.data.get("open_ticket"):
+        raise HTTPException(409, "This cash out has no open ticket")
+    if r.data.get("ticket_closed"):
+        raise HTTPException(409, "The open ticket is already closed")
+    note = _txt(body.note, 500)
+    if len(note) < 3:
+        raise HTTPException(422, "Say how the ticket was settled (paid, voided by the manager...)")
+    d = dict(r.data)
+    d.update(ticket_closed=True, ticket_closed_by=user.name, ticket_closed_at=utcnow().isoformat(), ticket_note=note)
+    r.data, r.updated_at = d, utcnow()
+    audit(db, user, "update", "cash_out", r.id, f"Open ticket closed on {_label(r, loc)}: {note}")
+    db.commit()
+    return out(r)
+
+
+@router.post("/cash-out/cash_out/{record_id}/second-check")
+def second_check(record_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A second person confirms the safe deposit (SOP 8.4, when the manager switches it on)."""
+    r, loc = _record(db, user, "cash_out", record_id)
+    if not cash.settings(db, loc.id)["second_person"]:
+        raise HTTPException(409, "A second check is switched off at this location")
+    if not r.data.get("safe_deposit_confirmed"):
+        raise HTTPException(409, "The cash is not confirmed in the safe yet")
+    if r.created_by == user.id:
+        raise HTTPException(403, "Someone other than the person who counted confirms it")
+    if r.data.get("second_at"):
+        raise HTTPException(409, "Already confirmed by a second person")
+    d = dict(r.data)
+    d.update(second_by=user.name, second_at=utcnow().isoformat(), second_person=user.name)
+    r.data, r.updated_at = d, utcnow()
+    audit(db, user, "update", "cash_out", r.id, f"Safe deposit checked by a second person: {_label(r, loc)}")
+    db.commit()
+    return out(r)
+
+
+@router.get("/cash-out/overview")
+def overview(date_from: date | None = None, date_to: date | None = None, user: User = Depends(current_user),
+             db: Session = Depends(get_db)):
+    """SOP 15.4: every location the person runs: over/short, waste cost, open tickets, waiting."""
+    if not _is_manager(user):
+        raise HTTPException(403, "Only managers, owners and Corporate see the overview")
+    ids = [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)] if role_may_use(user, MODULE) else []
+    date_to = date_to or date.today()
+    date_from = date_from or date_to - timedelta(days=6)
+    out_rows = []
+    now = utcnow()
+    for loc in db.scalars(select(Location).where(Location.id.in_(ids)).order_by(Location.name)) if ids else []:
+        st = cash.settings(db, loc.id)
+        recs = list(db.scalars(select(Record).where(
+            Record.module == MODULE, Record.location_id == loc.id, Record.deleted.is_(False),
+            Record.day >= date_from.isoformat(), Record.day <= date_to.isoformat())))
+        cos = [r for r in recs if r.kind == "cash_out"]
+        sub = [r for r in cos if r.status in ("submitted", "approved")]
+        waiting = [r for r in cos if r.status == "submitted"]
+        late = [r for r in waiting if r.data.get("submitted_at") and
+                datetime.fromisoformat(r.data["submitted_at"]) <= now - timedelta(hours=st["approve_hours"])]
+        tickets = db.scalars(select(Record).where(
+            Record.module == MODULE, Record.kind == "cash_out", Record.location_id == loc.id,
+            Record.deleted.is_(False), Record.day >= (date_to - timedelta(days=14)).isoformat()))
+        out_rows.append({
+            "id": loc.id, "name": loc.name, "city": loc.city,
+            "cash_outs": len(sub), "drafts": len(cos) - len(sub), "waiting": len(waiting), "late": len(late),
+            "over_short": round(sum(float(r.data.get("over_short") or 0) for r in sub), 2),
+            "red": sum(1 for r in sub if r.data.get("colour") == "red"),
+            "disagreed": sum(1 for r in sub if r.data.get("handover_status") == "disagreed"),
+            "open_tickets": sum(1 for r in tickets if r.data.get("open_ticket") and not r.data.get("ticket_closed")
+                                and r.status in ("submitted", "approved")),
+            "waste": round(sum(float(r.data.get("cost") or 0) for r in recs if r.kind == "wastage"), 2),
+            "meals": round(sum(float(r.data.get("cost") or 0) for r in recs if r.kind == "staff_meal"), 2),
+            "purchases": round(sum(float(r.data.get("amount") or 0) for r in recs if r.kind == "purchase"), 2),
+            "no_receipt": sum(1 for r in recs if r.kind == "purchase" and r.data.get("no_receipt"))})
+    return {"date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "locations": out_rows}
 
 
 @router.get("/cash-out/{kind}")
@@ -417,14 +647,26 @@ def update_record(kind: str, record_id: str, body: dict, user: User = Depends(cu
     model = MODELS[kind].model_validate(body)
     if model.location_id != r.location_id:
         raise HTTPException(422, "An entry cannot be moved to another location")
-    if kind == "cash_out" and r.status not in ("draft", "sent_back"):
-        raise HTTPException(423, "This cash out is submitted and locked")
+    reason = " ".join((model.correction_reason or "").split())[:500]
+    locked = kind == "cash_out" and r.status not in ("draft", "sent_back")
+    # SOP 17: a manager corrects a submitted cash out, or someone else's entry, with a reason;
+    # the original value is kept next to the correction.
+    correcting = _is_manager(user) and (locked or (kind != "cash_out" and r.created_by != user.id))
+    if locked and not _is_manager(user):
+        raise HTTPException(423, "This cash out is submitted and locked. Ask a manager to correct it.")
     _may_change(user, r)
     old = dict(r.data)
-    data = model.model_dump(mode="json", exclude={"location_id"})
+    data = model.model_dump(mode="json", exclude={"location_id", "correction_reason"})
     if kind == "cash_out":
         data["status"] = r.status
     data = _check_data(db, user, kind, loc, data, old, r.id)
+    if correcting:
+        diff = cash.changes(old, data)
+        if diff:
+            if len(reason) < 3:
+                raise HTTPException(422, "Give the reason for the correction")
+            data["corrections"] = list(old.get("corrections") or []) + [
+                {"at": utcnow().isoformat(), "by": user.name, "reason": reason, "changes": diff}]
     old_day = r.day
     r.data, r.day, r.updated_at, r.updated_by = data, data["date"], utcnow(), user.id
     if kind == "purchase":
@@ -488,15 +730,17 @@ def submit(record_id: str, user: User = Depends(current_user), db: Session = Dep
     if r.status not in ("draft", "sent_back"):
         raise HTTPException(409, "This cash out is already submitted")
     _may_change(user, r)
-    d = cash.compute(dict(r.data), _cash_purchases(db, loc.id, r.day, r.data.get("till", "")))
+    st = cash.settings(db, loc.id)
+    d = cash.compute(dict(r.data), _cash_purchases(db, loc.id, r.day, r.data.get("till", "")), st["limit"])
     if d["colour"] == "red" and not d.get("over_short_comment"):
-        raise HTTPException(422, f"Over or short by more than ${CASH_VARIANCE_ALERT:.2f}: "
+        raise HTTPException(422, f"Over or short by more than ${st['limit']:.2f}: "
                                  "add a comment saying why")
     d.update(status="submitted", submitted_at=utcnow().isoformat(), submitted_by=user.name,
              handover_status=d.get("handover_status") or "pending")
     r.data, r.status, r.updated_at, r.updated_by = d, "submitted", utcnow(), user.id
     audit(db, user, "submit", "cash_out", r.id,
           f"Submitted {_label(r, loc)}: over/short {d['over_short']:+.2f} ({d['colour']})")
+    cash.alert_submitted(db, loc, r, user)
     if d["colour"] == "red":  # the shortage comment goes to the Manager log (Shift Log SOP 10)
         from ..shiftlog import post_manager_log
         post_manager_log(db, loc, f"Cash out {'over' if d['over_short'] > 0 else 'short'} by "
@@ -549,6 +793,8 @@ def handover(record_id: str, body: Handover, user: User = Depends(current_user),
     r.data, r.updated_at = d, utcnow()
     audit(db, user, "handover", "cash_out", r.id,
           f"Handover {body.status} for {_label(r, loc)}" + (f": {comment}" if comment else ""))
+    if body.status == "disagreed":
+        cash.alert_disagreed(db, loc, r, user)
     db.commit()
     return out(r)
 

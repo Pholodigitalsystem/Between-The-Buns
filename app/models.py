@@ -3092,3 +3092,14 @@ class DtDay(Base):
     working: Mapped[list] = mapped_column(JSON, default=list)
     by_name: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CoSettings(Base):
+    """Cash Out set-up for one location (SOP sections 3, 8, 9 and 16), chosen by a manager:
+    data = {float, limit, owner_alert, second_person, approve_hours, tills, drivers,
+    count_items: [{name, expected}], duties: {weekday: {shift_changeover|end_of_day: user_id}}}."""
+    __tablename__ = "co_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

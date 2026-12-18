@@ -300,6 +300,32 @@ Facebook, Instagram or Google by the app: the team posts there and marks the pos
 Use only made-up promotions, posts and pictures while you try it out (no real customers' or staff
 photos). Marketing records are kept for 1 year.
 
+## 16. Turn on Inspections
+1. Open **Brands → the brand → Modules**. On the **Inspection** card, tick the locations. As the
+   admin, open **Task Management → Inspection**: you see the **Corporate** side (every location
+   of the brand).
+2. **Settings:** add the Corporate email addresses for alerts (one per line), the day the
+   monthly in-house inspection is due (0 = the last day of the month) and the reminder days, the
+   grade bands, the score under which an action plan is needed (70), and whether owners may add
+   their own templates. **Ranking** is off to start: turn it on when you want it, and choose what
+   each location sees. Save.
+3. **Templates:** the 9 ready-made templates from the SOP are there. *Full restaurant inspection*
+   is used for surprise inspections; *Food safety and cleanliness* is the monthly in-house one,
+   for managers or supervisors. Open a template and click **Change** to edit its points, add
+   example photos and manual links, or change what it is **Used for**. To bring in your own, click
+   **Import Excel or CSV** (download the blank Excel file first and fill it in).
+4. **People → + Add person** with the role **Corporate inspector** for each person who does
+   surprise inspections. Choose the brand only: they work for every location, in Inspection only.
+5. On the **Home** tab, **Plan one for later** (the inspector is told; the location never sees
+   it) or **Start a surprise inspection now**.
+6. Managers and supervisors open **Inspection** on their phone and tap **Start** on the monthly
+   inspection. The scheduler from step 12 (or `/api/tick`) sends the monthly reminders, the
+   overdue action alerts and expires unfinished inspections.
+
+Alerts are emailed once the email settings are added (step 12); until then they show under
+**Alerts**. Use only made-up inspections and photos while you try it out (no real staff or
+guests in the pictures). Inspection records are kept for 2 years.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -357,6 +383,14 @@ photos). Marketing records are kept for 1 year.
 | "The file is larger than 4 MB. For a video, add a link instead" | Put the video on Google Drive, Dropbox or YouTube and add its link to the post. |
 | The social media team sees no logins | The location's owner ticks them under **Marketing → Logins**, and the Login Vault must be on at that location (step 15). |
 | There is no **Show in my language** | Translation is not set up yet (step 13), or no language is chosen under **Settings**. |
+| A manager or supervisor has no **Start** button in Inspection | The template's **Who may do it** does not include their role, or it is not for their location, or it is not used for in-house inspections. Corporate opens the template and clicks **Change** (step 16). |
+| The location does not see a surprise inspection | That is the SOP: planned and unfinished surprise inspections are never shown. The location sees it once it is submitted. |
+| "1 point still needs something" (or more points) when submitting an inspection | Tap **Next to answer**: a point has no answer, or needs a photo or a comment. |
+| An inspection shows **Expired** | It was not finished within 24 hours of starting. Start it again. Corporate changes the time under **Inspection → Settings**. |
+| An inspection done without internet is not there | Open Inspection on that phone once it has internet: the answers and photos are sent, then submit it. Signing out on that phone removes what was not sent. |
+| "Use an Excel (.xlsx) or CSV file" when importing a template | PDF and Word files cannot be imported. Download the blank Excel file under **Templates**, copy the points into it, and import that. For an old **.xls** file, save it as .xlsx first. |
+| Nothing under **Ranking** at a location | Ranking is off, nothing is published yet, or Corporate chose that locations see nothing (step 16). |
+| An owner cannot add a template | Corporate ticks **Owners may add their own in-house templates** under **Inspection → Settings**. |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years

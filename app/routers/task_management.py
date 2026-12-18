@@ -29,7 +29,8 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
             brand_id = brands[0]["id"] if brands else ""
         ids = my_location_ids(db, user, brand_id) if brand_id else []
     elif user.role in BRAND_WIDE_ROLES:
-        # The social media team works for every open location of its brand (Marketing only)
+        # The social media team and Corporate inspectors work for every open location of their
+        # brand (in Marketing, or in Inspection, only)
         ids = list(db.scalars(select(Location.id).where(Location.brand_id == user.brand_id,
                                                         Location.archived.is_(False))))
     else:

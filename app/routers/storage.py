@@ -10,7 +10,8 @@ from ..cash import KEEP_YEARS
 from ..config import STORAGE_LIMIT_MB
 from ..db import engine, get_db
 from ..deps import current_admin
-from ..models import BoFile, ComplianceFile, MkFile, MlBlob, Photo, Record, SlFile, User, utcnow
+from ..models import (BoFile, ComplianceFile, InFile, MkFile, MlBlob, Photo, Record, SlFile, User,
+                      utcnow)
 
 router = APIRouter(prefix="/api", tags=["storage"])
 
@@ -44,8 +45,11 @@ def storage(admin: User = Depends(current_admin), db: Session = Depends(get_db))
         func.count(BoFile.id), func.coalesce(func.sum(BoFile.size), 0))).one()
     marketing, marketing_bytes = db.execute(select(
         func.count(MkFile.id), func.coalesce(func.sum(MkFile.size), 0))).one()
-    photos = photos + files + manuals + chat + orders + marketing
-    photo_bytes = photo_bytes + file_bytes + manual_bytes + chat_bytes + order_bytes + marketing_bytes
+    inspection, inspection_bytes = db.execute(select(
+        func.count(InFile.id), func.coalesce(func.sum(InFile.size), 0))).one()
+    photos = photos + files + manuals + chat + orders + marketing + inspection
+    photo_bytes = (photo_bytes + file_bytes + manual_bytes + chat_bytes + order_bytes + marketing_bytes
+                   + inspection_bytes)
     records = db.scalar(select(func.count(Record.id))) or 0
     first = min([t for t in (db.scalar(select(func.min(Photo.created_at))),
                              db.scalar(select(func.min(Record.created_at)))) if t] or [now])
@@ -64,6 +68,8 @@ def storage(admin: User = Depends(current_admin), db: Session = Depends(get_db))
                             .where(BoFile.created_at >= since)) or 0
         recent += db.scalar(select(func.coalesce(func.sum(MkFile.size), 0))
                             .where(MkFile.created_at >= since)) or 0
+        recent += db.scalar(select(func.coalesce(func.sum(InFile.size), 0))
+                            .where(InFile.created_at >= since)) or 0
         recent += (db.scalar(select(func.count(Record.id)).where(Record.created_at >= since))
                    or 0) * ROW_BYTES
         per_month = recent * 30 / days

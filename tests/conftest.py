@@ -16,6 +16,7 @@ os.environ["CK_AUTO_SWEEP"] = "0"  # Checklist tests run the reminders with thei
 os.environ["SL_AUTO_SWEEP"] = "0"  # and so do the Shift Log tests
 os.environ["BO_AUTO_SWEEP"] = "0"  # and the Branding Orders tests
 os.environ["MK_AUTO_SWEEP"] = "0"  # and the Marketing tests
+os.environ["IN_AUTO_SWEEP"] = "0"  # and the Inspection tests
 os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
 os.environ["ADMIN_PASSWORD"] = "first-password-123"
 os.environ["ADMIN_NAME"] = "Owner"

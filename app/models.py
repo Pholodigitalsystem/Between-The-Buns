@@ -3,8 +3,8 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import (JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
-                        UniqueConstraint)
+from sqlalchemy import (JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String,
+                        Text, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -21,11 +21,13 @@ def utcnow() -> datetime:
 # "admin" runs the platform (every brand). The others belong to one brand and work at the
 # locations they are given.
 ROLES = {"admin": "Admin", "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
-         "staff": "Staff", "accountant": "Accountant", "social_media": "Social media team"}
-BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_media")
+         "staff": "Staff", "accountant": "Accountant", "social_media": "Social media team",
+         "inspector": "Corporate inspector"}
+BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_media", "inspector")
 # Roles that belong to the brand as a whole and are given no locations: the social media team
-# (an outside agency) works on every location's marketing and sees nothing else.
-BRAND_WIDE_ROLES = ("social_media",)
+# (an outside agency) works on every location's marketing and sees nothing else; a Corporate
+# inspector does surprise inspections at every location and sees nothing else.
+BRAND_WIDE_ROLES = ("social_media", "inspector")
 
 
 class Brand(Base):
@@ -1734,3 +1736,221 @@ class MkLoginShare(Base):
     entry_id: Mapped[str] = mapped_column(String(36))
     shared_by: Mapped[str] = mapped_column(String(200), default="")
     shared_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ----------------------------------------------------------------------------- Inspection
+# Module 7, following SOP - Inspection Module (In-House and Corporate Surprise Inspections).
+# In-house inspections (a manager or supervisor of the location) have no score; Corporate's
+# surprise inspections are scored and ranked when Corporate turns that on.
+
+class InSettings(Base):
+    """A brand's inspection settings (Corporate): areas, scoring, grade bands, ranking, the
+    monthly in-house schedule and the surprise inspection frequency."""
+    __tablename__ = "in_settings"
+    brand_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    areas: Mapped[list] = mapped_column(JSON, default=list)          # the area names templates start with
+    scoring: Mapped[bool] = mapped_column(Boolean, default=True)
+    bands: Mapped[list] = mapped_column(JSON, default=list)          # [{min, name, color}] high to low
+    ranking: Mapped[bool] = mapped_column(Boolean, default=False)
+    ranking_period: Mapped[str] = mapped_column(String(10), default="quarter")  # month / quarter / year
+    ranking_min: Mapped[int] = mapped_column(Integer, default=0)     # 0: no minimum
+    ranking_view: Mapped[str] = mapped_column(String(10), default="own")  # full / own / top / none
+    ranking_top: Mapped[int] = mapped_column(Integer, default=3)
+    ranking_publish: Mapped[str] = mapped_column(String(10), default="manual")  # manual / period
+    reward: Mapped[str] = mapped_column(String(300), default="")     # for the top location (optional)
+    surprise_months: Mapped[int] = mapped_column(Integer, default=0)  # 0: no set frequency
+    owners_add: Mapped[bool] = mapped_column(Boolean, default=False)  # owners may add in-house templates
+    due_day: Mapped[int] = mapped_column(Integer, default=0)         # day of the month; 0: the last day
+    remind_days: Mapped[int] = mapped_column(Integer, default=7)
+    draft_hours: Mapped[int] = mapped_column(Integer, default=24)    # a draft is finished within this
+    plan_below: Mapped[int] = mapped_column(Integer, default=70)     # action plan needed below this score
+    action_days: Mapped[int] = mapped_column(Integer, default=7)     # default due date of an action
+    emails: Mapped[list] = mapped_column(JSON, default=list)         # Corporate's alert emails
+    next_number: Mapped[int] = mapped_column(Integer, default=1)
+    seeded: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class InTemplate(Base):
+    """An inspection template: areas, each with its points. Corporate's (owner_id empty) are for
+    every location or the chosen ones; an owner's own in-house template is for their chosen
+    locations. use: reference (kept to pick from), inhouse or surprise. Every change is a new
+    version (InTemplateVersion); an inspection keeps the version it used."""
+    __tablename__ = "in_templates"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    owner_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    location_ids: Mapped[list] = mapped_column(JSON, default=list)   # empty: every location
+    name: Mapped[str] = mapped_column(String(160))
+    about: Mapped[str] = mapped_column(String(500), default="")
+    use: Mapped[str] = mapped_column(String(10), default="reference")
+    who: Mapped[str] = mapped_column(String(12), default="either")   # manager / supervisor / either
+    monthly: Mapped[bool] = mapped_column(Boolean, default=False)    # in-house: due every month
+    photo_on_fail: Mapped[bool] = mapped_column(Boolean, default=False)
+    critical_rule: Mapped[str] = mapped_column(String(6), default="cap")  # cap / fail
+    cap_pct: Mapped[int] = mapped_column(Integer, default=79)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)     # locations cannot copy it
+    content: Mapped[dict] = mapped_column(JSON, default=dict)        # {"areas": [{id, name, weight, points}]}
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    builtin: Mapped[str] = mapped_column(String(40), default="")     # a ready-made template's key
+    copied_from: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active / archived
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class InTemplateVersion(Base):
+    """Every version of a template is kept (SOP 7.6)."""
+    __tablename__ = "in_template_versions"
+    __table_args__ = (UniqueConstraint("template_id", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    template_id: Mapped[str] = mapped_column(String(36), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    rules: Mapped[dict] = mapped_column(JSON, default=dict)          # use, who, critical rule...
+    content: Mapped[dict] = mapped_column(JSON, default=dict)
+    changes: Mapped[list] = mapped_column(JSON, default=list)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class InInspection(Base):
+    """One inspection of a location. kind: inhouse or surprise. status: planned (a surprise
+    inspection Corporate planned: never shown to the location), draft, submitted, expired (a
+    draft not finished in time) or cancelled. content: the template's areas and points as they
+    were. A submitted inspection is never changed, except by a correction with a reason."""
+    __tablename__ = "in_inspections"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    number: Mapped[str] = mapped_column(String(30), default="", index=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(10), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
+    template_id: Mapped[str] = mapped_column(String(36), index=True)
+    template_version: Mapped[int] = mapped_column(Integer, default=1)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    rules: Mapped[dict] = mapped_column(JSON, default=dict)
+    content: Mapped[dict] = mapped_column(JSON, default=dict)
+    follow_up_of: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    planned_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    inspector_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    inspector_name: Mapped[str] = mapped_column(String(200), default="")
+    planned_by_name: Mapped[str] = mapped_column(String(200), default="")
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    started_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    started_by_name: Mapped[str] = mapped_column(String(200), default="")
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    submitted_by_name: Mapped[str] = mapped_column(String(200), default="")
+    confirm_name: Mapped[str] = mapped_column(String(200), default="")
+    day: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)  # the location's date
+    notes: Mapped[str] = mapped_column(Text, default="")
+    counts: Mapped[dict] = mapped_column(JSON, default=dict)
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    raw_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    area_scores: Mapped[dict] = mapped_column(JSON, default=dict)
+    band: Mapped[str] = mapped_column(String(40), default="")
+    band_color: Mapped[str] = mapped_column(String(10), default="")
+    failed: Mapped[bool] = mapped_column(Boolean, default=False)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    corrections: Mapped[list] = mapped_column(JSON, default=list)
+    plan_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    plan: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # {text, follow_up, by, at}
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class InAnswer(Base):
+    """A point of an inspection: the answer, the comment and the photos (time-stamped, never
+    deleted). point_id stays the same through a template's versions, for the photo comparison."""
+    __tablename__ = "in_answers"
+    __table_args__ = (UniqueConstraint("inspection_id", "point_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    inspection_id: Mapped[str] = mapped_column(String(36), index=True)
+    template_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    point_id: Mapped[str] = mapped_column(String(20), index=True)
+    value: Mapped[str] = mapped_column(String(20), default="")
+    level: Mapped[str] = mapped_column(String(10), default="")  # ok / attention / fail / na
+    comment: Mapped[str] = mapped_column(Text, default="")
+    photos: Mapped[list] = mapped_column(JSON, default=list)
+    answered_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class InFile(Base):
+    """A photo (time-stamped when it reached the server; the device's time too when taken
+    offline) or an example photo of what good looks like. Inspection photos are never deleted
+    by anyone; they go with the inspection after 2 years."""
+    __tablename__ = "in_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    inspection_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="photo")  # photo / good / after
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class InAction(Base):
+    """A corrective action from a point marked Needs attention or Fail (SOP 10). status: open,
+    fixed (the person added a comment and an after photo) or closed (the manager closed it)."""
+    __tablename__ = "in_actions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    inspection_id: Mapped[str] = mapped_column(String(36), index=True)
+    point_id: Mapped[str] = mapped_column(String(20), default="")
+    point_text: Mapped[str] = mapped_column(String(300), default="")
+    area: Mapped[str] = mapped_column(String(80), default="")
+    level: Mapped[str] = mapped_column(String(10), default="fail")
+    critical: Mapped[bool] = mapped_column(Boolean, default=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    priority: Mapped[str] = mapped_column(String(8), default="normal")  # low / normal / high / urgent
+    status: Mapped[str] = mapped_column(String(8), default="open", index=True)
+    fix_comment: Mapped[str] = mapped_column(Text, default="")
+    fix_photos: Mapped[list] = mapped_column(JSON, default=list)
+    fixed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    fixed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    closed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    repair_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    checklist: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # {id, name}
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    overdue_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class InRanking(Base):
+    """A ranking Corporate published (SOP 13): the locations by their surprise inspection
+    scores with one template over a period. Locations see it as Corporate set."""
+    __tablename__ = "in_rankings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    template_id: Mapped[str] = mapped_column(String(36), index=True)
+    template_name: Mapped[str] = mapped_column(String(160), default="")
+    period: Mapped[str] = mapped_column(String(20), default="")      # 2026-Q4, 2026, 2026-11
+    label: Mapped[str] = mapped_column(String(60), default="")
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    rows: Mapped[list] = mapped_column(JSON, default=list)
+    extras: Mapped[dict] = mapped_column(JSON, default=dict)          # most improved, best score, by area
+    reward: Mapped[str] = mapped_column(String(300), default="")
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    published_by_name: Mapped[str] = mapped_column(String(200), default="")

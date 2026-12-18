@@ -20,6 +20,7 @@ they only see their own brand's locations.
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
+| **Inspection** (module 7) | Managers and supervisors (in-house), owners, Corporate and its inspectors (staff see the actions given to them) | Monthly in-house inspections on a phone (Pass, Needs attention or Fail, photos, no score), Corporate's unannounced surprise inspections scored by area with grade bands, ready-made templates, corrective actions with before and after photos, rankings, trend charts and reports. Works without internet. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
 | **Manuals Library** (module 11) | People at locations where it is on | Every manual, chart and guide in folders: read on phones and location devices, search the words inside, pin favourites, print (when allowed) with a footer and a poster QR code, and save manuals for offline reading. See below. |
@@ -30,7 +31,7 @@ they only see their own brand's locations.
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far.** The other 5 modules show *Waiting for SOP* and
+**Checklist, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far.** The other 4 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -42,6 +43,7 @@ cannot be turned on. Each one will be built from the brand's SOP.
 | **Supervisor** | One brand | Their locations | Runs shifts. In Cash Out, the same as staff until the brand's SOP says otherwise |
 | **Staff** | One brand | Their locations | Use the modules there: do cash outs, confirm handovers, and add purchases, wastage and staff meals |
 | **Accountant** | One brand with the **full package** | The locations they are given | The Compliance Folder's **Tax filings** only, once the owner allows it: view and upload. No other module. |
+| **Corporate inspector** | One brand | Every location of the brand, in Inspection only | Plans and does Corporate's surprise inspections, sees the brand's surprise inspections (never the in-house ones) and the planned ones for them or for any inspector, and is told when one is planned for them. Cannot change templates, settings or rankings, and sees no other module. |
 | **Social media team** | One brand | Every location of the brand, in Marketing only | Makes the brand's posts and sends them to Corporate for approval, marks them scheduled and posted, enters their results, adds files to the asset library (Corporate approves them), and uses the platform logins an owner shares. No other module, and never a location's budget or quotes. |
 
 The **full package** is a tick box on the brand (**Brands → the brand → Edit**). Without it, the
@@ -132,6 +134,69 @@ In Cash Out, **owners and managers** approve and delete; **supervisors and staff
   why, and can **put it back**. An approved cash out can only be removed by an admin. The rule is
   `KEEP_YEARS` in `app/cash.py`. Nothing is cleared after 2 years either.
 - The lists show anything waiting for a manager, anything red, and anything waiting more than 24 hours.
+
+### Inspection
+This follows the Between the Buns **Inspection Module SOP**.
+
+- **Who does what.** Admins are **Corporate**: they keep the templates and the settings, plan and
+  do surprise inspections, see every inspection and every location side by side, and publish the
+  rankings. A **Corporate inspector** (a login made under **People** with that role) plans and
+  does surprise inspections for every location of the brand, in Inspection only. **Managers and
+  supervisors** do the location's own (in-house) inspections, as each template allows (*Managers
+  only*, *Supervisors only* or *Managers or supervisors*). **Managers and owners** see every
+  inspection of their location, make and close the corrective actions, write the action plan
+  after a poor surprise inspection and see the reports. **Owners** view; they add their own
+  in-house templates only if Corporate allows it. **Supervisors** see their own inspections.
+  **Staff** see only the corrective actions given to them.
+- **In-house inspections:** done on a phone, point by point: **Pass**, **Needs attention**,
+  **Fail** or **N/A**, with photos and comments (required where the template says so; a photo
+  for every Fail if ticked). No score, no percent and no ranking. A template can be **due every
+  month** (by the day Corporate sets; reminders before it, and an alert to the managers and
+  owners when it was not done). It must be finished within **24 hours** of starting, or it
+  expires. The person types their **full name** to submit; the date and time are recorded.
+- **Surprise inspections:** Corporate starts one now or **plans** it for a date and time. A
+  planned or unfinished surprise inspection is **never shown to the location**; the location
+  sees the result once it is submitted. Each area gets a score from its points and weights, the
+  total gets a **grade band** (90 Excellent, 80 Good, 70 Needs improvement, below that Failing;
+  Corporate can change them), and a failed **critical point** either caps the score (at 79%) or
+  fails the whole inspection, as the template says. Every failed point becomes a corrective
+  action. Below **70%** the location must send an **action plan** with a follow-up date
+  (Corporate can also ask for one after any inspection). The result shows the franchise average
+  and the best score of the last year. A **follow-up** inspection covers just the points that
+  failed or needed attention.
+- **Nothing is changed after submitting.** A manager (in-house) or Corporate adds a
+  **correction** with a reason; it can correct one point's answer, and the old answer stays in
+  the note.
+- **Templates:** 9 ready-made ones from the SOP. *Full restaurant inspection* is used for
+  surprise inspections and *Food safety and cleanliness* is the monthly in-house one; the other 7
+  are kept for reference until Corporate chooses to use them. Areas and points, each with its
+  answer type (Pass/Needs attention/Fail, Yes/Partial/No, a rating from 1 to 5, or a number with
+  its range), critical, photo and comment rules, points and weight, *what good looks like* with
+  an example photo, and a link to a manual in the Manuals Library. **Every save is a new version**;
+  inspections keep the version they used. **Copy and edit**, **lock** critical points or a whole
+  template, **import** from Excel or CSV (download the blank file first; PDF cannot be imported),
+  and **export** to Excel, CSV or PDF. A template can also be added to a checklist (Checklist
+  module).
+- **Corrective actions:** given to a person with a due date and a priority; they are told. They
+  add a comment and an **after photo** when it is fixed; a manager **closes** it (or reopens it).
+  Overdue actions are sent to the managers and owners. An action can go to the **Repair List**
+  or onto a checklist (Checklist module).
+- **Photos** are time-stamped (the phone's time and the server's), are never deleted while the
+  inspection is kept, and the same point can be compared **over time**.
+- **No internet:** an inspection in progress is kept on the phone. Answers and photos are sent
+  by themselves when the phone is back online; submitting needs the internet.
+- **Rankings** (off until Corporate turns them on): from **scored surprise inspections only**
+  (never in-house ones or follow-ups), by month, quarter or year, with a minimum number of
+  inspections, most improved, best score and a reward for the top location. Corporate chooses
+  what each location sees (the full ranking, the top locations, only its own position, or
+  nothing) and publishes it, or lets it publish itself at the end of each period.
+- **Reports:** every location side by side, charts of the surprise scores and each area over
+  time, and the in-house points that needed attention each month; inspections and actions as
+  Excel or CSV, and each inspection as a PDF with its photos.
+- **Alerts:** in the app (the **Alerts** tab), and by email once the email settings are added
+  (DEPLOY_VERCEL.md, step 12). Corporate's alerts also go to the addresses under **Settings**.
+- **Records:** inspections, answers, photos, actions and rankings are kept for **2 years**, then
+  removed by themselves. Templates stay.
 
 ### Login Vault
 This follows the Between the Buns **Login Vault SOP**. Every password is encrypted before it is
@@ -514,7 +579,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `VAULT_KEY` | The Login Vault's secret key: 32 random bytes in base64. The vault shows the admin a new key to copy the first time it is opened. **Never change or delete it** once passwords are saved, or they cannot be opened. On a computer, a `.vault_key` file is made instead. |
 | `IDLE_MINUTES` | Sign everyone out after this many minutes without use. The default is 30. |
 | `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist, Shift Log, Branding Orders and Marketing alerts by email (and every new order, promotion request and quote request to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist, Shift Log, Branding Orders, Marketing and Inspection alerts by email (and every new order, promotion request and quote request to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist and Shift Log alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
 | `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
@@ -571,9 +636,12 @@ app/branding.py                Branding Orders: who orders, prices, GST and PST,
 app/routers/branding.py        the Branding and Corporate Supply Orders module
 app/marketing.py               Marketing: who sees what, holidays, clashes, numbers, reminders, keeping 1 year
 app/routers/marketing.py       the Marketing and Social Media module
+app/inspection.py              Inspection: who sees what, templates and versions, scoring, rankings, reminders, keeping 2 years
+app/inspection_files.py        Inspection: importing templates from Excel and CSV; exports to Excel, CSV and PDF
+app/routers/inspection.py      the Inspection module
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js, shift-log.js, branding-orders.js and marketing.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js and inspection.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

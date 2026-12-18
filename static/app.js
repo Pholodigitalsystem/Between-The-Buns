@@ -155,6 +155,8 @@ function signedOut() {
   ["rds_sl_offline", "rds_sl_queue"].forEach((k) => localStorage.removeItem(k));
   // and Branding orders being built on this device and not sent yet
   Object.keys(localStorage).filter((k) => k.startsWith("rds_bo_cart_")).forEach((k) => localStorage.removeItem(k));
+  // and inspections in progress kept on this device, with answers and photos not sent yet
+  Object.keys(localStorage).filter((k) => k.startsWith("rds_in_q:") || k.startsWith("rds_in_snap:")).forEach((k) => localStorage.removeItem(k));
   if ("caches" in window) {
     caches.delete("rds-manuals").catch(() => {});
     caches.delete("rds-ck-photos").catch(() => {});
@@ -205,7 +207,10 @@ const NAV = [
   { view: "account", label: "My account" },
 ];
 
-function homeView() { return state.me.is_admin ? "brands" : state.me.role === "social_media" ? "marketing" : "task-management"; }
+function homeView() {
+  return state.me.is_admin ? "brands" : state.me.role === "social_media" ? "marketing"
+    : state.me.role === "inspector" ? "inspection" : "task-management";
+}
 
 async function route() {
   if (!state.me) return;
@@ -560,9 +565,10 @@ async function exportCsv(brand) {
 }
 
 /* ---------- People ---------- */
-const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "admin"];
+const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "inspector", "admin"];
 const ROLE_NAMES = { admin: "Admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff",
-  accountant: "Accountant", social_media: "Social media team" };
+  accountant: "Accountant", social_media: "Social media team", inspector: "Corporate inspector" };
+const BRAND_WIDE = { social_media: "Every location (Marketing only)", inspector: "Every location (Inspection only)" };
 const ROLE_HELP = {
   staff: "Works at the chosen locations: does cash outs, purchases, wastage and staff meals.",
   supervisor: "Runs shifts at the chosen locations. In Cash Out the same as staff for now.",
@@ -570,6 +576,7 @@ const ROLE_HELP = {
   owner: "Owns the chosen locations: the same rights as a manager there.",
   accountant: "An outside accountant (full package brands only). Sees nothing but the Compliance Folder's Tax Filings, once the owner gives access.",
   social_media: "The outside social media agency: one login for each team member. Sees nothing but Marketing and Social Media, for every location of the brand. Turn the account off when they leave.",
+  inspector: "A member of Corporate's inspection team: one login for each inspector. Does the surprise inspections of every location of the brand and enters the scores. Sees nothing else.",
   admin: "Runs the whole platform: every brand, location, person and module. Not linked to one brand.",
 };
 
@@ -603,7 +610,7 @@ async function renderPeople(box, brand, brands = null) {
         <td data-label="Role"><span class="badge role-${esc(a.role)}">${esc(a.role_name)}</span></td>
         ${brand ? "" : `<td data-label="Brand">${a.brand_name ? esc(a.brand_name) : '<span class="muted">Platform</span>'}</td>`}
         <td data-label="Locations">${a.role === "admin" ? '<span class="muted">Every brand</span>'
-          : a.role === "social_media" ? '<span class="muted">Every location (Marketing only)</span>'
+          : BRAND_WIDE[a.role] ? `<span class="muted">${BRAND_WIDE[a.role]}</span>`
           : a.location_ids.map((id) => esc(locName[id] || "(archived)")).join(", ")}</td>
         <td data-label="Status"><span class="badge ${a.active ? "on" : "off"}">${a.active ? "Active" : "Turned off"}</span></td>
         <td data-label="Last sign-in">${esc(when(a.last_login_at))}</td>
@@ -659,7 +666,7 @@ function personDialog(p, brands, brand, done) {
   const sync = () => {
     const admin = roleSel.value === "admin";
     f.querySelector(".brand-pick").hidden = admin;
-    f.querySelector(".locs").hidden = admin || roleSel.value === "social_media";
+    f.querySelector(".locs").hidden = admin || !!BRAND_WIDE[roleSel.value];
     f.querySelector(".role-help").textContent = ROLE_HELP[roleSel.value];
   };
   roleSel.addEventListener("change", sync);
@@ -673,7 +680,7 @@ function personDialog(p, brands, brand, done) {
     const body = { name: f.querySelector("[name=name]").value, role };
     if (role !== "admin") {
       body.brand_id = brandSel.value || null;
-      body.location_ids = role === "social_media" ? [] : [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
+      body.location_ids = BRAND_WIDE[role] ? [] : [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
     }
     if (f.password.value) body.password = f.password.value;
     try {

@@ -42,3 +42,38 @@ def test_admins_choose_the_theme_on_the_brand(client, auth):
     del body["theme"]   # not sent: kept
     assert client.put(f"/api/brands/{bid}", headers=auth, json=body).json()["theme"] == "soft"
     assert client.put(f"/api/brands/{bid}", headers=auth, json={**body, "theme": "x"}).status_code == 422
+
+
+def test_font_second_colour_tagline_and_cover(client, auth):
+    loc = add(client, auth)
+    own = person(client, auth, "owner", "own@example.com", [loc["id"]])
+    staff = person(client, auth, "staff", "sam@example.com", [loc["id"]])
+    look = client.get(LOOK, headers=own).json()
+    assert look["font"] == "standard" and look["accent"] == "" and look["tagline"] == "" and look["cover_url"] is None
+    assert look["fonts"]["playfair-display"] == "Elegant"
+    body = {"colour": "#1a7f5a", "theme": "fresh", "font": "playfair-display", "accent": "#F4B428",
+            "tagline": "  Fresh burgers,   made right  "}
+    r = client.put(LOOK, headers=own, json=body).json()
+    assert r["font"] == "playfair-display" and r["accent"] == "#f4b428" and r["tagline"] == "Fresh burgers, made right"
+    for bad in ({"font": "comic"}, {"accent": "gold"}, {"tagline": "x" * 121}):
+        assert client.put(LOOK, headers=own, json={**body, **bad}).status_code == 422
+    r = client.put(f"{LOOK}/cover", headers=own, json={"data_url": "data:image/png;base64," + PNG}).json()
+    assert r["cover_url"] and client.get(r["cover_url"]).status_code == 200
+    me = client.get("/api/auth/me", headers=staff).json()["brand"]
+    assert me["font"] == "playfair-display" and me["tagline"] == "Fresh burgers, made right" and me["cover_url"]
+    assert client.put(f"{LOOK}/cover", headers=staff, json={"data_url": "data:image/png;base64," + PNG}).status_code == 403
+    assert client.delete(f"{LOOK}/cover", headers=own).json()["cover_url"] is None
+    log = [e["summary"] for e in client.get("/api/audit", headers=auth).json()]
+    assert "Changed the look of Between the Buns: colour, theme, font, second colour and tagline" in log
+    assert "New cover photo for Between the Buns" in log
+
+
+def test_a_brand_admin_uses_the_brand_look_page_too(client, auth):
+    bid = brand_id(client, auth)
+    r = client.post("/api/people", headers=auth, json={"name": "Bea", "email": "bea@example.com",
+                                                       "role": "brand_admin", "brand_id": bid,
+                                                       "password": "team-password-1"})
+    assert r.status_code == 200, r.text
+    from tests.conftest import login
+    h = login(client, "bea@example.com", "team-password-1")
+    assert client.put(LOOK, headers=h, json={"colour": "#123456", "theme": "bold"}).json()["theme"] == "bold"

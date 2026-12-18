@@ -83,16 +83,22 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
 - **Themes:** every brand's portal has its colour and one of five themes: **Classic** (deep header in
   the brand colour), **Fresh** (white header with a colour line), **Bold** (dark header), **Soft**
   (gentle tints, round shapes) and **Sharp** (header in the brand colour, square corners).
-- **The brand's owner** opens **Brand look** (in the menu, on the home page and under My account) to
+- **The brand's owner or brand admin** opens **Brand look** (in the menu, on the home page and under My account) to
   upload the logo (PNG, JPEG or WebP; drag and drop works), pick a colour (colours taken from the
-  logo are suggested, plus a palette and any colour of their own) and pick a theme. The whole page
+  logo are suggested, plus a palette and any colour of their own) and pick a theme. They can also
+  add a **cover photo** (shown behind the greeting on the home page and on the sign-in page), a
+  **tagline**, a **second colour** for highlights, and a **font**: Standard, Modern, Clean,
+  Friendly, Strong or Elegant (the fonts are kept with the app, under open font licences). The whole page
   shows the choice at once; the team sees it only after **Save the look**. Leaving without saving
   puts the saved look back. Every change is in the Activity log. Managers and staff cannot change it.
-- Admins set the same things (logo, colour, theme) when they add or edit a brand.
+- Admins set the logo, colour and theme when they add or edit a brand.
 - **Home page:** a greeting with the date, the brand and the person's locations, and each module as
   a big tile with its own icon.
-- **On a phone** the menu is a bar at the bottom of the screen.
-- **Sign-in page:** a device shows the logo, name and colour of the brand last signed in on it,
+- **On a computer** the menu is down the left side, with the logo at the top and the person's name
+  and Sign out at the bottom. **On a phone** the menu is a bar at the bottom of the screen.
+- **Browser tab:** shows the brand's logo (or its initials in the brand colour).
+- **Sign-in page:** a device shows the logo, name, colour, cover photo and tagline of the brand last
+  signed in on it (on a computer the photo fills the left half),
   with "Another brand?" to go back to the plain sign-in.
 
 ### Roles

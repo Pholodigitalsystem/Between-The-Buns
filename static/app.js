@@ -108,6 +108,10 @@ function themeVars(hex, theme = "classic") {
     "--top-bg": brown, "--top-fg": "#ffffff", "--top-dim": "rgba(255,255,255,.86)", "--top-hover": "rgba(255,255,255,.1)",
     "--top-line": "transparent", "--top-btn-line": "rgba(255,255,255,.3)", "--nav-on-bg": hx(c), "--nav-on-fg": onBun,
   };
+  const rgba = (h, a) => { const m = parseInt(h.slice(1), 16); return `rgba(${(m >> 16) & 255},${(m >> 8) & 255},${m & 255},${a})`; };
+  // banners with the brand's photo: dark brand colour over the picture, so white writing stays readable
+  v["--overlay-a"] = rgba(brown, 0.92);
+  v["--overlay-b"] = rgba(shade(lum > 0.5 ? 0.6 : 0.85), 0.55);
   if (theme === "fresh") {
     Object.assign(v, { "--top-bg": "#ffffff", "--top-fg": brown, "--top-dim": "#4b5563", "--top-hover": hx(mix(0.92)),
       "--top-line": hx(c), "--top-btn-line": hx(toward(mix(0.8), 221, 0.5)), "--nav-on-bg": hx(mix(0.85)), "--nav-on-fg": brown,
@@ -130,6 +134,37 @@ function themeVars(hex, theme = "classic") {
       "--cream": "#f5f6f7", "--radius": "4px", "--r-btn": "4px", "--r-in": "3px", "--shadow": "none" });
   }
   return v;
+}
+
+/* Typefaces kept in static/fonts (open font licence). The names match FONTS in app/routers/brands.py. */
+const SYSTEM_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const FONTS = {
+  standard: { name: "Standard", about: "The device's own", body: SYSTEM_FONT },
+  inter: { name: "Modern", about: "Inter", body: `"Inter Var", ${SYSTEM_FONT}` },
+  "dm-sans": { name: "Clean", about: "DM Sans", body: `"DM Sans Var", ${SYSTEM_FONT}` },
+  nunito: { name: "Friendly", about: "Nunito", body: `"Nunito Var", ${SYSTEM_FONT}` },
+  montserrat: { name: "Strong", about: "Montserrat", body: `"Montserrat Var", ${SYSTEM_FONT}` },
+  "playfair-display": { name: "Elegant", about: "Playfair Display titles", body: `"Inter Var", ${SYSTEM_FONT}`,
+    head: '"Playfair Var", Georgia, "Times New Roman", serif' },
+};
+
+/** Everything that makes the portal look like the brand: colour, theme, font, second colour and the
+ *  browser tab's icon. No brand (admins, or nobody signed in): the platform's look. */
+function applyLook(b) {
+  applyTheme(b ? b.colour : PLATFORM_COLOUR, b?.theme);
+  const f = FONTS[b?.font] || FONTS.standard, root = document.documentElement.style;
+  root.setProperty("--font-body", f.body);
+  root.setProperty("--font-head", f.head || f.body);
+  root.setProperty("--accent", /^#[0-9a-f]{6}$/i.test(b?.accent || "") ? b.accent : "var(--bun)");
+  root.setProperty("--cover", b?.cover_url ? `url("${b.cover_url}")` : "none");
+  // the browser tab and home-screen icon: the logo, or the initials on the brand colour
+  let href = "/icon.svg";
+  if (b?.logo_url) href = b.logo_url;
+  else if (b) {
+    const c = /^#[0-9a-f]{6}$/i.test(b.colour || "") ? b.colour : PLATFORM_COLOUR;
+    href = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${c}"/><text x="32" y="41" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="${onColour(c)}">${initials(b.name).replace(/[<&>]/g, "")}</text></svg>`);
+  }
+  document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((l) => { l.href = href; });
 }
 
 function applyTheme(hex, theme = "classic") {
@@ -189,10 +224,14 @@ function brandMark(b, cls = "mark") {
 
 function setIdentity() {
   const b = state.me?.brand;
-  applyTheme(b ? b.colour : PLATFORM_COLOUR, b?.theme);
-  // The sign-in page on this device shows the brand next time (a logo and a colour are not secret).
-  if (b) localStorage.setItem("rds_look", JSON.stringify({ name: b.name, colour: b.colour, theme: b.theme, logo_url: b.logo_url }));
+  applyLook(b);
+  // The sign-in page on this device shows the brand next time (a logo, a photo and colours are not secret).
+  if (b) localStorage.setItem("rds_look", JSON.stringify({ name: b.name, colour: b.colour, theme: b.theme, font: b.font,
+    accent: b.accent, tagline: b.tagline, logo_url: b.logo_url, cover_url: b.cover_url }));
   else localStorage.removeItem("rds_look");
+  const me = state.me;
+  if (me) $("#me-card").innerHTML = `<span class="avatar sm">${esc(initials(me.name))}</span>
+    <span class="me-txt"><b>${esc(me.name)}</b><small>${esc(me.role_name || "")}</small></span>`;
   $("#identity").innerHTML = b ? `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`
     : `<img src="/icon.svg" alt="" class="logo"><span>${esc(state.platform)}</span>`;
   document.title = b ? b.name : state.platform;
@@ -206,7 +245,13 @@ function savedLook() {
 /** The sign-in card shows the brand last used on this device, or the platform. */
 function loginLook() {
   const look = savedLook(), block = $("#login-view .brand-block");
-  applyTheme(look ? look.colour : PLATFORM_COLOUR, look?.theme);
+  applyLook(look);
+  // the photo side of the sign-in page (on a wide screen)
+  $("#ls-mark").innerHTML = look ? brandMark(look, "mark ls-logo") : '<img src="/icon.svg" alt="" class="ls-logo">';
+  $("#ls-name").textContent = look ? look.name : state.platform;
+  $("#ls-tag").textContent = look ? (look.tagline || "Welcome back. Sign in to start your shift.")
+    : "Every location, every task and every team, in one place.";
+  $("#ls-foot").hidden = !look;
   block.querySelector(".login-mark").innerHTML = look ? brandMark(look, "logo-lg mark") : '<img src="/icon.svg" alt="" class="logo-lg">';
   $("#platform-name").textContent = look ? look.name : state.platform;
   $("#login-powered").hidden = !look;
@@ -288,7 +333,7 @@ $("#logout").addEventListener("click", async () => {
 /* ---------- Routing ---------- */
 const views = { industries: viewIndustries, brands: viewBrands, brand: viewBrand, people: viewPeople,
   "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount, "brand-look": viewBrandLook };
-const ADMIN_ONLY = new Set(["industries", "brands", "brand", "people", "activity"]);
+const ADMIN_ONLY = new Set(["industries", "brands", "brand", "people", "activity"]);  // brand-look checks its own
 const NAV = [
   { view: "industries", label: "Industries", icon: "building", admin: true, show: () => state.me.role !== "brand_admin" },
   { view: "brands", label: "Brands", icon: "star", admin: true, show: () => state.me.role !== "brand_admin" },
@@ -298,7 +343,7 @@ const NAV = [
   // Admins reach Task Management inside the Restaurants industry (each brand's Task Management
   // tab), not from the top menu. Staff get their own modules here.
   { view: "task-management", label: "My modules", icon: "grid", show: () => !state.me.is_admin },
-  { view: "brand-look", label: "Brand look", icon: "palette", show: () => state.me.role === "owner" && !!state.me.brand },
+  { view: "brand-look", label: "Brand look", icon: "palette", show: () => ["owner", "brand_admin"].includes(state.me.role) && !!state.me.brand },
   { view: "activity", label: "Activity", icon: "pulse", admin: true },
   { view: "account", label: "My account", icon: "user" },
 ];
@@ -325,7 +370,7 @@ async function route() {
     : name === "brand" ? (state.me.role === "brand_admin" ? "my-brand" : "brands") : name;
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === navName));
   const box = $("#content");
-  if (name !== "brand-look" && state.me.brand) applyTheme(state.me.brand.colour, state.me.brand.theme);
+  if (name !== "brand-look" && state.me.brand) applyLook(state.me.brand);
   try {
     await view(box, ...rest.map(decodeURIComponent));
   } catch (ex) {
@@ -989,12 +1034,13 @@ function homeHero() {
   const hi = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   const day = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const first = (me.name || "").split(/\s+/)[0];
-  return `<section class="hero card">
+  return `<section class="hero card ${b?.cover_url ? "has-cover" : ""}">
     ${b ? `<div class="hero-mark">${brandMark(b, "mark hero-logo")}</div>` : ""}
     <div class="hero-text"><p class="hero-hi">${esc(hi)}${first ? "," : ""}</p><h1>${esc(first || "Welcome")}</h1>
-      <p class="muted">${esc(day)}${b ? ` · ${esc(b.name)}` : ""}</p>
+      ${b?.tagline ? `<p class="hero-tag">${esc(b.tagline)}</p>` : ""}
+      <p class="hero-day">${esc(day)}${b ? ` · ${esc(b.name)}` : ""}</p>
       ${me.locations.length ? `<div class="chips">${me.locations.map((l) => `<span class="chip">${esc(l.name)}</span>`).join("")}</div>` : ""}</div>
-    ${me.role === "owner" && b ? `<a class="btn ghost small hero-act" href="#brand-look">${icon("palette")} Change the look</a>` : ""}
+    ${["owner", "brand_admin"].includes(me.role) && b ? `<a class="btn ghost small hero-act" href="#brand-look">${icon("palette")} Change the look</a>` : ""}
   </section>`;
 }
 
@@ -1051,40 +1097,68 @@ function themeSample(hex, theme, name) {
 }
 
 async function viewBrandLook(box) {
-  if (state.me.role !== "owner" || !state.me.brand) { location.replace("#account"); return; }
+  if (!["owner", "brand_admin"].includes(state.me.role) || !state.me.brand) { location.replace("#account"); return; }
   const saved = await api("/api/brand-look");
-  const look = { colour: saved.colour, theme: saved.theme, logo: null, logoUrl: saved.logo_url, removeLogo: false };
-  const live = () => applyTheme(look.colour, look.theme);
+  const fresh = () => ({ colour: saved.colour, theme: saved.theme, font: saved.font, accent: saved.accent,
+    tagline: saved.tagline, logo: null, removeLogo: false, cover: null, removeCover: false });
+  const look = fresh();
+  const logoSrc = () => look.logo || (look.removeLogo ? null : saved.logo_url);
+  const coverSrc = () => look.cover || (look.removeCover ? null : saved.cover_url);
+  const asBrand = () => ({ ...saved, colour: look.colour, theme: look.theme, font: look.font, accent: look.accent,
+    tagline: look.tagline, logo_url: logoSrc(), cover_url: coverSrc() });
+  const live = () => applyLook(asBrand());
+  const swatchRow = (cols, kind) => `<div class="swatches">${cols.map((c) => `<button type="button" class="sw" data-${kind}="${c}"
+    style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div>`;
   box.innerHTML = `
     <div class="page-head"><h1>Brand look</h1><span class="grow"></span>
       <span class="muted small">Everyone at ${esc(saved.name)} sees this after they sign in.</span></div>
     <div class="look">
-      <section class="card panel look-logo"><h2>${icon("upload")} Logo</h2>
-        <div class="look-logo-row">
-          <div class="look-logo-box" data-logo></div>
-          <div class="look-logo-act">
-            <label class="drop" data-drop>${icon("upload")}<b>Choose a picture</b><span class="muted small">or drop it here. PNG, JPEG or WebP; a square logo works best.</span>
+      <section class="card panel look-wide"><h2>${icon("star")} Logo and cover photo</h2>
+        <div class="look-pics">
+          <div class="look-pic"><b>Logo</b>
+            <div class="look-logo-box" data-logo></div>
+            <label class="drop" data-drop="logo">${icon("upload")}<b>Choose the logo</b>
+              <span class="muted small">or drop it here. A square logo works best.</span>
               <input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
-            <button class="btn small danger-ghost" type="button" data-remove-logo>Remove logo</button>
-          </div></div>
+            <button class="btn small danger-ghost" type="button" data-remove="logo">Remove logo</button></div>
+          <div class="look-pic"><b>Cover photo <span class="opt">(optional)</span></b>
+            <div class="look-cover" data-cover></div>
+            <label class="drop" data-drop="cover">${icon("upload")}<b>Choose a photo</b>
+              <span class="muted small">Your food, your restaurant or your team. Wide photos work best. Shown on the home page and the sign-in page.</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+            <button class="btn small danger-ghost" type="button" data-remove="cover">Remove photo</button></div>
+        </div>
+        <label class="look-tag">Tagline <span class="opt">(optional, shown under the brand name)</span>
+          <input name="tagline" maxlength="120" placeholder="e.g. Fresh burgers, made right" value="${esc(look.tagline)}"></label>
       </section>
-      <section class="card panel"><h2>${icon("palette")} Colour</h2>
+      <section class="card panel"><h2>${icon("palette")} Colours</h2>
         <div data-from-logo></div>
-        <p class="small muted">Suggested colours</p>
-        <div class="swatches">${SWATCHES.map((c) => `<button type="button" class="sw" data-colour="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
-        <div class="look-custom"><label class="inline">Your own colour <input type="color" name="colour" value="${esc(look.colour)}"></label>
-          <input name="hex" maxlength="7" value="${esc(look.colour)}" aria-label="Colour code" spellcheck="false"></div>
+        <p class="small muted">Main colour: buttons, menu and headings</p>
+        ${swatchRow(SWATCHES, "colour")}
+        <div class="look-custom"><label class="inline">Your own <input type="color" name="colour" value="${esc(look.colour)}"></label>
+          <input name="hex" maxlength="7" value="${esc(look.colour)}" aria-label="Main colour code" spellcheck="false"></div>
+        <p class="small muted look-gap">Second colour <span class="opt">(optional): highlights and the banner</span></p>
+        <div class="swatches"><button type="button" class="sw sw-none" data-accent="" aria-label="No second colour">✕</button>
+          ${["#f4b428", "#ffd43b", "#ff922b", "#f06595", "#74c0fc", "#63e6be", "#c0eb75", "#ffffff"].map((c) =>
+            `<button type="button" class="sw" data-accent="${c}" style="background:${c}" aria-label="Second colour ${c}"></button>`).join("")}</div>
+        <div class="look-custom"><label class="inline">Your own <input type="color" name="accent" value="${esc(look.accent || "#f4b428")}"></label></div>
       </section>
       <section class="card panel look-preview"><h2>Preview</h2>
-        <p class="small muted">The whole page already shows your choice. Nothing changes for your team until you save.</p>
+        <div class="pv-hero" data-pv-hero></div>
         <div class="stats"><div class="stat static"><b>12</b><span>Done today</span></div>
           <div class="stat static on"><b>3</b><span>Waiting</span></div></div>
         <div class="tabs"><a class="active">Today</a><a>History</a></div>
-        <p><span class="badge on">Ready</span> <span class="badge">Draft</span></p>
         <div class="actions"><button class="btn primary" type="button" tabindex="-1">Main button</button>
           <button class="btn ghost" type="button" tabindex="-1">Other button</button></div>
+        <p class="small muted">The whole page already shows your choice. Nothing changes for your team until you save.</p>
       </section>
-      <section class="card panel look-themes"><h2>Theme</h2>
+      <section class="card panel look-wide"><h2>Font</h2>
+        <div class="fonts" role="radiogroup" aria-label="Font">${Object.entries(FONTS).map(([k, f]) => `
+          <button type="button" class="font-pick" role="radio" data-font="${k}" aria-checked="false">
+            <span class="fp-aa" style="font-family:${esc(f.head || f.body)}">Aa</span>
+            <span class="fp-txt"><b style="font-family:${esc(f.head || f.body)}">${esc(f.name)}</b><small>${esc(f.about)}</small></span></button>`).join("")}</div>
+      </section>
+      <section class="card panel look-wide"><h2>Theme</h2>
         <div class="themes" role="radiogroup" aria-label="Theme">${Object.entries(THEMES).map(([k, t]) => `
           <button type="button" class="theme-pick" role="radio" data-theme="${k}" aria-checked="false">
             <span data-sample="${k}"></span><small>${esc(t.about)}</small></button>`).join("")}</div>
@@ -1094,75 +1168,102 @@ async function viewBrandLook(box) {
       <button class="btn ghost" type="button" data-undo>Undo changes</button>
       <button class="btn primary" type="button" data-save>Save the look</button></div>`;
 
-  const changed = () => look.colour !== saved.colour || look.theme !== saved.theme || !!look.logo || look.removeLogo;
-  const drawLogo = () => {
-    const src = look.logo || (look.removeLogo ? null : look.logoUrl);
+  const changed = () => ["colour", "theme", "font", "accent", "tagline"].some((k) => (look[k] || "") !== (saved[k] || ""))
+    || !!look.logo || look.removeLogo || !!look.cover || look.removeCover;
+  const drawPics = () => {
+    const src = logoSrc(), cov = coverSrc();
     $("[data-logo]", box).innerHTML = src
       ? `<img src="${esc(src)}" alt="Logo" class="look-img"><span class="look-on-top" style="background:var(--top-bg)"><img src="${esc(src)}" alt=""></span>`
       : `<span class="mark big" style="background:${look.colour};color:${onColour(look.colour)}">${esc(initials(saved.name))}</span>
-         <span class="muted small">No logo yet: your initials are shown.</span>`;
-    $("[data-remove-logo]", box).hidden = !src;
+         <span class="muted small">No logo yet: the initials are shown.</span>`;
+    $("[data-cover]", box).innerHTML = cov ? `<img src="${esc(cov)}" alt="Cover photo">` : '<span class="muted small">No photo: the banner uses your colours.</span>';
+    $('[data-remove="logo"]', box).hidden = !src;
+    $('[data-remove="cover"]', box).hidden = !cov;
     const fromLogo = $("[data-from-logo]", box);
     fromLogo.innerHTML = "";
     if (src) logoColours(src).then((cols) => {
       if (!cols.length) return;
-      fromLogo.innerHTML = `<p class="small muted">From your logo</p><div class="swatches">${cols.map((c) =>
-        `<button type="button" class="sw" data-colour="${c}" style="background:${c}" aria-label="Colour ${c} from the logo"></button>`).join("")}</div>`;
-      bindSwatches(fromLogo);
+      fromLogo.innerHTML = `<p class="small muted">From your logo</p>${swatchRow(cols, "colour")}`;
+      bind(fromLogo);
       mark();
     }).catch(() => {});
   };
   const mark = () => {
-    box.querySelectorAll(".sw").forEach((b) => b.classList.toggle("on", b.dataset.colour === look.colour));
+    box.querySelectorAll("[data-colour]").forEach((b) => b.classList.toggle("on", b.dataset.colour === look.colour));
+    box.querySelectorAll("[data-accent]").forEach((b) => b.classList.toggle("on", b.dataset.accent === (look.accent || "")));
     box.querySelectorAll(".theme-pick").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.theme === look.theme)));
+    box.querySelectorAll(".font-pick").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.font === look.font)));
     box.querySelectorAll("[data-sample]").forEach((el) => { el.innerHTML = themeSample(look.colour, el.dataset.sample, THEMES[el.dataset.sample].name); });
     $("[name=colour]", box).value = look.colour;
     $("[name=hex]", box).value = look.colour;
+    if (look.accent) $("[name=accent]", box).value = look.accent;
+    const b = asBrand();
+    $("[data-pv-hero]", box).innerHTML = `<div class="hero ${b.cover_url ? "has-cover" : ""}" style="--cover:${b.cover_url ? `url('${b.cover_url}')` : "none"}">
+      <div class="hero-mark">${brandMark(b, "mark hero-logo")}</div>
+      <div class="hero-text"><p class="hero-hi">Good morning,</p><h1>Sam</h1>${b.tagline ? `<p class="hero-tag">${esc(b.tagline)}</p>` : ""}</div></div>`;
     $("[data-state]", box).textContent = changed() ? "Not saved yet." : "Saved. This is what your team sees.";
     $("[data-save]", box).disabled = $("[data-undo]", box).disabled = !changed();
   };
-  const setColour = (c) => { look.colour = c.toLowerCase(); live(); mark(); };
-  function bindSwatches(el) { el.querySelectorAll(".sw").forEach((b) => b.addEventListener("click", () => setColour(b.dataset.colour))); }
-  bindSwatches(box);
-  $("[name=colour]", box).addEventListener("input", (e) => setColour(e.target.value));
+  const update = (k, v) => { look[k] = v; live(); mark(); };
+  function bind(el) {
+    el.querySelectorAll("[data-colour]").forEach((b) => b.addEventListener("click", () => update("colour", b.dataset.colour)));
+  }
+  bind(box);
+  box.querySelectorAll("[data-accent]").forEach((b) => b.addEventListener("click", () => update("accent", b.dataset.accent)));
+  $("[name=colour]", box).addEventListener("input", (e) => update("colour", e.target.value.toLowerCase()));
+  $("[name=accent]", box).addEventListener("input", (e) => update("accent", e.target.value.toLowerCase()));
   $("[name=hex]", box).addEventListener("input", (e) => {
     const v = e.target.value.trim();
-    if (/^#?[0-9a-f]{6}$/i.test(v)) setColour(v.startsWith("#") ? v : "#" + v);
+    if (/^#?[0-9a-f]{6}$/i.test(v)) update("colour", (v.startsWith("#") ? v : "#" + v).toLowerCase());
   });
-  box.querySelectorAll(".theme-pick").forEach((b) => b.addEventListener("click", () => { look.theme = b.dataset.theme; live(); mark(); }));
-  const takeFile = async (file) => {
+  $("[name=tagline]", box).addEventListener("input", (e) => { look.tagline = e.target.value; mark(); });
+  box.querySelectorAll(".theme-pick").forEach((b) => b.addEventListener("click", () => update("theme", b.dataset.theme)));
+  box.querySelectorAll(".font-pick").forEach((b) => b.addEventListener("click", () => update("font", b.dataset.font)));
+  const take = async (kind, file) => {
     if (!file) return;
     try {
-      look.logo = await shrinkImage(file, 512, "image/png");
-      look.removeLogo = false;
-      drawLogo(); mark();
+      if (kind === "logo") { look.logo = await shrinkImage(file, 512, "image/png"); look.removeLogo = false; }
+      else { look.cover = await shrinkImage(file, 1600, "image/jpeg", 1100000); look.removeCover = false; }
+      live(); drawPics(); mark();
     } catch (ex) { toast(ex.message, true); }
   };
-  const drop = $("[data-drop]", box);
-  drop.querySelector("input").addEventListener("change", (e) => takeFile(e.target.files[0]));
-  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
-  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
-  $("[data-remove-logo]", box).addEventListener("click", () => { look.logo = null; look.removeLogo = true; drawLogo(); mark(); });
+  box.querySelectorAll("[data-drop]").forEach((drop) => {
+    const kind = drop.dataset.drop;
+    drop.querySelector("input").addEventListener("change", (e) => take(kind, e.target.files[0]));
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); take(kind, e.dataTransfer.files[0]); });
+  });
+  box.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.remove === "logo") Object.assign(look, { logo: null, removeLogo: true });
+    else Object.assign(look, { cover: null, removeCover: true });
+    live(); drawPics(); mark();
+  }));
   $("[data-undo]", box).addEventListener("click", () => {
-    Object.assign(look, { colour: saved.colour, theme: saved.theme, logo: null, removeLogo: false });
-    live(); drawLogo(); mark();
+    Object.assign(look, fresh());
+    $("[name=tagline]", box).value = look.tagline || "";
+    live(); drawPics(); mark();
   });
   $("[data-save]", box).addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {
-      let out = await api("/api/brand-look", { method: "PUT", body: { colour: look.colour, theme: look.theme } });
+      let out = await api("/api/brand-look", { method: "PUT", body: { colour: look.colour, theme: look.theme,
+        font: look.font, accent: look.accent || "", tagline: look.tagline || "" } });
       if (look.logo) out = await api("/api/brand-look/logo", { method: "PUT", body: { data_url: look.logo } });
       else if (look.removeLogo) out = await api("/api/brand-look/logo", { method: "DELETE" });
+      if (look.cover) out = await api("/api/brand-look/cover", { method: "PUT", body: { data_url: look.cover } });
+      else if (look.removeCover) out = await api("/api/brand-look/cover", { method: "DELETE" });
       Object.assign(saved, out);
-      Object.assign(look, { colour: out.colour, theme: out.theme, logo: null, removeLogo: false, logoUrl: out.logo_url });
-      Object.assign(state.me.brand, { colour: out.colour, theme: out.theme, logo_url: out.logo_url });
+      Object.assign(look, fresh());
+      const { themes, fonts, ...brand } = out;
+      Object.assign(state.me.brand, brand);
       setIdentity();
-      drawLogo(); mark();
+      $("[name=tagline]", box).value = look.tagline || "";
+      drawPics(); mark();
       toast("Saved. Your team sees the new look the next time they open or refresh the portal.");
     } catch (ex) { toast(ex.message, true); mark(); }
   });
-  drawLogo(); mark();
+  drawPics(); mark();
 }
 
 /** A brand's Task Management tab: turn modules on for the whole brand, or per location. */
@@ -1426,7 +1527,7 @@ function offlineStart(view = "") {
   if (!cur) return signedOut();
   const b = list.map((o) => o.brand?.()).find(Boolean);
   if (b) {
-    applyTheme(b.colour, b.theme);
+    applyLook(b);
     $("#identity").innerHTML = `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`;
   }
   $("#login-view").hidden = true;

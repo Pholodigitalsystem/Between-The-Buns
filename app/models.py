@@ -62,6 +62,12 @@ class Brand(Base):
     theme: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="classic")  # THEMES in brands.py; empty: Classic
     logo: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
     logo_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # More of the brand's look, set on the Brand look page (empty: the standard choice)
+    font: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)        # FONTS in brands.py
+    accent: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)       # a second colour
+    tagline: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)    # e.g. "Fresh burgers, made right"
+    cover: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)    # the photo on home and sign-in
+    cover_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

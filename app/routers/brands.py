@@ -22,6 +22,10 @@ MAX_LOGO_BYTES = 400_000
 COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 # How the brand's portal looks; the colours and shapes are set in static/app.js (THEMES).
 THEMES = {"classic": "Classic", "fresh": "Fresh", "bold": "Bold", "soft": "Soft", "sharp": "Sharp"}
+# Typefaces kept in static/fonts (open font licence); "standard" is the device's own.
+FONTS = {"standard": "Standard", "inter": "Modern", "dm-sans": "Clean", "nunito": "Friendly",
+         "montserrat": "Strong", "playfair-display": "Elegant"}
+MAX_COVER_BYTES = 900_000
 
 
 def _theme(v):
@@ -77,6 +81,17 @@ class LogoIn(BaseModel):
 
 def logo_url(b: Brand) -> str | None:
     return f"/api/brands/{b.id}/logo?v={int(b.updated_at.timestamp())}" if b.logo else None
+
+
+def cover_url(b: Brand) -> str | None:
+    return f"/api/brands/{b.id}/cover?v={int(b.updated_at.timestamp())}" if b.cover else None
+
+
+def look_of(b: Brand) -> dict:
+    """What the portal needs to look like the brand (also kept on a device for the sign-in page)."""
+    return {"id": b.id, "name": b.name, "colour": b.colour, "theme": b.theme or "classic",
+            "font": b.font or "standard", "accent": b.accent or "", "tagline": b.tagline or "",
+            "logo_url": logo_url(b), "cover_url": cover_url(b)}
 
 
 def brand_out(db: Session, b: Brand) -> dict:
@@ -216,17 +231,17 @@ def _keep_task_management(db: Session, b: Brand, industry_id: str) -> None:
                                  "It cannot be moved to another industry.")
 
 
-def read_logo(data_url: str) -> tuple[bytes, str]:
+def read_logo(data_url: str, limit: int = MAX_LOGO_BYTES, what: str = "logo") -> tuple[bytes, str]:
     try:
         head, b64 = data_url.split(",", 1)
         ctype = head.removeprefix("data:").split(";")[0]
         raw = base64.b64decode(b64, validate=True)
     except (ValueError, binascii.Error):
-        raise HTTPException(422, "That logo could not be read")
+        raise HTTPException(422, f"That {what} could not be read")
     if ctype not in LOGO_TYPES:
-        raise HTTPException(422, "Use a PNG, JPEG or WebP picture for the logo")
-    if len(raw) > MAX_LOGO_BYTES:
-        raise HTTPException(413, "The logo is too large")
+        raise HTTPException(422, f"Use a PNG, JPEG or WebP picture for the {what}")
+    if len(raw) > limit:
+        raise HTTPException(413, f"The {what} is too large")
     return raw, ctype
 
 
@@ -248,6 +263,16 @@ def remove_logo(brand_id: str, admin: User = Depends(current_admin), db: Session
     audit(db, admin, "update", "brand", b.id, f"Removed the logo of {b.name}")
     db.commit()
     return brand_out(db, b)
+
+
+@router.get("/{brand_id}/cover", include_in_schema=False)
+def show_cover(brand_id: str, db: Session = Depends(get_db)):
+    """Public like the logo: it is shown on the brand's sign-in page."""
+    b = db.get(Brand, brand_id)
+    if not b or not b.cover:
+        raise HTTPException(404, "No cover photo")
+    return Response(b.cover, media_type=b.cover_type, headers={
+        "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/{brand_id}/logo", include_in_schema=False)
@@ -291,6 +316,31 @@ look_router = APIRouter(prefix="/api/brand-look", tags=["brands"])
 class LookIn(BaseModel):
     colour: str
     theme: str
+    font: str = "standard"
+    accent: str = ""          # empty: none
+    tagline: str = ""
+
+    @field_validator("font")
+    @classmethod
+    def _font(cls, v):
+        if v not in FONTS:
+            raise ValueError("Choose one of the fonts")
+        return v
+
+    @field_validator("accent")
+    @classmethod
+    def _accent(cls, v):
+        if v and not COLOUR_RE.match(v):
+            raise ValueError("Choose the second colour")
+        return (v or "").lower()
+
+    @field_validator("tagline")
+    @classmethod
+    def _tagline(cls, v):
+        v = " ".join((v or "").split())
+        if len(v) > 120:
+            raise ValueError("The tagline is too long (120 letters at most)")
+        return v
 
     @field_validator("colour")
     @classmethod
@@ -306,14 +356,13 @@ class LookIn(BaseModel):
 
 
 def _own_brand(db: Session, user: User) -> Brand:
-    if user.role != "owner" or not user.brand_id:
+    if user.role not in ("owner", "brand_admin") or not user.brand_id:
         raise HTTPException(403, "Only the brand's owner changes how its portal looks")
     return get_brand(db, user.brand_id, open_only=True)
 
 
 def _look_out(b: Brand) -> dict:
-    return {"id": b.id, "name": b.name, "colour": b.colour, "theme": b.theme or "classic",
-            "logo_url": logo_url(b), "themes": THEMES}
+    return {**look_of(b), "themes": THEMES, "fonts": FONTS}
 
 
 @look_router.get("")
@@ -324,12 +373,16 @@ def read_look(user: User = Depends(current_user), db: Session = Depends(get_db))
 @look_router.put("")
 def save_look(body: LookIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     b = _own_brand(db, user)
-    old = {"colour": b.colour, "theme": b.theme or "classic"}
-    new = {"colour": body.colour, "theme": body.theme}
+    old = {"colour": b.colour, "theme": b.theme or "classic", "font": b.font or "standard",
+           "second colour": b.accent or "", "tagline": b.tagline or ""}
+    new = {"colour": body.colour, "theme": body.theme, "font": body.font, "second colour": body.accent,
+           "tagline": body.tagline}
     changed = [k for k in new if new[k] != old[k]]
     if changed:
-        b.colour, b.theme, b.updated_at = body.colour, body.theme, utcnow()
-        audit(db, user, "update", "brand", b.id, f"Changed the look of {b.name}: " + " and ".join(changed),
+        b.colour, b.theme, b.font = body.colour, body.theme, body.font
+        b.accent, b.tagline, b.updated_at = body.accent or None, body.tagline or None, utcnow()
+        what = ", ".join(changed[:-1]) + (" and " if len(changed) > 1 else "") + changed[-1]
+        audit(db, user, "update", "brand", b.id, f"Changed the look of {b.name}: {what}",
               old={k: old[k] for k in changed}, new={k: new[k] for k in changed})
         db.commit()
     return _look_out(b)
@@ -350,5 +403,24 @@ def remove_look_logo(user: User = Depends(current_user), db: Session = Depends(g
     b = _own_brand(db, user)
     b.logo, b.logo_type, b.updated_at = None, None, utcnow()
     audit(db, user, "update", "brand", b.id, f"Removed the logo of {b.name}")
+    db.commit()
+    return _look_out(b)
+
+
+@look_router.put("/cover")
+def save_look_cover(body: LogoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = _own_brand(db, user)
+    b.cover, b.cover_type = read_logo(body.data_url, MAX_COVER_BYTES, "cover photo")
+    b.updated_at = utcnow()
+    audit(db, user, "update", "brand", b.id, f"New cover photo for {b.name}")
+    db.commit()
+    return _look_out(b)
+
+
+@look_router.delete("/cover")
+def remove_look_cover(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = _own_brand(db, user)
+    b.cover, b.cover_type, b.updated_at = None, None, utcnow()
+    audit(db, user, "update", "brand", b.id, f"Removed the cover photo of {b.name}")
     db.commit()
     return _look_out(b)

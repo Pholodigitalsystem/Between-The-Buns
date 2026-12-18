@@ -13,6 +13,14 @@
 <body>
   <!-- Sign in -->
   <main id="login-view" class="login" hidden>
+    <aside class="login-side" aria-hidden="true">
+      <div class="ls-in">
+        <div id="ls-mark"><img src="/icon.svg" alt="" class="ls-logo"></div>
+        <h2 id="ls-name">Digital System</h2>
+        <p id="ls-tag">Every location, every task and every team, in one place.</p>
+      </div>
+      <p id="ls-foot" class="ls-foot" hidden>Powered by Digital System</p>
+    </aside>
     <form id="login-form" class="card login-card" autocomplete="on">
       <div class="brand-block">
         <div class="login-mark"><img src="/icon.svg" alt="" class="logo-lg"></div>
@@ -38,6 +46,7 @@
     <header class="topbar">
       <div id="identity" class="brand"><img src="/icon.svg" alt="" class="logo"><span>Digital System</span></div>
       <nav id="nav"></nav>
+      <div id="me-card" class="me-card"></div>
       <button id="logout" class="btn ghost small" type="button">Sign out</button>
     </header>
     <main id="content" class="content"></main>

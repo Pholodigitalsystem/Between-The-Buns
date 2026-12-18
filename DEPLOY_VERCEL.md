@@ -56,14 +56,14 @@ should see `"admin_ready": true`.
 
 ## 6. Add your team and turn on Cash Out
 1. Open **Brands**, then the brand.
-2. **Modules** tab: on the **Cash Out** card, tick the locations that should use it.
+2. **Task Management** tab: on the **Cash Out** card, tick the locations that should use it.
 3. **People** tab: click **+ Add person**. Fill in their name and email, choose a role
    (**Owner**, **Manager**, **Supervisor** or **Staff**), tick their locations, give them a
    temporary password, and click **Add person**. (**Admin** is only for people who run the
    whole platform; it is not linked to a brand.)
 4. Give them the web address and their password in person or by phone. They can change the
    password under **My account**. When they sign in, they see their brand's name, logo and
-   colour, and only **Task Management → Cash Out** for their locations.
+   colour, and only **My modules → Cash Out** for their locations.
 
 Changing `ADMIN_EMAIL` or `ADMIN_PASSWORD` in Vercel later does **not** change accounts that
 already exist. Those settings only create the first admin.
@@ -79,9 +79,9 @@ already exist. Those settings only create the first admin.
 
 ## 8. Turn on the Login Vault
 Do this once, before anyone saves a password.
-1. Open **Brands → the brand → Modules**. On the **Login Vault** card, tick the locations that
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Login Vault** card, tick the locations that
    should use it.
-2. Open **Task Management** and click **Open Login Vault**. The first time, you see
+2. On the same tab, click **Open Login Vault**. The first time, you see
    **Set up the vault** with a new secret key. The key is made on your own device and is not sent
    anywhere.
 3. Click **Copy**, and keep a copy of the key somewhere safe, such as a password manager.
@@ -108,7 +108,7 @@ owner can change each password within 24 hours. The same happens when the owner 
 access away (the vault asks first).
 
 ## 9. Turn on the Compliance Folder
-1. Open **Brands → the brand → Modules**. On the **Compliance Folder** card, tick the locations.
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Compliance Folder** card, tick the locations.
 2. Sign in as the **owner** (an admin is "Corporate" here and can only look and download
    reports). Open **Task Management → Compliance Folder**.
 3. Open **Corporate registry → Add company**. Enter the company's legal name, numbers, fiscal
@@ -127,7 +127,7 @@ Files can be **4 MB** at most (Vercel's limit). A big PDF can be saved smaller, 
 page by page. Use only made-up details while you try it out.
 
 ## 10. Turn on Emergency Contacts
-1. Open **Brands → the brand → Modules**. On the **Emergency Contact List** card, tick the
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Emergency Contact List** card, tick the
    locations. Open **Task Management → Emergency Contact List**.
 2. As the admin (Corporate), add the contacts every location shares, such as the linen provider
    or the internet provider: **+ Add contact**, then **For: Every location of the brand**.
@@ -143,7 +143,7 @@ page by page. Use only made-up details while you try it out.
 Use only made-up companies and numbers while you try it out.
 
 ## 11. Turn on the Manuals Library
-1. Open **Brands → the brand → Modules**. On the **Manuals Library** card, tick the locations.
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Manuals Library** card, tick the locations.
    Open **Task Management → Manuals Library**.
 2. As the admin (Corporate), add the manuals every location uses: **+ Add manual**, choose the
    folder, upload the PDF, Word file, picture or short video (or add a link), and choose
@@ -159,7 +159,7 @@ Each file can be up to 4 MB. For a long video, put it on YouTube or Google Drive
 Use only made-up manuals while you try it out.
 
 ## 12. Turn on the Checklist
-1. Open **Brands → the brand → Modules**. On the **Checklist** card, tick the locations. Open
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Checklist** card, tick the locations. Open
    **Task Management → Checklist**.
 2. As the admin (Corporate), make the franchise templates every location uses: **Checklists →
    + New franchise template**. Tick **Critical** on the items no one may skip; they are locked.
@@ -214,7 +214,7 @@ Use only made-up names and tasks while you try it out. Checklist records, photos
 kept for 30 days, then removed by themselves.
 
 ## 13. Turn on the Shift Log & Team Chat
-1. Open **Brands → the brand → Modules**. On the **Shift Log & Team Chat** card, tick the
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Shift Log & Team Chat** card, tick the
    locations. Open **Task Management → Shift Log & Team Chat**.
 2. As the manager, open **Settings** and check the location's shifts (Opening, Mid and Closing to
    start with) and the time each one ends. The manager is told when a shift is not signed off by
@@ -249,7 +249,7 @@ Use only made-up names and messages while you try it out. The shift log, chat, p
 are kept for 1 year, then removed by themselves.
 
 ## 14. Turn on Branding Orders
-1. Open **Brands → the brand → Modules**. On the **Branding and Corporate Supply Orders** card,
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Branding and Corporate Supply Orders** card,
    tick the locations. As the admin, open **Task Management → Branding Orders**: you see the
    **Corporate** side (all orders of the brand).
 2. **Settings:** add the Corporate email addresses that receive every new order (one per line),
@@ -274,7 +274,7 @@ system, and **Reports → Export orders (CSV)** gives every order line for it.
 Use only made-up items and orders while you try it out. Orders are kept for 7 years.
 
 ## 15. Turn on Marketing and Social Media
-1. Open **Brands → the brand → Modules**. On the **Marketing and Social Media** card, tick the
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Marketing and Social Media** card, tick the
    locations. As the admin, open **Task Management → Marketing**: you see the **Corporate** side
    (every location of the brand).
 2. **Settings:** add the Corporate email addresses that receive promotion requests and quote
@@ -301,7 +301,7 @@ Use only made-up promotions, posts and pictures while you try it out (no real cu
 photos). Marketing records are kept for 1 year.
 
 ## 16. Turn on Inspections
-1. Open **Brands → the brand → Modules**. On the **Inspection** card, tick the locations. As the
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Inspection** card, tick the locations. As the
    admin, open **Task Management → Inspection**: you see the **Corporate** side (every location
    of the brand).
 2. **Settings:** add the Corporate email addresses for alerts (one per line), the day the
@@ -327,7 +327,7 @@ Alerts are emailed once the email settings are added (step 12); until then they 
 guests in the pictures). Inspection records are kept for 2 years.
 
 ## 17. Turn on the Cleaning Schedule
-1. Open **Brands → the brand → Modules**. On the **Cleaning Schedule** card, tick the locations.
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Cleaning Schedule** card, tick the locations.
 2. The manager opens **Task Management → Cleaning Schedule → Equipment and tasks**:
    - **+ Add equipment or area** for each one to clean (give each its own name, like
      "Walk-in cooler 1"). A photo of the data plate is optional.
@@ -380,7 +380,7 @@ Test this with made-up names and emails first.
 Readings are typed in by hand. There is nothing to connect: no Bluetooth thermometers, sensors or
 label printers.
 
-1. Open **Brands → the brand → Modules**. On the **Temperature Log** card, tick the locations.
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Temperature Log** card, tick the locations.
 2. The manager opens **Task Management → Temperature Log → Set-up**:
    - **+ Add a unit** for each cooler and freezer, with a name staff will recognise (like
      "Line Cooler 1"), its type, and whether it is a cooler or a freezer. Names already entered in
@@ -401,7 +401,7 @@ Missed readings, re-check reminders and repair alerts go out when the scheduler 
 
 There is nothing to connect (no POS).
 
-1. Open **Brands → the brand → Modules**. On the **Prep Count Sheet** card, tick the locations.
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Prep Count Sheet** card, tick the locations.
 2. The kitchen manager opens **Task Management → Prep Count Sheet → Items and pars** and adds the
    prep items and freezer pulls, or clicks **Upload a list** and chooses a CSV, Excel or PDF file
    (download the template first to see the columns). Check the rows on the preview, then
@@ -418,7 +418,7 @@ from step 12 calls `/api/tick`. Use only made-up items while you try it out. She
 **No supplier website is connected** (GFS or any other). Orders are placed by hand with the
 supplier, and their order number is typed in afterwards.
 
-1. Open **Brands → the brand → Modules**. On the **Digital Order Sheet** card, tick the locations.
+1. Open **Industries → Restaurants → the brand → Task Management** tab. On the **Digital Order Sheet** card, tick the locations.
 2. The owner opens **Task Management → Digital Order Sheet → Products** and adds the products, or
    clicks **Upload a list (CSV, Excel or PDF)**, checks the rows and saves them. Enter each
    product's item code, case size and par.
@@ -432,6 +432,19 @@ Reminders (invoice not uploaded after 48 hours, special orders not received) go 
 scheduler from step 12 calls `/api/tick`. Use only made-up products and prices while you try it out.
 Orders are archived after 3 months, never deleted.
 
+## 22. Choose modules for a brand or a location
+Task Management is no longer in the top menu: it lives inside the Restaurants industry.
+1. Open **Industries → Restaurants** (it is first, with a green **Task Management** badge), then
+   a brand, then its **Task Management** tab.
+2. **By location**: click **Choose modules** next to a location, tick its modules (or **Tick all**)
+   and click **Save**.
+3. **By module**: on a module's card, click **On at every location** to turn it on for the whole
+   brand, or **Off everywhere**. You can still tick single locations.
+4. Add a location on the **Locations** tab: the module list opens straight away. Tick its modules,
+   or click **Later** and use the **Modules** button on its row.
+5. Staff, managers and owners see **My modules** in the top menu, with only what is on at their
+   locations. Brands in other industries have no Task Management tab.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -439,7 +452,7 @@ Orders are archived after 3 months, never deleted.
 | A white page or `500` error, and the logs say "No database connected" | Do step 2, then step 4. |
 | The sign-in page says "No admin account yet" | Do step 3, then step 4. |
 | "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |
-| A manager or staff member sees "No modules are turned on" | In **Brands → the brand → Modules**, tick their location on the module card. |
+| A manager or staff member sees "No modules are turned on" | In **Industries → Restaurants → the brand → Task Management** tab, tick their location on the module card. |
 | Someone sees "Your brand's account is turned off" | Their brand is archived. Open **Brands**, tick **Show archived**, open the brand and click **Restore**. |
 | The admin pages show "Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people (and its brand admins). |
 | The pages still say "Restaurant Digital System" | In **Settings → Environment Variables**, change or delete `PLATFORM_NAME`, then redeploy (step 4). |

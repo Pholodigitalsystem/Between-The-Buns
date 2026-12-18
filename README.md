@@ -15,12 +15,12 @@ they only see their own brand's locations.
 | Page | Who | What you can do |
 |---|---|---|
 | **Industries** | Master admin (industry admins see their own) | Add, rename, archive or restore industries. Open one to see its brands. |
-| **Brands** | Master and industry admins | Add each brand under its industry: name, logo, colour and notes. Open a brand to manage its **Locations**, **People** and **Modules**. Archive a brand to turn it off. |
+| **Brands** | Master and industry admins | Add each brand under its industry: name, logo, colour and notes. Open a brand to manage its **Locations**, **People** and (Restaurants only) **Task Management**. Archive a brand to turn it off. |
 | **Brand → Locations** | Admins | Add the brand's restaurants: name, city or town, province, address, postal code, phone, contact name and email, status and notes. Search, edit, archive or restore, and export to CSV. |
 | **Brand → People** | Admins | Add the brand's owners, managers, supervisors and staff, give them a password, and choose the locations each one works at. Reset passwords and turn accounts off. |
-| **Brand → Modules** | Admins | Choose which of the **14 Phase 1 modules** is turned on at which location of the brand. |
+| **Brand → Task Management** | Admins | Choose which of the **14 Phase 1 modules** is turned on at which location of the brand. |
 | **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
-| **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
+| **Task Management** | Everyone | Phase 1, part of the Restaurants industry (not in the top menu). Admins open **Industries → Restaurants → a brand → Task Management** and turn modules on for the whole brand or location by location. Staff see **My modules**: only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
 | **Prep Count Sheet** (module 3) | Kitchen managers, cooks given prep categories, owners and Corporate | Today's prep sheet with the par for that day of the week: On hand counts, Make and Pull worked out, urgent items first, cooks' and manager's sign-off, waste, shelf life and expiry alerts, recipes, status updates, 60 days of history and reports. Prep items can be uploaded from CSV, Excel or PDF. See below. |
 | **Temperature Log** (module 4) | People at locations where it is on | Cooler, freezer and sanitizer readings typed in by hand at set times, colours (Safe, Warning, Danger), re-checks, missed and late readings, manager corrections, the Repair List, 90 days of records and a PDF for the inspector. See below. |
@@ -62,6 +62,20 @@ Nothing is deleted.
 SOPs, so they can only be turned on for brands in **Restaurants**, and all Task Management data
 stays there. A brand that has ever used a module cannot be moved out of Restaurants. Other
 industries get modules of their own later, built from their own SOPs.
+
+Task Management is not in the top menu. It sits inside **Industries → Restaurants** (shown first,
+with a green **Task Management** badge). Each Restaurants brand has a **Task Management** tab:
+- **By location**: each location shows how many of the 14 modules are on; **Choose modules** ticks
+  them for that location.
+- **By module**: each module card has **On at every location** / **Off everywhere** for the whole
+  brand, plus a tick box per location.
+- New brands and new locations start with every module off. When you add a location to a
+  Restaurants brand, the module list opens straight away so you can tick its modules (or choose
+  **Later**). The **Locations** tab also has a **Modules** button on each row.
+- Turning a module off only hides it from that location's team. Nothing is deleted.
+
+Brands in other industries have no Task Management tab. Staff, managers and owners see
+**My modules** in the top menu: only the modules turned on at their own locations.
 
 ### Roles
 | Role | Belongs to | Sees | Can |

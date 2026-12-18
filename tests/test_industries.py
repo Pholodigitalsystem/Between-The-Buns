@@ -203,3 +203,45 @@ def test_new_industries_are_added_once_to_an_existing_system(client, auth):
         assert "Hotels" not in names and "Hotels and Resorts" in names and len(names) == 52
     rows = client.get("/api/industries", headers=auth).json()
     assert "Casinos" not in {i["name"] for i in rows} and len(rows) == 51
+
+
+def test_task_management_is_chosen_per_brand_or_location_in_restaurants_only(client, auth):
+    a, b, c = world(client, auth)
+    a2 = add(client, auth, name="Red Deer South", city="Red Deer")  # a second Between the Buns location
+    brands = {x["name"]: x for x in client.get("/api/brands", headers=auth).json()}
+    assert brands["Between the Buns"]["task_management"] is True
+    assert brands["Keys Realty"]["task_management"] is False
+    rest = next(i for i in client.get("/api/industries", headers=auth).json() if i["name"] == "Restaurants")
+    assert rest["task_management"] is True
+    sw = "/api/task-management/switches"
+    # A new location starts with every module off
+    tm = client.get(f"/api/task-management?brand_id={a['brand_id']}", headers=auth).json()
+    assert all(a2["id"] not in m["location_ids"] for m in tm["modules"])
+    # The whole brand: one module at every location
+    r = client.put(sw, headers=auth, json={"modules": ["checklist"], "location_ids": [a["id"], a2["id"]],
+                                           "enabled": True})
+    assert r.status_code == 200 and r.json()["changed"] == 2
+    # One location: several modules
+    r = client.put(sw, headers=auth, json={"modules": ["cash_out", "order_sheet", "checklist"],
+                                           "location_ids": [a2["id"]], "enabled": True})
+    assert r.json()["changed"] == 2
+    tm = client.get(f"/api/task-management?brand_id={a['brand_id']}", headers=auth).json()
+    on = {m["key"]: set(m["location_ids"]) for m in tm["modules"]}
+    assert on["checklist"] == {a["id"], a2["id"]} and on["cash_out"] == {a2["id"]} == on["order_sheet"]
+    r = client.put(sw, headers=auth, json={"modules": ["checklist"], "location_ids": [a["id"], a2["id"]],
+                                           "enabled": False})
+    assert r.json()["changed"] == 2
+    # Not outside Restaurants; nothing is half-saved
+    r = client.put(sw, headers=auth, json={"modules": ["checklist"], "location_ids": [a["id"], c["id"]],
+                                           "enabled": True})
+    assert r.status_code == 409
+    tm = client.get(f"/api/task-management?brand_id={a['brand_id']}", headers=auth).json()
+    assert a["id"] not in next(m for m in tm["modules"] if m["key"] == "checklist")["location_ids"]
+    assert client.put(sw, headers=auth, json={"modules": ["nope"], "location_ids": [a["id"]],
+                                              "enabled": True}).status_code == 404
+    # Only admins; staff only see their own modules
+    staff = person(client, auth, "staff", "sam@example.com", [a2["id"]])
+    assert client.put(sw, headers=staff, json={"modules": ["cash_out"], "location_ids": [a2["id"]],
+                                               "enabled": False}).status_code == 403
+    mine = client.get("/api/task-management", headers=staff).json()
+    assert {m["key"] for m in mine["modules"]} <= {"cash_out", "order_sheet"} and not mine["can_set_up"]

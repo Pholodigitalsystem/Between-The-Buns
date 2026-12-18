@@ -1265,3 +1265,9 @@ input.in-w { width: 86px; }
 .os-filter { flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
 .os-filter label:not(.check) { display: flex; flex-direction: column; font-size: 13px; }
 .os-inv-lines input { min-width: 70px; }
+
+/* Task Management inside the Restaurants industry */
+.tm-badge { margin-top: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tm-note { margin: 0 0 16px; background: #eef6ee; border: 1px solid #bfdcbf; }
+.module .brand-wide { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.tm-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; }

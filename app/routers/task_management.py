@@ -54,9 +54,15 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
                           for l in locs]}
 
 
-@router.put("/{module}/{location_id}")
-def switch(module: str, location_id: str, body: Switch, admin: User = Depends(current_admin),
-           db: Session = Depends(get_db)):
+class Switches(BaseModel):
+    """Turn several modules on or off at several locations at once."""
+    modules: list[str]
+    location_ids: list[str]
+    enabled: bool
+
+
+def _set(db: Session, admin: User, module: str, location_id: str, enabled: bool) -> bool:
+    """Turn one module on or off at one location. True if something changed."""
     m = BY_KEY.get(module)
     if not m:
         raise HTTPException(404, "Unknown module")
@@ -66,18 +72,43 @@ def switch(module: str, location_id: str, body: Switch, admin: User = Depends(cu
     loc = db.get(Location, location_id)
     if not loc or location_id not in my_location_ids(db, admin):
         raise HTTPException(404, "Location not found")
-    if body.enabled and loc.brand_id not in task_management_brand_ids(db):
+    if enabled and loc.brand_id not in task_management_brand_ids(db):
         raise HTTPException(409, f"Task Management is for {task_management_industry(db)} brands only. "
                                  "This industry's modules will be built from its own SOPs.")
     row = db.scalar(select(LocationModule).where(LocationModule.location_id == loc.id,
                                                  LocationModule.module == module))
-    if row and row.enabled == body.enabled:
-        return {"module": module, "location_id": loc.id, "enabled": row.enabled}
+    if row and row.enabled == enabled:
+        return False
     if not row:
+        if not enabled:
+            return False
         row = LocationModule(location_id=loc.id, module=module)
         db.add(row)
-    row.enabled, row.changed_at, row.changed_by = body.enabled, utcnow(), admin.id
-    audit(db, admin, "module_on" if body.enabled else "module_off", "location", loc.id,
-          f"{m['name']} turned {'on' if body.enabled else 'off'} at {loc.name}")
+    row.enabled, row.changed_at, row.changed_by = enabled, utcnow(), admin.id
+    audit(db, admin, "module_on" if enabled else "module_off", "location", loc.id,
+          f"{m['name']} turned {'on' if enabled else 'off'} at {loc.name}")
+    db.flush()
+    return True
+
+
+@router.put("/switches")
+def switches(body: Switches, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
+    """A whole brand (every location) or a whole location (every module) in one go."""
+    if not body.modules or not body.location_ids:
+        raise HTTPException(422, "Choose at least one module and one location")
+    if len(body.modules) * len(body.location_ids) > 5000:
+        raise HTTPException(422, "Too many at once")
+    changed = 0
+    for module in dict.fromkeys(body.modules):
+        for loc_id in dict.fromkeys(body.location_ids):
+            changed += _set(db, admin, module, loc_id, body.enabled)
     db.commit()
-    return {"module": module, "location_id": loc.id, "enabled": row.enabled}
+    return {"changed": changed, "enabled": body.enabled}
+
+
+@router.put("/{module}/{location_id}")
+def switch(module: str, location_id: str, body: Switch, admin: User = Depends(current_admin),
+           db: Session = Depends(get_db)):
+    _set(db, admin, module, location_id, body.enabled)
+    db.commit()
+    return {"module": module, "location_id": location_id, "enabled": body.enabled}

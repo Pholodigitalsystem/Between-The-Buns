@@ -1068,6 +1068,13 @@ class RepairItem(Base):
     fixed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     fixed_by_name: Mapped[str] = mapped_column(String(200), default="")
     fixed_note: Mapped[str] = mapped_column(Text, default="")
+    # Added with the Cleaning Schedule: the kind of company to call (Login Vault problem type),
+    # who was called and when, the service report or invoice photo, and the AI help findings.
+    problem_type: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    calls: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    fixed_photos: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    ai_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    late_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 # ----------------------------------------------------------------------------- notices
@@ -1954,3 +1961,179 @@ class InRanking(Base):
     reward: Mapped[str] = mapped_column(String(300), default="")
     published_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     published_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+# ----------------------------------------------------------------------------- Cleaning Schedule
+
+class ClSettings(Base):
+    """A location's Cleaning Schedule settings (reminders, escalation, AI help)."""
+    __tablename__ = "cl_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    remind_before: Mapped[int] = mapped_column(Integer, default=30)    # minutes before due
+    remind_again: Mapped[int] = mapped_column(Integer, default=0)      # minutes, while not done
+    owner_after: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=120)
+    owner_repeat: Mapped[int] = mapped_column(Integer, default=0)      # 0: once
+    repair_days: Mapped[int] = mapped_column(Integer, default=3)
+    ai_on: Mapped[bool] = mapped_column(Boolean, default=True)
+    ai_approval: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ClEquipment(Base):
+    """A piece of equipment or an area to clean. Never deleted: deactivated."""
+    __tablename__ = "cl_equipment"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(30), default="other")
+    area: Mapped[str] = mapped_column(String(160), default="")
+    make: Mapped[str] = mapped_column(String(120), default="")
+    model: Mapped[str] = mapped_column(String(120), default="")
+    plate_photo: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    manual_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ClTask(Base):
+    """A cleaning task of a location, or a franchise-wide template of Corporate (location_id
+    empty; equipment_kind says which kind of equipment it is for)."""
+    __tablename__ = "cl_tasks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    template_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    equipment_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    equipment_kind: Mapped[str] = mapped_column(String(30), default="")
+    name: Mapped[str] = mapped_column(String(200))
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    product: Mapped[str] = mapped_column(String(200), default="")
+    example_photo: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    video_file: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    video_url: Mapped[str] = mapped_column(String(500), default="")
+    video_by_name: Mapped[str] = mapped_column(String(200), default="")
+    repeat: Mapped[str] = mapped_column(String(12), default="daily")
+    days: Mapped[list] = mapped_column(JSON, default=list)        # 0 = Monday
+    month_day: Mapped[int] = mapped_column(Integer, default=1)
+    every_days: Mapped[int] = mapped_column(Integer, default=1)
+    start_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    due_time: Mapped[str] = mapped_column(String(5), default="22:00")
+    before_photo: Mapped[str] = mapped_column(String(10), default="optional")  # required/optional/none
+    after_photo: Mapped[str] = mapped_column(String(10), default="required")
+    critical: Mapped[bool] = mapped_column(Boolean, default=False)
+    assignee_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ClJob(Base):
+    """One cleaning task to do on one business day by one person. rules: the task's photo
+    rules, instructions and critical flag as they were that day. Kept for 30 days."""
+    __tablename__ = "cl_jobs"
+    __table_args__ = (UniqueConstraint("task_id", "day"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    task_id: Mapped[str] = mapped_column(String(36), index=True)
+    equipment_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    equipment_name: Mapped[str] = mapped_column(String(160), default="")
+    rules: Mapped[dict] = mapped_column(JSON, default=dict)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    reassigned_by_name: Mapped[str] = mapped_column(String(200), default="")
+    due_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    due_from: Mapped[str] = mapped_column(String(10), default="task")  # task / checklist
+    missed_at: Mapped[datetime] = mapped_column(DateTime)
+    result: Mapped[str] = mapped_column(String(10), default="")  # "" / done / not_done
+    before_photos: Mapped[list] = mapped_column(JSON, default=list)
+    after_photos: Mapped[list] = mapped_column(JSON, default=list)
+    comment: Mapped[str] = mapped_column(Text, default="")
+    low_supply: Mapped[str] = mapped_column(String(200), default="")
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    done_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")
+    review: Mapped[str] = mapped_column(String(12), default="")  # "" / approved / sent_back
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reviewed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    reminders: Mapped[int] = mapped_column(Integer, default=0)
+    reminded_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    overdue_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    owner_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    missed_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClProblem(Base):
+    """A problem reported on equipment, with the AI help conversation (ai_messages: what is
+    sent back to the AI service; ai_log: what people see) and where it ended up."""
+    __tablename__ = "cl_problems"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    equipment_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    equipment_name: Mapped[str] = mapped_column(String(160), default="")
+    job_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    urgency: Mapped[str] = mapped_column(String(10), default="normal")  # low / normal / urgent
+    food_risk: Mapped[bool] = mapped_column(Boolean, default=False)
+    files: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / fixed / repair / closed
+    ai_state: Mapped[str] = mapped_column(String(12), default="")  # "" requested approved denied active done
+    ai_result: Mapped[str] = mapped_column(String(10), default="")  # "" / fixed / not_fixed
+    ai_messages: Mapped[list] = mapped_column(JSON, default=list)
+    ai_log: Mapped[list] = mapped_column(JSON, default=list)
+    ai_pending: Mapped[str] = mapped_column(String(80), default="")  # tool_use id waiting for staff
+    repair_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    closed_note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class ClSupply(Base):
+    """Low supplies noticed while cleaning: kept for the Digital Order Sheet."""
+    __tablename__ = "cl_supplies"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    product: Mapped[str] = mapped_column(String(200))
+    job_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    state: Mapped[str] = mapped_column(String(12), default="waiting")  # waiting / ordered / dismissed
+
+
+class ClFile(Base):
+    """A photo or short video: before, after, problem, example (what clean looks like),
+    plate (equipment data plate), video (how-to), report (service report or invoice).
+    Never deleted by anyone; job photos go after 30 days (not those of an open repair)."""
+    __tablename__ = "cl_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="after")
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

@@ -62,6 +62,10 @@ LINKS = {
                         "page": "temperature-log"},
     "handover": {"name": "Previous shift's handover note", "module": "shift_log",
                  "page": "shift-log"},
+    "cleaning_problem": {"name": "Report a problem with equipment", "module": "cleaning",
+                         "page": "cleaning/{loc}/report"},
+    "cleaning_today": {"name": "Today's cleaning tasks", "module": "cleaning",
+                       "page": "cleaning/{loc}/today"},
 }
 PROVINCE_TZ = {"AB": "America/Edmonton", "BC": "America/Vancouver", "SK": "America/Regina",
                "MB": "America/Winnipeg", "ON": "America/Toronto", "QC": "America/Toronto",
@@ -69,11 +73,13 @@ PROVINCE_TZ = {"AB": "America/Edmonton", "BC": "America/Vancouver", "SK": "Ameri
                "NL": "America/St_Johns", "YT": "America/Whitehorse", "NT": "America/Yellowknife",
                "NU": "America/Iqaluit"}
 TASK_FIELDS = ("text", "kind", "choices", "unit", "min", "max", "critical", "photo_required",
-               "comment_required", "instructions", "points", "manual_id")
+               "comment_required", "instructions", "points", "manual_id", "cleaning_id",
+               "cleaning_due")
 FIELD_NAMES = {"text": "wording", "kind": "answer type", "choices": "choices", "unit": "unit",
                "min": "lowest", "max": "highest", "critical": "critical", "photo_required":
                "photo required", "comment_required": "comment required",
-               "instructions": "instructions", "points": "points", "manual_id": "manual"}
+               "instructions": "instructions", "points": "points", "manual_id": "manual",
+               "cleaning_id": "cleaning task", "cleaning_due": "cleaning due time"}
 
 
 # ----------------------------------------------------------------------------- who
@@ -246,7 +252,14 @@ def clean_task(raw: dict, prev: dict | None, *, admin: bool, ids: set) -> dict:
          "critical": _flag(raw.get("critical")), "photo_required": _flag(raw.get("photo_required")),
          "comment_required": _flag(raw.get("comment_required")),
          "instructions": str(raw.get("instructions") or "").strip()[:1000],
-         "points": 1, "manual_id": (str(raw.get("manual_id") or "")[:36] or None)}
+         "points": 1, "manual_id": (str(raw.get("manual_id") or "")[:36] or None),
+         "cleaning_id": (str(raw.get("cleaning_id") or "")[:36] or None), "cleaning_due": None}
+    if t["cleaning_id"]:
+        # A Cleaning Schedule task: done there, with its own photo rules and instructions;
+        # the due time follows the cleaning task or this checklist, as the manager chose.
+        t["kind"], t["photo_required"] = "tick", False
+        t["cleaning_due"] = "checklist" if raw.get("cleaning_due") == "checklist" else "task"
+        kind = "tick"
     if kind == "choice":
         seen, choices = set(), []
         for c in raw.get("choices") or []:

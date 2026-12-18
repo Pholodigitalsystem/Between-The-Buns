@@ -326,6 +326,34 @@ Alerts are emailed once the email settings are added (step 12); until then they 
 **Alerts**. Use only made-up inspections and photos while you try it out (no real staff or
 guests in the pictures). Inspection records are kept for 2 years.
 
+## 17. Turn on the Cleaning Schedule
+1. Open **Brands → the brand → Modules**. On the **Cleaning Schedule** card, tick the locations.
+2. The manager opens **Task Management → Cleaning Schedule → Equipment and tasks**:
+   - **+ Add equipment or area** for each one to clean (give each its own name, like
+     "Walk-in cooler 1"). A photo of the data plate is optional.
+   - **+ Add a task**: how often, the time it is due, who does it, the steps and product, and the
+     photo rules. Tick **Critical** for tasks that must never be skipped. Or use **From a Corporate
+     template** or **Import from Excel or CSV** (download the blank file first).
+3. **Settings:** the reminder times, when the owner is told about an overdue task, after how many
+   days an open repair is sent to the manager and owner, and AI help on or off (or with manager
+   approval). Save.
+4. The owner adds the companies to call under **Login Vault → Service contacts** (for
+   example a refrigeration company), so the right number shows on each problem.
+5. To link a cleaning task to a checklist: in the checklist editor open a task's details and choose
+   the **Cleaning task**.
+6. **AI help (optional).** Only if you want it, and it costs a little each time it is used:
+   1. Sign in at **console.anthropic.com** (the Claude Console), add a payment method, and open
+      **API keys → Create key**. Copy it.
+   2. In Vercel open the project → **Settings → Environment Variables** → add
+      `ANTHROPIC_API_KEY` with that key → **Save**, then **Deployments → ⋯ → Redeploy**.
+   3. Never paste the key in a chat, an email or the app. If it is ever shared, delete it in the
+      Claude Console and make a new one.
+
+   Without the key, **Try to fix it with AI** is hidden and problems go straight to the Repair List.
+
+Reminders and overdue alerts go out when the scheduler from step 12 calls `/api/tick`. Use only
+made-up tasks and photos while you try it out. Cleaning records are kept for 30 days.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|

@@ -17,7 +17,7 @@ from .notify import app_url, email_ready, mobile, send_email, send_text, text_re
 log = logging.getLogger("app.notices")
 
 MODULE_NAMES = {"shift_log": "Shift Log", "branding_orders": "Branding Orders",
-                "marketing": "Marketing"}
+                "marketing": "Marketing", "inspection": "Inspection", "cleaning": "Cleaning Schedule"}
 
 
 def _short(text: str, n: int) -> str:

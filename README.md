@@ -31,7 +31,7 @@ they only see their own brand's locations.
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far.** The other 4 modules show *Waiting for SOP* and
+**Checklist, Cleaning Schedule, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far (11 of 14).** The other 3 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -109,6 +109,48 @@ This follows the Between the Buns **Checklist Module SOP** (Opening, Closing and
 **Not included yet:** the link to the **Temperature Log** (it comes with that module), and a
 checklist task that opens the previous shift's handover note in the Shift Log. The **Repairs**
 list lives in the Checklist for now; the Shift Log can add to it.
+
+### Cleaning Schedule
+This follows the Between the Buns **Cleaning Schedule Module SOP**.
+
+- **Who does what.** **Managers** (and owners and Corporate) list the location's equipment and
+  areas, make the cleaning tasks (how often, the time it is due, who does it, the product, the
+  steps, a "what clean looks like" photo, whether a before or after photo is needed, and whether
+  it is **critical**), review finished tasks, and keep the Repair List. **Staff** see **My cleaning
+  tasks** in order of the time they are due. **Supervisors** see the whole day. **Owners** and
+  **Corporate** see every location on **All locations**. How-to **videos** (a short clip or a
+  link) are added by owners and Corporate only.
+- **Doing a task.** Open it, take the before photo, clean, take the after photo (side by side),
+  then **Done**, or **Not done** with a reason. The time comes from the system and cannot be typed.
+  A low supply can be noted on the way; it goes to the manager and is kept for the future Order
+  Sheet. A manager can **Approve** it, **Send it back** (it must be done again today), **Correct**
+  it with a reason (the old answer is kept), or give it to someone else for today only.
+- **Statuses:** Not started, In progress, Done, Not done, Overdue (past its time) and Missed (not
+  done when the day ends at 4 AM). Reminders go before the due time; overdue tasks go to the
+  manager, and to the owner after the minutes set under **Settings**. A critical task not done
+  tells the manager at once.
+- **Problems.** Anyone can **Report a problem** with a photo or a short video. A cooler or freezer
+  that is not cooling is marked as a **food safety risk**, with what to do right away. The screen
+  shows **who to call** (the recommended company for that kind of problem from the Login Vault,
+  with the Emergency Contacts as a backup) and sends the problem to the **Repair List** (the same
+  list as the Checklist's). Calls made and the service report photo are kept on the repair. A
+  repair still open after the set number of days is sent to the manager and the owner.
+- **Try to fix it with AI.** Optional: it works only once an AI service key
+  (`ANTHROPIC_API_KEY`) is added in Vercel (DEPLOY_VERCEL.md, step 17). It gives one simple, safe
+  step at a time; it never asks staff to open panels, touch gas, wiring or refrigerant, and tells
+  them to stop on a gas smell, smoke, sparks or water near electrics. If the steps do not work, the
+  problem goes to the Repair List with the conversation attached. Managers can turn it off, or
+  require their approval first. Without the key the button is hidden and problems go straight to
+  the Repair List.
+- **Checklists.** A checklist task can be linked to a cleaning task: staff tap **Open the cleaning
+  task**, take the photos there, and it is ticked on the checklist by itself (one record). The
+  checklist's links can also open **Report a problem** and **Today's cleaning tasks**.
+- **Corporate templates.** Corporate keeps franchise-wide cleaning tasks; managers copy them, and a
+  Corporate video shows wherever the template is used. Tasks can also be imported from Excel or CSV.
+- **Records:** kept **30 days**, with filters and Excel, CSV and PDF exports. Photos of repairs that
+  are still open are kept until they are resolved. The coolers and freezers listed here are the
+  ones the Temperature Log will use.
+- Photos need the internet: there is no offline mode for cleaning tasks.
 
 ### Cash Out
 This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
@@ -583,6 +625,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist and Shift Log alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
 | `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
+| `ANTHROPIC_API_KEY` | Optional. An AI service key from the Claude Console, for **Try to fix it with AI** in the Cleaning Schedule. Without it, problems go straight to the Repair List. See DEPLOY_VERCEL.md, step 17. Add it in Vercel only: never send it in a chat or email. |
 | `GOOGLE_TRANSLATE_KEY` | Optional. A Google Cloud Translation API key, so the Shift Log & Team Chat can show messages in another language. See DEPLOY_VERCEL.md, step 13. |
 | `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Restaurant Digital System". Optional. |
 
@@ -639,6 +682,9 @@ app/routers/marketing.py       the Marketing and Social Media module
 app/inspection.py              Inspection: who sees what, templates and versions, scoring, rankings, reminders, keeping 2 years
 app/inspection_files.py        Inspection: importing templates from Excel and CSV; exports to Excel, CSV and PDF
 app/routers/inspection.py      the Inspection module
+app/cleaning.py                Cleaning Schedule: equipment, schedules, today's tasks, statuses, reminders, repairs, keeping 30 days
+app/cleaning_ai.py             Cleaning Schedule: AI help, one safe step at a time
+app/routers/cleaning.py        the Cleaning Schedule module
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
                                login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js and inspection.js for the modules; sw.js keeps the app's files on the device for offline use)

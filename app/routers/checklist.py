@@ -243,7 +243,15 @@ def _links(db: Session, run: CkRun) -> list[dict]:
         info = LINKS.get(key)
         if info and BY_KEY.get(info["module"], {}).get("ready") and \
                 is_on(db, run.location_id, info["module"]):
-            out.append({"key": key, "name": info["name"], "page": info["page"]})
+            item = {"key": key, "name": info["name"],
+                    "page": info["page"].replace("{loc}", run.location_id)}
+            if key == "cleaning_today":
+                from ..models import ClJob
+                jobs = list(db.scalars(select(ClJob).where(ClJob.location_id == run.location_id,
+                                                           ClJob.day == run.day)))
+                item["name"] = (f"Cleaning tasks done today: "
+                                f"{sum(1 for j in jobs if j.result == 'done')} of {len(jobs)}")
+            out.append(item)
     return out
 
 
@@ -518,6 +526,9 @@ def answer(run_id: str, task_id: str, body: AnswerIn, user: User = Depends(curre
            db: Session = Depends(get_db)):
     run, loc, _ = _own_open(db, user, run_id)
     task = _task(run, task_id)
+    if task.get("cleaning_id"):
+        raise HTTPException(409, "This is a Cleaning Schedule task: open it and finish it there, "
+                                 "with its photos. It then shows as done here too.")
     now = utcnow()
     a = db.scalar(select(CkAnswer).where(CkAnswer.run_id == run.id, CkAnswer.task_id == task_id))
     if not a:
@@ -1805,4 +1816,7 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     from .. import inspection
     inspection.sweep(db)
     inspection.purge(db)
+    from .. import cleaning
+    cleaning.sweep(db)
+    cleaning.purge(db)
     return {"ok": True}

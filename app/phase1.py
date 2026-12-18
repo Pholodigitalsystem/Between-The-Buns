@@ -15,7 +15,11 @@ MODULES = [
      "about": "Opening, closing, mid-shift and other checklists given to staff by name, with "
               "photos, comments and critical items. Managers get reminders and overdue alerts, "
               "review and sign off; owners see the dashboards. Works without internet."},
-    {"key": "cleaning", "name": "Cleaning Schedule", "ready": False},
+    {"key": "cleaning", "name": "Cleaning Schedule", "ready": True,
+     "about": "Equipment and areas with cleaning tasks given to staff by name, daily or on a "
+              "schedule, with before and after photos. Reminders and overdue alerts, manager "
+              "review, problem reports with AI help to try a safe basic fix, the Repair List "
+              "with the recommended company, and links to checklists."},
     {"key": "prep_count", "name": "Prep Count Sheet", "ready": False},
     {"key": "temperature_log", "name": "Temperature Log", "ready": False},
     {"key": "cash_out", "name": "Cash Out", "ready": True,

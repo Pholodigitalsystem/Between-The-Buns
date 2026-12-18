@@ -10,7 +10,7 @@ from ..cash import KEEP_YEARS
 from ..config import STORAGE_LIMIT_MB
 from ..db import engine, get_db
 from ..deps import current_admin
-from ..models import (BoFile, ComplianceFile, InFile, MkFile, MlBlob, Photo, Record, SlFile, User,
+from ..models import (BoFile, ClFile, ComplianceFile, InFile, MkFile, MlBlob, Photo, Record, SlFile, User,
                       utcnow)
 
 router = APIRouter(prefix="/api", tags=["storage"])
@@ -47,9 +47,11 @@ def storage(admin: User = Depends(current_admin), db: Session = Depends(get_db))
         func.count(MkFile.id), func.coalesce(func.sum(MkFile.size), 0))).one()
     inspection, inspection_bytes = db.execute(select(
         func.count(InFile.id), func.coalesce(func.sum(InFile.size), 0))).one()
-    photos = photos + files + manuals + chat + orders + marketing + inspection
+    cleaning, cleaning_bytes = db.execute(select(
+        func.count(ClFile.id), func.coalesce(func.sum(ClFile.size), 0))).one()
+    photos = photos + files + manuals + chat + orders + marketing + inspection + cleaning
     photo_bytes = (photo_bytes + file_bytes + manual_bytes + chat_bytes + order_bytes + marketing_bytes
-                   + inspection_bytes)
+                   + inspection_bytes + cleaning_bytes)
     records = db.scalar(select(func.count(Record.id))) or 0
     first = min([t for t in (db.scalar(select(func.min(Photo.created_at))),
                              db.scalar(select(func.min(Record.created_at)))) if t] or [now])

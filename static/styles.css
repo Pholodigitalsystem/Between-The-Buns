@@ -1088,3 +1088,61 @@ input.in-w { width: 86px; }
 .in-halo { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
 @media (max-width: 760px) { .in-wide { display: none; } .badge.in-band { white-space: normal; } }
 @media (min-width: 761px) { .in-narrow { display: none; } }
+
+/* ---------- Cleaning Schedule ---------- */
+.good-text { color: var(--green); font-weight: 600; }
+.cl-list tr.cl-row { cursor: pointer; }
+.cl-list tr.cl-row:hover { background: #f7f9fc; }
+.cl-due { width: 76px; }
+.cl-st { white-space: nowrap; }
+.cl-st-not_started { background: #eee; color: var(--grey); }
+.cl-st-in_progress { background: #e4efff; color: #1a5fb4; }
+.cl-st-done { background: #e3f3e4; color: var(--green); }
+.cl-st-not_done, .cl-st-missed { background: #fde3e1; color: var(--red); }
+.cl-st-overdue, .cl-st-sent_back { background: #fff1cc; color: #8a5a00; }
+.cl-r-not_done td:first-child, .cl-r-missed td:first-child { box-shadow: inset 3px 0 var(--red); }
+.cl-r-overdue td:first-child { box-shadow: inset 3px 0 #f2a600; }
+.badge.cl-crit { background: #fde3e1; color: var(--red); }
+.badge.cl-need { background: #fff1cc; color: #8a5a00; }
+.cl-stat-overdue b, .cl-stat-missed b, .cl-stat-not_done b { color: var(--red); }
+.cl-stat-done b { color: var(--green); }
+.cl-job-h { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.cl-job-h h2 { margin: 0; }
+.cl-how { background: #f7f9fc; border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+.cl-how p { margin: 4px 0; }
+.cl-help { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0; }
+.cl-help figure { margin: 0; }
+.cl-ex { max-width: 220px; max-height: 180px; border-radius: 8px; cursor: zoom-in; }
+.cl-video video { display: block; max-width: 100%; width: 320px; max-height: 240px; border-radius: 8px; background: #000; margin-top: 4px; }
+.cl-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.cl-photocol { border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
+.cl-ph-h { margin-bottom: 6px; }
+.cl-photos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.cl-thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 6px; cursor: zoom-in; background: #eee; }
+.cl-nophoto { padding: 26px 0; text-align: center; width: 100%; background: #f7f7f7; border-radius: 6px; }
+.cl-cam { cursor: pointer; }
+.cl-lab { display: block; margin: 8px 0; }
+.cl-lab textarea, .cl-lab input { width: 100%; }
+.cl-low summary, .cl-hist summary, .cl-ailog summary { cursor: pointer; margin: 6px 0; }
+.cl-act { flex-wrap: wrap; }
+.cl-res { background: #f7f9fc; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.cl-ai { border: 1px solid #cfe0f7; background: #f5f9ff; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.cl-ai .actions { flex-wrap: wrap; }
+.cl-step { font-size: 1.05em; margin-bottom: 8px; }
+.cl-msg { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.cl-msg-ai div { color: #1a3d6b; }
+.cl-company { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.cl-co { margin: 6px 0; }
+.cl-co .actions { flex-wrap: wrap; margin: 4px 0; }
+.cl-rep { margin-bottom: 12px; }
+.cl-rep .actions { flex-wrap: wrap; }
+.badge.cl-p-open { background: #fff1cc; color: #8a5a00; }
+.badge.cl-p-repair { background: #fde3e1; color: var(--red); }
+.badge.cl-p-fixed { background: #e3f3e4; color: var(--green); }
+.badge.cl-p-closed { background: #eee; color: var(--grey); }
+.cl-filters { margin-bottom: 12px; }
+#cl-body .actions { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .cl-ba { grid-template-columns: 1fr; }
+  .cl-thumb { width: 84px; height: 84px; }
+}

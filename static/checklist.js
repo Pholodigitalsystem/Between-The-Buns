@@ -462,7 +462,13 @@ function ckTaskHtml(t) {
   const how = t.instructions || (t.manual && !CK.offline) ? `<details class="ck-how"><summary>How to do it</summary>
     ${t.instructions ? `<div>${ckLines(t.instructions)}</div>` : ""}${t.manual && !CK.offline ? `<a href="${esc(t.manual.link)}">📘 ${esc(t.manual.title)}</a>` : ""}</details>` : "";
   let control;
-  if (edit) {
+  if (t.cleaning_id) {
+    const open = CK.offline ? '<p class="small muted">Cleaning tasks need the internet: open it when you are back online.</p>'
+      : `<a class="btn ${res ? "ghost small" : "primary"}" href="#cleaning/${esc(CK.loc)}/task/${esc(t.cleaning_id)}">🧽 ${res ? "Open the cleaning task" : "Open the cleaning task to do it"}</a>`;
+    control = `${res ? `<div class="ck-ans ck-a-${res}"><b>${res === "done" ? "✓ Done" : "✗ Not done"}</b> <span class="small muted">(in the Cleaning Schedule)</span></div>
+      ${a.comment ? `<div class="ck-said">💬 ${ckLines(a.comment)}</div>` : ""}` : `<p class="small muted">A Cleaning Schedule task, with before and after photos. It is ticked here when it is done there.</p>`}
+      <div class="ck-ctl">${open}</div>`;
+  } else if (edit) {
     const val = a?.value || "";
     const pick = (v) => `<button type="button" class="btn ck-pick ${res === "done" && val.toLowerCase() === v.toLowerCase() ? "on" : ""}" data-val="${esc(v)}">${esc(v)}</button>`;
     const done = `<button type="button" class="btn ck-done ${res === "done" ? "on" : ""}" data-res="done">✓ Done</button>`;
@@ -486,7 +492,7 @@ function ckTaskHtml(t) {
     ? ` (done with no internet, sent at ${esc(a.at)})` : ""}${a.pending ? " · saved on this device, not sent yet" : ""}</div>` : "";
   const hist = (a?.history || []).map((h) => `<div class="small warn-text">✎ Corrected by ${esc(h.by)} at ${esc(h.at_clock)}: ${esc(h.reason)}
     (was ${h.old?.result === "done" ? "Done" : "Not done"}${h.old?.value ? " " + esc(h.old.value) : ""}${h.old?.comment ? `, “${esc(h.old.comment)}”` : ""})</div>`).join("");
-  const fix = !CK.offline && r.can.correct && res ? `<button type="button" class="btn small ghost ck-fix">Correct…</button>` : "";
+  const fix = !CK.offline && r.can.correct && res && !t.cleaning_id ? `<button type="button" class="btn small ghost ck-fix">Correct…</button>` : "";
   return `<div class="ck-task${t.critical ? " crit" : ""}${res ? " ck-r-" + res : ""}" data-task="${esc(t.id)}">
     <div class="ck-task-top"><div class="ck-text">${esc(t.text)}</div>${fix}</div>
     ${flags ? `<div class="ck-flags">${flags}</div>` : ""}${how}${control}
@@ -1587,6 +1593,10 @@ async function ckTaskDialog(si, ti) {
   const t = CK.ed.sections[si].tasks[ti], admin = CK.home.can.admin;
   const insp = $("#ck-settings [name=kind]", CK.box)?.value === "inspection";
   const manuals = await ckManuals();
+  let cleaning = null;
+  if (CK.ed.c.location_id) {
+    try { cleaning = await api(`/api/cleaning/tasks-for-checklist?location_id=${CK.ed.c.location_id}`); } catch (_) { /* not turned on here */ }
+  }
   const yes = (v) => v ? "checked" : "";
   const d = ckForm("Task details", `<label class="span2">Task<input name="text" maxlength="300" value="${esc(t.text)}"></label>
     <label>Answer<select name="kind">${Object.entries(CK.home.kinds).map(([k, v]) => `<option value="${esc(k)}" ${t.kind === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
@@ -1604,6 +1614,12 @@ async function ckTaskDialog(si, ti) {
     <label class="span2">How to do it <span class="opt">(optional)</span><textarea name="instructions" rows="3" maxlength="1000">${esc(t.instructions || "")}</textarea></label>
     ${manuals ? `<label class="span2">Manual to open <span class="opt">(from the Manuals Library)</span><select name="manual_id"><option value="">None</option>
       ${manuals.map((m) => `<option value="${esc(m.id)}" ${t.manual_id === m.id ? "selected" : ""}>${esc(m.title)}</option>`).join("")}</select></label>` : ""}
+    ${cleaning ? `<fieldset class="span2"><legend>Cleaning Schedule</legend>
+      <label>Cleaning task <span class="opt">(staff open it and take the photos there)</span><select name="cleaning_id"><option value="">None: a normal checklist task</option>
+        ${cleaning.map((c) => `<option value="${esc(c.id)}" ${t.cleaning_id === c.id ? "selected" : ""}>${esc(c.name)} (${esc(c.schedule)})</option>`).join("")}</select></label>
+      <label class="ck-cl">Due by<select name="cleaning_due"><option value="task" ${t.cleaning_due !== "checklist" ? "selected" : ""}>The cleaning task's own time</option>
+        <option value="checklist" ${t.cleaning_due === "checklist" ? "selected" : ""}>This checklist's time</option></select></label>
+      <p class="small muted ck-cl">One record: done in the Cleaning Schedule is done on this checklist too.</p></fieldset>` : ""}
     ${t.locked && !admin ? `<p class="span2 note warn small">🔒 Locked by Corporate. You can change it, but you will be asked for a reason, which Corporate sees.</p>` : ""}`,
   "Done", (f, form) => {
     const kind = f.kind.value, el = form.elements;
@@ -1624,12 +1640,20 @@ async function ckTaskDialog(si, ti) {
     if (el.points) t.points = Number(el.points.value || 1);
     if (manuals) t.manual_id = el.manual_id.value || null;
     if (admin) t.locked = el.locked.checked && t.critical;
+    if (cleaning) {
+      t.cleaning_id = el.cleaning_id.value || null;
+      t.cleaning_due = t.cleaning_id ? el.cleaning_due.value : null;
+      if (t.cleaning_id) Object.assign(t, { kind: "tick", photo_required: false });
+    }
     ckDirty(true);
     ckSecsDraw();
   });
   const sync = () => d.querySelectorAll(".ck-k").forEach((x) => { x.hidden = !x.classList.contains("ck-k-" + $("[name=kind]", d).value); });
   $("[name=kind]", d).addEventListener("change", sync);
   sync();
+  const clSync = () => d.querySelectorAll(".ck-cl").forEach((x) => { x.hidden = !$("[name=cleaning_id]", d).value; });
+  $("[name=cleaning_id]", d)?.addEventListener("change", clSync);
+  if (cleaning) clSync();
 }
 
 async function ckVersion(n) {

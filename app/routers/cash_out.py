@@ -497,6 +497,13 @@ def submit(record_id: str, user: User = Depends(current_user), db: Session = Dep
     r.data, r.status, r.updated_at, r.updated_by = d, "submitted", utcnow(), user.id
     audit(db, user, "submit", "cash_out", r.id,
           f"Submitted {_label(r, loc)}: over/short {d['over_short']:+.2f} ({d['colour']})")
+    if d["colour"] == "red":  # the shortage comment goes to the Manager log (Shift Log SOP 10)
+        from ..shiftlog import post_manager_log
+        post_manager_log(db, loc, f"Cash out {'over' if d['over_short'] > 0 else 'short'} by "
+                         f"${abs(d['over_short']):.2f} ({_label(r, loc)}): "
+                         f"{d.get('over_short_comment', '')}", by=user,
+                         link={"module": "cash_out", "id": r.id, "label": "Open the cash out",
+                               "page": "cash-out/cash_out"})
     db.commit()
     return out(r)
 

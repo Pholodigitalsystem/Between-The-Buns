@@ -151,6 +151,8 @@ function signedOut() {
   localStorage.removeItem("rds_ml_offline"); // and so do manuals saved for offline reading
   // and today's checklists kept for no internet, with anything done on them not sent yet
   ["rds_ck_offline", "rds_ck_queue", "rds_ck_problems"].forEach((k) => localStorage.removeItem(k));
+  // and the shift log and chat kept for no internet, with messages not sent yet
+  ["rds_sl_offline", "rds_sl_queue"].forEach((k) => localStorage.removeItem(k));
   if ("caches" in window) {
     caches.delete("rds-manuals").catch(() => {});
     caches.delete("rds-ck-photos").catch(() => {});

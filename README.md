@@ -23,11 +23,12 @@ they only see their own brand's locations.
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
 | **Manuals Library** (module 11) | People at locations where it is on | Every manual, chart and guide in folders: read on phones and location devices, search the words inside, pin favourites, print (when allowed) with a footer and a poster QR code, and save manuals for offline reading. See below. |
+| **Shift Log & Team Chat** (module 14) | People at locations where it is on | Each shift's log with handover notes and manager sign-off, team chat channels, private chats, announcements with acknowledgement, tasks, flags, search and alerts. Messages can be written without internet. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault and Manuals Library are built so far.** The other 8 modules show *Waiting for SOP* and
+**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library and Shift Log & Team Chat are built so far.** The other 7 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -100,9 +101,9 @@ This follows the Between the Buns **Checklist Module SOP** (Opening, Closing and
 - **Activity:** every publish, assignment, submit, sign-off, correction and locked-item change is
   in the Activity log.
 
-**Not included yet:** the links to the **Temperature Log** and the **previous shift's handover
-note** (they come with those modules; they show once the module is on). The **Repairs** list
-lives in the Checklist for now.
+**Not included yet:** the link to the **Temperature Log** (it comes with that module), and a
+checklist task that opens the previous shift's handover note in the Shift Log. The **Repairs**
+list lives in the Checklist for now; the Shift Log can add to it.
 
 ### Cash Out
 This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
@@ -319,6 +320,56 @@ This follows the Between the Buns **Manuals Library SOP**.
 **Not included yet:** links from the Training module (it comes with that module; the link is
 ready), and reading text in pictures or scanned PDFs. A Checklist task can already open a manual.
 
+### Shift Log & Team Chat
+This follows the Between the Buns **Shift Log & Team Chat Module SOP**.
+
+- **Who does what.** Staff read the shift log of the **last 7 days**, acknowledge handover notes
+  and post in the team chat. Supervisors also write in the shift log, flag items for the manager
+  and sign off a shift with its handover note (they read 7 days, like staff). Managers and owners
+  read the whole log, write the **Manager log** that only managers see, open a signed-off shift
+  again (with a reason), turn notes and messages into tasks, and add channels. Owners and admins
+  (**Corporate**) send **announcements**. Accountants have no access.
+- **Shift log:** each day has its shifts (Opening, Mid and Closing to start with; the manager
+  changes them under **Settings**). Notes can be a log note, a **handover note** or a
+  **manager log** note, with tags (Equipment, Stock, Customer, Staff, Safety,
+  Cleaning, Other), photos and files. The day ends at **4 AM**, as in the Checklist.
+- **Sign-off and handover:** signing off a shift posts its handover notes to the
+  **Shift Handover** channel; the next shift acknowledges them. Managers are told when a shift
+  is not signed off by the time it ends.
+- **Team chat:** every location starts with **All Staff**, **Managers**, **Shift Handover** and
+  **Announcements**; managers add more (Kitchen, Front Counter, ...) and choose who is in them.
+  Replies in threads, @mentions, **Urgent** messages, "please acknowledge", "seen by", pinned
+  messages and photos. New messages appear every few seconds while the chat is open.
+- **Private chats:** between managers and owners, or a manager or owner and a staff member or
+  supervisor. Staff cannot chat privately with other staff. Corporate can chat privately with
+  managers and owners.
+- **Changes:** people can change their own message for 15 minutes. After that, a manager can
+  change or remove it with a reason; the earlier wording is kept in its **history**.
+- **Tasks:** any note or message becomes a task for a person, with a due time, or goes to the
+  Checklist's **Repair List** (when the Checklist is on). **Flagged** items wait on the manager's
+  list until they are done.
+- **Announcements:** to one location or all of the owner's locations at once, in the
+  Announcements channel. Staff acknowledge but cannot reply; the sender sees who has not
+  acknowledged yet.
+- **Search:** by words, person, tag, dates and where (log or chat). Staff search what they can
+  read; managers also search archived channels and the manager log.
+- **Alerts:** always in the app (the **Alerts** tab). By email and text message once those
+  settings are added (DEPLOY_VERCEL.md, step 12): texts for Urgent and Safety messages, email for
+  announcements. Everyone sets their mobile number, quiet hours and language under **Settings**.
+- **Translation (optional):** with `GOOGLE_TRANSLATE_KEY` set, anyone can show a message in their
+  language (16 languages). Only the message's words are sent to Google, never names.
+- **Without internet:** the log and the chat that were last opened on the phone can still be
+  read, and new messages and notes are kept on the phone and sent, in order, once the internet is
+  back. Photos and files need the internet. Signing out removes the copy from the phone.
+- **Records:** the shift log, chat, photos and files are kept for **1 year**, then removed by
+  themselves. Photos and files count in the **Photos and files** total of the Saved data card.
+- **Cash Out:** a red cash out (short or over by more than the alert amount) adds a note to that
+  day's **Manager log** with a link to it.
+
+**Not included yet:** phone push notifications (alerts show in the app, and by email and text
+once set up), links from modules that are not built yet (Order Sheet, Cleaning Schedule,
+Temperature Log), and a checklist task that opens the handover note.
+
 ### Rules for locations and sign-in
 - **Location names** must be unique within a brand. Two brands can both have a "Downtown".
 - **Logos** can be PNG, JPEG or WebP. They are made smaller (512 pixels at most) before saving.
@@ -347,10 +398,11 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `VAULT_KEY` | The Login Vault's secret key: 32 random bytes in base64. The vault shows the admin a new key to copy the first time it is opened. **Never change or delete it** once passwords are saved, or they cannot be opened. On a computer, a `.vault_key` file is made instead. |
 | `IDLE_MINUTES` | Sign everyone out after this many minutes without use. The default is 30. |
 | `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist alerts by email, from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist and Shift Log alerts by email, from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist and Shift Log alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
 | `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
-| `CRON_SECRET` | Optional. A password for `/api/checklists/tick`, which a scheduler such as cron-job.org can call every few minutes so reminders go out even when nobody has the app open. |
+| `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
+| `GOOGLE_TRANSLATE_KEY` | Optional. A Google Cloud Translation API key, so the Shift Log & Team Chat can show messages in another language. See DEPLOY_VERCEL.md, step 13. |
 | `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Restaurant Digital System". Optional. |
 
 ## For a developer: run it on a computer
@@ -396,9 +448,12 @@ app/checklist.py               Checklist: who does what, times and the 4 AM busi
 app/checklist_files.py         Checklist: importing from Excel, CSV and PDF; exports to Excel, CSV and PDF
 app/notify.py                  email and text messages (sent only once their settings are added)
 app/routers/checklist.py       the Checklist module
+app/notices.py                 alerts shared by the newer modules: in the app, then by email and text
+app/shiftlog.py                Shift Log & Team Chat: who sees and writes what, shifts, channels, late-shift alerts
+app/routers/shift_log.py       the Shift Log & Team Chat module
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js and manuals.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js and shift-log.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

@@ -1793,4 +1793,7 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
         raise HTTPException(401, "Wrong key")
     ck_rules.sweep(db)
     ck_rules.purge(db)
+    from .. import shiftlog  # the other modules' reminders and alerts run on the same call
+    shiftlog.sweep(db)
+    shiftlog.purge(db)
     return {"ok": True}

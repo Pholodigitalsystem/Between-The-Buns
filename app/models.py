@@ -1063,3 +1063,195 @@ class RepairItem(Base):
     fixed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     fixed_by_name: Mapped[str] = mapped_column(String(200), default="")
     fixed_note: Mapped[str] = mapped_column(Text, default="")
+
+
+# ----------------------------------------------------------------------------- notices
+# Shared by the newer modules (Shift Log and Team Chat, Branding Orders, Marketing).
+
+class Notice(Base):
+    """A notification for one person (user_id), or for Corporate (user_id empty: every admin of
+    the brand sees it). Always in the app; also by email and text when those are set up."""
+    __tablename__ = "notices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    module: Mapped[str] = mapped_column(String(40), index=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str] = mapped_column(String(600))
+    link: Mapped[str] = mapped_column(String(300), default="")  # the app page, e.g. shift-log/<loc>/chat/<id>
+    key: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, unique=True)
+    email_to: Mapped[str] = mapped_column(String(600), default="")  # addresses, when not a person's
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    body: Mapped[str] = mapped_column(Text, default="")             # a longer email than the message
+    read_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    read_by: Mapped[list] = mapped_column(JSON, default=list)
+    email_state: Mapped[str] = mapped_column(String(20), default="")
+    text_state: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+# ----------------------------------------------------------------------------- Shift Log and Team Chat
+
+class SlSettings(Base):
+    """A location's shifts (SOP 3: opening, mid, closing, or shifts the manager names), with the
+    time each one ends (for "shift log not completed by shift end")."""
+    __tablename__ = "sl_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    shifts: Mapped[list] = mapped_column(JSON, default=list)  # [{key, name, end "HH:MM"}]
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class SlShift(Base):
+    """One shift's log at a location on a business day: its notes, the sign-off, and who
+    acknowledged its handover."""
+    __tablename__ = "sl_shifts"
+    __table_args__ = (UniqueConstraint("location_id", "day", "shift_key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    shift_key: Mapped[str] = mapped_column(String(30))
+    shift_name: Mapped[str] = mapped_column(String(60))
+    end_time: Mapped[str] = mapped_column(String(5), default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    completed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    completed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    reopened: Mapped[list] = mapped_column(JSON, default=list)  # [{at, by_name, reason}]
+    acks: Mapped[list] = mapped_column(JSON, default=list)      # [{user_id, name, at}]
+    late_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SlChannel(Base):
+    """A team chat channel of a location. mode: "all" (everyone at the location), "managers"
+    (managers and owners), "members" (the people added), "dm" (a private chat of two), or
+    "announce" (one-way Corporate and owner announcements)."""
+    __tablename__ = "sl_channels"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    mode: Mapped[str] = mapped_column(String(10), default="members")
+    default_key: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    dm_key: Mapped[Optional[str]] = mapped_column(String(120), nullable=True, unique=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    last_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+
+
+class SlMember(Base):
+    """Who is in a "members" channel or a private chat, and how far each person has read in
+    every channel (read receipts and unread counts)."""
+    __tablename__ = "sl_members"
+    channel_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    member: Mapped[bool] = mapped_column(Boolean, default=True)  # False: only the read mark
+    read_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    added_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SlMessage(Base):
+    """A chat message (channel_id) or a shift log note (shift_id, with part "log", "handover"
+    or "manager"). Replies have parent_id. Nothing is ever really deleted before the year is
+    up: a removed message keeps its history."""
+    __tablename__ = "sl_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    channel_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    shift_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    part: Mapped[str] = mapped_column(String(10), default="")
+    parent_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    announcement_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    user_role: Mapped[str] = mapped_column(String(20), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    files: Mapped[list] = mapped_column(JSON, default=list)       # [{id, name, type, size}]
+    mentions: Mapped[list] = mapped_column(JSON, default=list)    # user ids
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    needs_ack: Mapped[bool] = mapped_column(Boolean, default=False)
+    acks: Mapped[list] = mapped_column(JSON, default=list)        # [{user_id, name, at}]
+    flagged: Mapped[bool] = mapped_column(Boolean, default=False)  # for the manager
+    flag_done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    flag_done_by_name: Mapped[str] = mapped_column(String(200), default="")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    pinned_by_name: Mapped[str] = mapped_column(String(200), default="")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    link: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # {module, id, label}
+    task_ids: Mapped[list] = mapped_column(JSON, default=list)
+    replies: Mapped[int] = mapped_column(Integer, default=0)
+    translations: Mapped[dict] = mapped_column(JSON, default=dict)
+    client_id: Mapped[Optional[str]] = mapped_column(String(60), nullable=True, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    edited_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    history: Mapped[list] = mapped_column(JSON, default=list)     # [{at, by_name, action, text, reason}]
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SlFile(Base):
+    """A photo or file on a message or note (photos are made smaller on the phone first)."""
+    __tablename__ = "sl_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    message_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class SlTask(Base):
+    """A note or message turned into a task for one person (SOP 5)."""
+    __tablename__ = "sl_tasks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    message_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    due_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open / done
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")
+    done_note: Mapped[str] = mapped_column(Text, default="")
+    overdue_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class SlAnnouncement(Base):
+    """A Corporate or owner announcement to one, several or all locations (SOP 4)."""
+    __tablename__ = "sl_announcements"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_ids: Mapped[list] = mapped_column(JSON, default=list)
+    text: Mapped[str] = mapped_column(Text, default="")
+    needs_ack: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str] = mapped_column(String(30), default="")  # e.g. "marketing"
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class SlPrefs(Base):
+    """One person's chat settings: quiet hours, the language to translate into, texts for
+    urgent messages and email for announcements."""
+    __tablename__ = "sl_prefs"
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    quiet_start: Mapped[str] = mapped_column(String(5), default="")
+    quiet_end: Mapped[str] = mapped_column(String(5), default="")
+    language: Mapped[str] = mapped_column(String(10), default="")
+    urgent_text: Mapped[bool] = mapped_column(Boolean, default=True)
+    announce_email: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

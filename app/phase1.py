@@ -40,7 +40,11 @@ MODULES = [
               "a poster QR code, and save manuals for offline reading."},
     {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": False},
     {"key": "marketing", "name": "Marketing and Social Media", "ready": False},
-    {"key": "shift_log", "name": "Shift Log and Team Chat", "ready": False},
+    {"key": "shift_log", "name": "Shift Log and Team Chat", "ready": True,
+     "about": "One shift log per location (shift notes, handover note, manager log, tags, photos, "
+              "sign-off and acknowledgement) and the team chat: channels, threads, @mentions, "
+              "Urgent, pins, read receipts, announcements and private chats. Notes become "
+              "tasks in one click. Works without internet."},
 ]
 for _n, _m in enumerate(MODULES, 1):
     _m["number"] = _n

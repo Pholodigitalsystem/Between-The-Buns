@@ -213,6 +213,41 @@ free scheduler such as **cron-job.org**:
 Use only made-up names and tasks while you try it out. Checklist records, photos and comments are
 kept for 30 days, then removed by themselves.
 
+## 13. Turn on the Shift Log & Team Chat
+1. Open **Brands → the brand → Modules**. On the **Shift Log & Team Chat** card, tick the
+   locations. Open **Task Management → Shift Log & Team Chat**.
+2. As the manager, open **Settings** and check the location's shifts (Opening, Mid and Closing to
+   start with) and the time each one ends. The manager is told when a shift is not signed off by
+   then.
+3. Open **Team chat**. Every location starts with **All Staff**, **Managers**, **Shift Handover**
+   and **Announcements**. Click **+ Channel** to add others (Kitchen, Front Counter, ...) and tick
+   who is in them.
+4. Supervisors and managers write in the **Shift log** during the shift (**+ Note**), and click
+   **Sign off** at the end with the handover note. The next shift acknowledges it.
+5. Owners and Corporate send announcements under **Announcements**, and see who has not
+   acknowledged them yet.
+6. Everyone can add their mobile number, quiet hours and language under **Settings**.
+
+Alerts always show in the app (the **Alerts** tab). Email and text messages use the same
+settings as the Checklist (step 12): once they are added, Urgent and Safety messages go out by
+text and announcements by email. The scheduler in step 12 also sends the late-shift alerts; you
+can use `https://your-app-address/api/tick?key=` followed by the `CRON_SECRET` password.
+
+**Translation (optional).** To let people show a message in their own language:
+1. Sign in to **console.cloud.google.com** with a Google account, and make a project (for example
+   "Between the Buns").
+2. Search for **Cloud Translation API** and click **Enable**. Google asks for a billing account;
+   check Google's price page for the free monthly amount and the cost after it.
+3. Open **APIs & Services → Credentials → Create credentials → API key**. Click the new key,
+   under **API restrictions** choose **Restrict key → Cloud Translation API**, and save.
+4. In Vercel, add `GOOGLE_TRANSLATE_KEY` with that key, and **Redeploy** (step 4).
+
+The Shift Log's **Settings** page says whether email, text and translation are ready. The key is
+a password: type it only into Vercel, never into a chat, an email or GitHub.
+
+Use only made-up names and messages while you try it out. The shift log, chat, photos and files
+are kept for 1 year, then removed by themselves.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -245,6 +280,13 @@ kept for 30 days, then removed by themselves.
 | Alerts are not arriving by email or text | They show in the app until the settings are added (step 12). Check the Checklist's **Settings** page: it says what is ready. For texts, the person needs a mobile number under **Alerts → How I am told**. |
 | A checklist done without internet is not in the records | Open the app on that phone once it has internet. The checklist page shows what is still waiting to be sent. |
 | A checklist shows **Missed** | It was not submitted by 4 AM after its day. Records are kept for 30 days. |
+| Staff cannot add a note to the shift log | That is the SOP: staff read the log and post in the team chat. Supervisors, managers and owners write in the log (step 13). |
+| "The shift is signed off" when adding a note | A manager clicks **Open again** on the shift, with a reason, and then it can be changed. |
+| Someone cannot see the shift log of 2 weeks ago | Staff and supervisors see the last 7 days. Managers and owners see all of it. |
+| There is no **+ Private chat** with a colleague | Private chats are between managers and owners, or with a manager or owner. Staff cannot chat privately with other staff. |
+| A message cannot be changed | People can change their own message for 15 minutes. After that, a manager changes it with a reason. |
+| A message written with no internet is not there | Open the Shift Log on that phone once it has internet: the page shows what is still waiting and sends it. Photos need the internet. |
+| There is no **Show in my language** | Translation is not set up yet (step 13), or no language is chosen under **Settings**. |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years

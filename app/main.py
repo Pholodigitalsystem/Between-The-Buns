@@ -22,8 +22,9 @@ from .db import SessionLocal, SetupError, init_db
 from .errors import friendly
 from .models import User as Admin
 from . import checklist as checklist_rules
+from . import shiftlog as shiftlog_rules
 from .routers import (auth, brands, cash_out, checklist, compliance, emergency, locations,
-                      manuals, people, storage, task_management, vault)
+                      manuals, people, shift_log, storage, task_management, vault)
 from .vault import VaultKeyError
 from .upgrade import upgrade_data
 from .security import hash_password, verify_password
@@ -118,9 +119,10 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
+app.add_api_route("/api/tick", checklist.tick, methods=["GET", "POST"], include_in_schema=False)
 for r in (auth.router, brands.router, locations.router, people.router, task_management.router,
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
-          manuals.router, checklist.router):
+          manuals.router, checklist.router, shift_log.router):
     app.include_router(r)
 
 
@@ -150,9 +152,10 @@ async def need_database(request: Request, call_next):
     if path.startswith("/api/") and path != "/api/health" and \
             not await run_in_threadpool(ensure_ready):
         return JSONResponse(status_code=503, content={"detail": _startup["problem"]})
-    if path.startswith("/api/") and path not in ("/api/health", "/api/checklists/tick"):
-        # Checklist reminders, overdue alerts and Missed (at most once a minute).
+    if path.startswith("/api/") and path not in ("/api/health", "/api/checklists/tick", "/api/tick"):
+        # Checklist reminders, overdue alerts and Missed; Shift Log alerts (at most once a minute).
         await run_in_threadpool(checklist_rules.maybe_sweep)
+        await run_in_threadpool(shiftlog_rules.maybe_sweep)
     response = await call_next(request)
     if path.endswith((".js", ".css", ".html")) or path == "/":
         response.headers["Cache-Control"] = "no-cache"  # phones pick up new screens after an update

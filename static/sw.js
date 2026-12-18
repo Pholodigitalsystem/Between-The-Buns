@@ -1,12 +1,12 @@
 /* Keeps the app's own files (not data) on the device, so the page still opens with no internet
-   and Emergency Contacts, saved manuals and saved checklists still show. Always tries the internet first, so updates
+   and Emergency Contacts, saved manuals, saved checklists and the saved shift log and chat still show. Always tries the internet first, so updates
    show straight away. Nothing from /api is kept here. Manuals saved for offline reading are in
    their own cache ("rds-manuals", see manuals.js), and so are checklist photos taken with no
    internet ("rds-ck-photos", see checklist.js); this file leaves them alone. */
 "use strict";
-const CACHE = "rds-shell-v3";
+const CACHE = "rds-shell-v4";
 const SHELL = ["/", "/app.js", "/cash-out.js", "/login-vault.js", "/compliance.js", "/emergency.js",
-  "/manuals.js", "/checklist.js", "/styles.css", "/icon.svg"];
+  "/manuals.js", "/checklist.js", "/shift-log.js", "/styles.css", "/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));

@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from .audit import audit
 from .config import (ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_RESET_PASSWORD, BASE_DIR,
@@ -98,7 +98,16 @@ def ensure_ready() -> bool:
         return False
     _startup["tried"] = now
     try:
-        init_db()
+        for attempt in range(3):
+            try:
+                init_db()
+                break
+            except (IntegrityError, ProgrammingError):
+                # Several server copies start at once after an update and add the new tables
+                # at the same moment: one of them finds a table already made. Try again.
+                if attempt == 2:
+                    raise
+                time.sleep(1 + attempt)
         with SessionLocal() as db:
             upgrade_data(db)
         try:

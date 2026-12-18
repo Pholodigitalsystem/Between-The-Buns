@@ -379,3 +379,36 @@ def test_correcting_to_safe_ends_the_recheck_and_names_stay_clear(client, shop):
                        json={"location_id": a, "active": True}).status_code == 409
     assert client.put(f"{T}/units/{new['id']}", headers=m, json={**same, "name": "Back Walk-in Freezer",
                                                                  "type": "walk_in_freezer", "cold": "freezer"}).status_code == 409
+
+
+def test_hot_holding_is_safe_at_60_or_hotter(client, shop):
+    h = {"kind": "hot", **tl.DEFAULT_RANGES["hot"]}
+    assert [tl.colour_of(v, h) for v in (60.0, 74.5, 59.9, 40.0)] == ["green", "green", "red", "red"]
+    assert tl.range_text(h) == "Safe 60.0 °C or hotter; danger below 60.0 °C"
+    assert tl.parse_temp("85.5") == 85.5
+    cooler, freezer, sink = setup(client, shop)
+    a, m = shop["a"], shop["mgr"]
+    steam = post(client, m, "units", {"location_id": a, "name": "Steam Table (chili)", "type": "steam_table",
+                                      "cold": "hot"})
+    assert steam["limits"]["kind"] == "hot" and "60.0 °C or hotter" in steam["limits_text"]
+    r = client.put(f"{T}/duties", headers=m, json={"location_id": a, "slot": 0, "weekdays": [2],
+                                                   "user_id": shop["ids"]["sam"],
+                                                   "unit_ids": [cooler["id"], freezer["id"], steam["id"]],
+                                                   "station_ids": [sink["id"]]})
+    assert r.status_code == 200, r.text
+    rnd = home(client, shop["staff"], shop)["mine"][0]
+    assert "Steam Table (chili)" in {i["name"] for i in rnd["items"]}
+    x = read(client, shop["staff"], shop, rnd["id"], steam["id"], "55.0", comment="Heater is not working",
+             tag="repair")
+    assert x["colour"] == "red"
+    with SessionLocal() as db:
+        rep = db.scalar(select(RepairItem).where(RepairItem.source_id == x["id"]))
+        assert rep and rep.problem_type == "Equipment repair"
+    # The owner adds a warning band (57 to below 60); a manager cannot.
+    body = {"location_id": a, "type": "steam_table", "cold": "hot", "green_min": "60", "yellow_min": "57"}
+    assert client.put(f"{T}/ranges", headers=m, json=body).status_code == 403
+    out = client.put(f"{T}/ranges", headers=shop["owner"], json=body).json()["ranges"]
+    row = next(x for x in out if x["type"] == "steam_table" and x["cold"] == "hot")
+    assert row["custom"] and row["text"] == "Safe 60.0 °C or hotter; warning 57.0 to below 60.0 °C; danger below 57.0 °C"
+    bad = {**body, "yellow_min": "62"}
+    assert client.put(f"{T}/ranges", headers=shop["owner"], json=bad).status_code == 422

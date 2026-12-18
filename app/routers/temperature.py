@@ -1,6 +1,6 @@
 """Temperature Log (Phase 1 module 4). The rules are in app/temperature.py.
 
-Everything works by location_id: units (coolers and freezers), sanitizer stations, the three
+Everything works by location_id: units (coolers, freezers and hot holding), sanitizer stations, the three
 reading times and their duties, My Duties, readings and re-checks, corrections, records, the
 Repair List, the Food Inspector Report (PDF), settings and alerts. Readings are typed in by hand:
 no connected devices."""
@@ -113,6 +113,7 @@ def reading_out(db: Session, loc: Location, x: TlReading, now=None) -> dict:
             "recheck_now": bool(x.recheck_due_at and not x.rechecked_by and now >= x.recheck_due_at),
             "rechecked_by": x.rechecked_by, "round_id": x.round_id,
             "limits": tl.range_text(x.limits or {}) if x.limits else "",
+            "hot": (x.limits or {}).get("kind") == "hot",
             "corrections": x.corrections or [], "notes": x.notes or [], "repair_id": x.repair_id}
 
 
@@ -303,7 +304,7 @@ def list_units(location_id: str, user: User = Depends(current_user), db: Session
 
 def _check_unit(st, body: UnitIn) -> None:
     _need(body.type in tl.types_of(st), "Choose the type of unit", 422)
-    _need(body.cold in tl.COLD, "Mark it as a cooler or a freezer", 422)
+    _need(body.cold in tl.COLD, "Mark it as a cooler, a freezer or hot holding", 422)
 
 
 def _new_name(db: Session, model, loc: Location, name: str, own_id: str | None = None) -> None:
@@ -407,6 +408,7 @@ class RangeIn(In):
     green_min: str | float | None = None
     green_max: str | float | None = None
     yellow_max: str | float | None = None
+    yellow_min: str | float | None = None
     reset: bool = False
 
 
@@ -419,8 +421,9 @@ def ranges(location_id: str, user: User = Depends(current_user), db: Session = D
         for cold in tl.COLD:
             r = (st.ranges or {}).get(tl.range_key(key, cold))
             lim = r or tl.DEFAULT_RANGES[cold]
+            kind = "hot" if cold == "hot" else "temp"
             out.append({"type": key, "type_name": name, "cold": cold, "cold_name": tl.COLD[cold],
-                        "custom": bool(r), **lim, "text": tl.range_text({"kind": "temp", **lim})})
+                        "custom": bool(r), **lim, "text": tl.range_text({"kind": kind, **lim})})
     db.commit()
     return {"ranges": out, "may_change": tl.oversees(role), "defaults": tl.DEFAULT_RANGES}
 
@@ -438,7 +441,7 @@ def set_range(body: RangeIn, user: User = Depends(current_user), db: Session = D
         ranges_.pop(key, None)
     else:
         try:
-            ranges_[key] = tl.clean_range(body.model_dump())
+            ranges_[key] = tl.clean_range(body.model_dump(), body.cold)
         except tl.TlError as e:
             _fail(e)
     st.ranges, st.updated_at, st.updated_by_name = ranges_, utcnow(), tl.name_of(user)

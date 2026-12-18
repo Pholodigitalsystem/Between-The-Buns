@@ -24,7 +24,7 @@ they only see their own brand's locations.
 | **Task Management** | Everyone | Phase 1, part of the Restaurants industry (not in the top menu). Admins open **Industries → Restaurants → a brand → Task Management** and turn modules on for the whole brand or location by location. Staff see **My modules**: only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
 | **Prep Count Sheet** (module 3) | Kitchen managers, cooks given prep categories, owners and Corporate | Today's prep sheet with the par for that day of the week: On hand counts, Make and Pull worked out, urgent items first, cooks' and manager's sign-off, waste, shelf life and expiry alerts, recipes, status updates, 60 days of history and reports. Prep items can be uploaded from CSV, Excel or PDF. See below. |
-| **Temperature Log** (module 4) | People at locations where it is on | Cooler, freezer and sanitizer readings typed in by hand at set times, colours (Safe, Warning, Danger), re-checks, missed and late readings, manager corrections, the Repair List, 90 days of records and a PDF for the inspector. See below. |
+| **Temperature Log** (module 4) | People at locations where it is on | Cooler, freezer, hot holding and sanitizer readings typed in by hand at set times, colours (Safe, Warning, Danger), re-checks, missed and late readings, manager corrections, the Repair List, 90 days of records and a PDF for the inspector. See below. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
 | **Digital Order Sheet** (module 6) | Managers, staff given categories to count, owners and Corporate | Count on hand, order quantities from the pars in full cases, split cases and special orders, send, then place the order by hand with the supplier and enter their order number. Receiving with corrections, shortages and claims, invoice upload and checking, price alerts. Products and invoice lines can be uploaded from CSV, Excel or PDF. No supplier website is connected. See below. |
 | **Inspection** (module 7) | Managers and supervisors (in-house), owners, Corporate and its inspectors (staff see the actions given to them) | Monthly in-house inspections on a phone (Pass, Needs attention or Fail, photos, no score), Corporate's unannounced surprise inspections scored by area with grade bands, ready-made templates, corrective actions with before and after photos, rankings, trend charts and reports. Works without internet. See below. |
@@ -204,7 +204,8 @@ humidity sensors, or label printers: those optional parts of the SOP (sections 1
 left out on purpose.
 
 - **Set-up (managers).** List the **coolers and freezers** (single door, double door, line cooler,
-  chef base, walk-in cooler, chest freezer, walk-in freezer, or a custom type) and the **sanitizer
+  chef base, walk-in cooler, chest freezer, walk-in freezer, or a custom type), the **hot holding**
+  units (steam table or hot well, hot holding cabinet, heat lamp or hot pass, soup or sauce warmer), and the **sanitizer
   stations** (three-compartment sink, sanitizer bucket, dish machine) with the sanitizer used.
   Set the **three reading times** (Opening 8:00 AM, Middle of the day 2:00 PM and Closing 9:00 PM to
   start), the window to finish (30 minutes), and under **Duties** who takes each reading on each day
@@ -213,6 +214,8 @@ left out on purpose.
   **deactivated**, never deleted, so its history stays. Two active units never share a name.
 - **Ranges (the owner).** Coolers: Safe 0.0 to 3.9 °C, Warning at 4.0 °C (or below 0.0 °C), Danger
   above 4.0 °C. Freezers: Safe -18.0 °C or colder, Warning up to -15.0 °C, Danger above that.
+  Hot holding: Safe 60.0 °C or hotter, Danger below 60.0 °C (the owner can add a warning band, like
+  57.0 to 59.9 °C). Only food kept hot for service is logged, not cooking temperatures.
   Sanitizer: Safe 200 ppm or more, Warning 150 to 199, Danger below 150. The freezer range and the
   sanitizer warning band are the SOP's suggested starting points; the owner can change them per type
   of unit. Changing a station's safe level also needs the owner.

@@ -47,12 +47,20 @@ TYPES = {"single_door": ("Single door cooler", "cooler"),
          "chef_base": ("Chef base drawer", "cooler"),
          "walk_in_cooler": ("Walk-in cooler", "cooler"),
          "chest_freezer": ("Chest freezer", "freezer"),
-         "walk_in_freezer": ("Walk-in freezer", "freezer")}
-COLD = {"cooler": "Cooler", "freezer": "Freezer"}
+         "walk_in_freezer": ("Walk-in freezer", "freezer"),
+         # Hot holding (food kept hot for service; not cooking temperatures)
+         "steam_table": ("Steam table or hot well", "hot"),
+         "hot_cabinet": ("Hot holding cabinet", "hot"),
+         "heat_lamp": ("Heat lamp or hot pass", "hot"),
+         "soup_warmer": ("Soup or sauce warmer", "hot")}
+COLD = {"cooler": "Cooler", "freezer": "Freezer", "hot": "Hot holding"}
 # SOP 5: green from green_min (none: no lower limit) up to green_max; yellow up to yellow_max
 # and below green_min; red above yellow_max. All °C, one decimal.
 DEFAULT_RANGES = {"cooler": {"green_min": 0.0, "green_max": 3.9, "yellow_max": 4.0},
-                  "freezer": {"green_min": None, "green_max": -18.0, "yellow_max": -15.0}}
+                  "freezer": {"green_min": None, "green_max": -18.0, "yellow_max": -15.0},
+                  # Hot holding: safe at green_min or hotter; warning from yellow_min up to it;
+                  # danger below yellow_min. Food kept hot is held at 60 °C or hotter.
+                  "hot": {"green_min": 60.0, "yellow_min": 60.0}}
 STATION_KINDS = {"sink": "Three-compartment sink", "bucket": "Sanitizer bucket",
                  "spray": "Spray bottle", "dish_machine": "Dish machine", "other": "Other"}
 SAFE_PPM, WARN_PPM = 200, 150           # SOP 9: 200 ppm safe; 150 to below 200 yellow
@@ -131,11 +139,18 @@ def range_key(type_: str, cold: str) -> str:
 
 def limits_for(st: TlSettings, unit: TlUnit) -> dict:
     r = (st.ranges or {}).get(range_key(unit.type, unit.cold)) or DEFAULT_RANGES[unit.cold]
-    return {"kind": "temp", **r}
+    return {"kind": "hot" if unit.cold == "hot" else "temp", **r}
 
 
-def clean_range(raw: dict) -> dict:
+def clean_range(raw: dict, cold: str = "cooler") -> dict:
     """An owner's range, checked."""
+    if cold == "hot":
+        safe = parse_temp(raw.get("green_min"))
+        warn = raw.get("yellow_min")
+        warn = safe if warn in (None, "") else parse_temp(warn)
+        if warn > safe:
+            raise TlError("The warning limit must be at or below the lowest safe temperature")
+        return {"green_min": safe, "yellow_min": warn}
     def num(k, required=True):
         v = raw.get(k)
         if v in (None, "") and not required:
@@ -154,6 +169,10 @@ def range_text(lim: dict) -> str:
     if lim.get("kind") == "ppm":
         return (f"Safe {lim['safe']} ppm or higher; warning {lim['warn']} to below {lim['safe']} ppm; "
                 f"danger below {lim['warn']} ppm")
+    if lim.get("kind") == "hot":
+        lo, ye = lim["green_min"], lim.get("yellow_min", lim["green_min"])
+        warn = f"; warning {ye:.1f} to below {lo:.1f} °C" if ye < lo else ""
+        return f"Safe {lo:.1f} °C or hotter{warn}; danger below {ye:.1f} °C"
     lo, hi, ye = lim.get("green_min"), lim["green_max"], lim["yellow_max"]
     safe = f"{lo:.1f} to {hi:.1f} °C" if lo is not None else f"{hi:.1f} °C or colder"
     warn = f"above {hi:.1f} up to {ye:.1f} °C" + (f", or below {lo:.1f} °C" if lo is not None else "")
@@ -168,7 +187,7 @@ def parse_temp(v) -> float:
     if not re.fullmatch(r"[-+]?\d{1,3}(\.\d)?", s):
         raise TlError("Enter the temperature as a number with one decimal, like 3.5 or -18.0")
     f = round(float(s), 1)
-    if not -60 <= f <= 60:
+    if not -60 <= f <= 120:
         raise TlError("That temperature looks wrong: check it again")
     return f
 
@@ -186,6 +205,9 @@ def parse_ppm(v) -> float:
 def colour_of(value: float, lim: dict) -> str:
     if lim.get("kind") == "ppm":
         return "green" if value >= lim["safe"] else "yellow" if value >= lim["warn"] else "red"
+    if lim.get("kind") == "hot":
+        return ("green" if value >= lim["green_min"] else
+                "yellow" if value >= lim.get("yellow_min", lim["green_min"]) else "red")
     if value > lim["yellow_max"]:
         return "red"
     if value > lim["green_max"]:
@@ -361,6 +383,17 @@ def alert_reading(db: Session, loc: Location, x: TlReading) -> None:
          key=f"tl-reading:{x.id}", skip=x.by_id)
 
 
+HOT_TIP = ("Stir the food, check the lid and the heat, and take the reading again. Food below the safe "
+           "temperature is reheated or thrown out, as your food safety plan says.")
+
+
+def is_hot(db: Session, x: TlReading) -> bool:
+    if x.item != "unit":
+        return False
+    u = db.get(TlUnit, x.item_id)
+    return bool(u) and u.cold == "hot"
+
+
 # ----------------------------------------------------------------------------- repairs
 
 def to_photo(db: Session, f: TlFile, location_id: str) -> str | None:
@@ -382,7 +415,7 @@ def add_repair(db: Session, loc: Location, x: TlReading, by: User) -> RepairItem
                    what=f"{x.item_name}: {x.comment}"[:300],
                    note=f"Reading {show_value(x)} ({COLOURS[x.colour]}) on {x.day:%b %d} at {clock(loc, x.at)}.",
                    photos=photos, status="open", created_by=by.id, created_by_name=name_of(by),
-                   problem_type=REPAIR_KIND if x.item == "unit" else "Equipment repair",
+                   problem_type=REPAIR_KIND if x.item == "unit" and not is_hot(db, x) else "Equipment repair",
                    calls=[], fixed_photos=[], created_at=utcnow())
     db.add(r)
     db.flush()
@@ -422,6 +455,7 @@ def _rechecks(db: Session, loc: Location, now: datetime) -> None:
         x.recheck_reminded_at = now
         who = db.get(User, x.by_id) if x.by_id else None
         tip = ("Remix or adjust the sanitizer and test again." if x.item == "station" else
+               HOT_TIP if is_hot(db, x) else
                "Check the lid, door or drawer is fully closed and take the reading again.")
         tell(db, loc, [who] if who and who.active else managers_of(db, loc.id), "recheck",
              f"Re-check now: {x.item_name} was {show_value(x)} ({COLOURS[x.colour]}) at "

@@ -36,6 +36,7 @@ function tlColour(value, lim) {
   if (value === "" || value == null || Number.isNaN(Number(value)) || !lim) return "";
   const v = Number(value);
   if (lim.kind === "ppm") return v >= lim.safe ? "green" : v >= lim.warn ? "yellow" : "red";
+  if (lim.kind === "hot") return v >= lim.green_min ? "green" : v >= (lim.yellow_min ?? lim.green_min) ? "yellow" : "red";
   if (v > lim.yellow_max) return "red";
   if (v > lim.green_max) return "yellow";
   if (lim.green_min != null && v < lim.green_min) return "yellow";
@@ -44,6 +45,8 @@ function tlColour(value, lim) {
 const TL_DO = {
   unit: { yellow: "Check that the lid, door or drawer is fully closed and write a comment. Take the reading again in 30 minutes.",
     red: "Danger: write the action you took (adjusted the setting, moved the product, called for repair). The manager is told right away." },
+  hot: { yellow: "Stir the food, check the lid and the heat, and write a comment. Take the reading again in 30 minutes.",
+    red: "Danger: the food is below the safe hot holding temperature. Write what you did (reheated it or threw it out, as your food safety plan says; turned up the heat; called for repair). The manager is told right away." },
   station: { yellow: "Remix or adjust the sanitizer, test again, and write what you did.",
     red: "Danger: remix or adjust the sanitizer, test again, and write what you did. The manager is told." },
 };
@@ -135,7 +138,7 @@ function tlRechecks(list) {
 async function tlHome(body) {
   const h = TL.home;
   if (!h.set_up) {
-    body.innerHTML = `<div class="table-wrap"><div class="empty">${h.manages ? `Nothing to check yet. Add the coolers, freezers and sanitizer
+    body.innerHTML = `<div class="table-wrap"><div class="empty">${h.manages ? `Nothing to check yet. Add the coolers, freezers, hot holding and sanitizer
       stations in <a href="${tlHref("setup")}">Set-up</a>, then set the reading times and who does them.` : "The manager has not set up the coolers and freezers yet."}</div></div>`;
     return;
   }
@@ -232,7 +235,7 @@ function tlEntry(f, r, body, id) {
     const v = $("[name=value]", f).value.trim().replace(",", ".");
     const c = /^-?\d+(\.\d)?$/.test(v) ? tlColour(v, item.limits) : "";
     preview.innerHTML = c ? tlChip(c, TL.home.meta.colours[c]) : "";
-    const need = c && c !== "green" ? TL_DO[item.item][c] : r.late_now ? "This reading is late: write a comment on why." : "";
+    const need = c && c !== "green" ? TL_DO[item.limits?.kind === "hot" ? "hot" : item.item][c] : r.late_now ? "This reading is late: write a comment on why." : "";
     todo.textContent = need;
     todo.hidden = !need;
     if (need) more.open = true;
@@ -273,7 +276,7 @@ async function tlReading(body, id) {
         <button class="btn small ghost" id="tl-fix" type="button">Correct the value…</button></div>` : ""}</div>
     ${x.rechecks.length ? `<h2>Re-checks</h2>${x.rechecks.map((y) => `<div class="card">${line(y)}</div>`).join("")}` : ""}
     ${x.may_recheck ? `<form class="card" id="tl-again" novalidate><h2>Take it again</h2>
-      <p class="small muted">${x.recheck_now ? "" : `Due at ${esc(x.recheck_due)}. `}${esc(TL_DO[x.item][x.colour] || "")}</p>
+      <p class="small muted">${x.recheck_now ? "" : `Due at ${esc(x.recheck_due)}. `}${esc(TL_DO[x.hot ? "hot" : x.item][x.colour] || "")}</p>
       <div class="tl-input"><input name="value" inputmode="decimal" aria-label="New reading" autocomplete="off"><span class="tl-unit">${x.item === "unit" ? "°C" : "ppm"}</span></div>
       <label>Comment<textarea name="comment" rows="2" maxlength="2000"></textarea></label>
       <p class="error small" hidden></p><div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Save</button></div></form>` : ""}`;
@@ -317,10 +320,10 @@ async function tlSetup(body) {
   const used = new Set(units.filter((u) => u.active).map((u) => `${u.type}:${u.cold}`));
   const shownRanges = ranges.ranges.filter((x) => used.has(`${x.type}:${x.cold}`) || x.custom);
   body.innerHTML = `
-    <h2>Coolers and freezers</h2>
+    <h2>Coolers, freezers and hot holding</h2>
     <div class="actions"><button class="btn primary small" id="tl-add-unit">+ Add a unit</button><button class="btn small ghost" id="tl-add-type">+ Custom type</button></div>
     ${units.length ? `<div class="card bo-scroll"><table class="mk-list"><tbody>${units.map(unitRow).join("")}</tbody></table></div>`
-      : '<div class="table-wrap"><div class="empty">No units yet. Add each cooler and freezer with a name staff know, like Line Cooler 1.</div></div>'}
+      : '<div class="table-wrap"><div class="empty">No units yet. Add each cooler, freezer and hot holding unit with a name staff know, like Line Cooler 1 or Steam Table.</div></div>'}
     <p class="small muted">A unit removed or replaced is deactivated, not deleted, so its history stays on the record.</p>
 
     <h2>Temperature ranges</h2>
@@ -357,8 +360,9 @@ async function tlSetup(body) {
   const unitForm = (u) => ckForm(u ? `Edit ${u.name}` : "Add a unit", `
     <label class="span2">Name staff will recognise<input name="name" maxlength="160" required value="${esc(u?.name)}" placeholder="e.g. Line Cooler 1"></label>
     <label>Type<select name="type">${Object.entries(m.types).map(([k, v]) => `<option value="${esc(k)}" ${u?.type === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
-    <label>Cooler or freezer<select name="cold">${Object.entries(m.cold).map(([k, v]) => `<option value="${k}" ${u?.cold === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
-    <p class="span2 small muted">Cooler or freezer sets the temperature range used for the colours.</p>`, u ? "Save" : "Add", async (f) => {
+    <label>Cooler, freezer or hot holding<select name="cold">${Object.entries(m.cold).map(([k, v]) => `<option value="${k}" ${u?.cold === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+    <p class="span2 small muted">This sets the temperature range used for the colours. Hot holding is food kept hot for service
+      (steam table, hot holding cabinet, heat lamp, soup warmer): safe at 60 °C or hotter. Cooking temperatures are not logged here.</p>`, u ? "Save" : "Add", async (f) => {
     const b = { name: f.name.value.trim(), type: f.type.value, cold: f.cold.value };
     if (u) await tlPut(`units/${u.id}`, b); else await tlPost("units", b);
     reload();
@@ -377,7 +381,8 @@ async function tlSetup(body) {
         <span class="small muted">From the Cleaning Schedule: ${names.map(esc).join(", ")}</span>`);
     }
     const types = { single_door: "cooler", double_door: "cooler", line_cooler: "cooler", chef_base: "cooler",
-      walk_in_cooler: "cooler", chest_freezer: "freezer", walk_in_freezer: "freezer" };
+      walk_in_cooler: "cooler", chest_freezer: "freezer", walk_in_freezer: "freezer",
+      steam_table: "hot", hot_cabinet: "hot", heat_lamp: "hot", soup_warmer: "hot" };
     $("[name=type]", d).addEventListener("change", (e) => { if (types[e.target.value]) $("[name=cold]", d).value = types[e.target.value]; });
   });
   $("#tl-add-type", body).addEventListener("click", () => ckForm("Custom type", `<label class="span2">Type of unit<input name="name" maxlength="80" required placeholder="e.g. Bar fridge"></label>`,
@@ -391,6 +396,16 @@ async function tlSetup(body) {
   body.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => {
     const [type, cold] = b.dataset.range.split(":");
     const x = ranges.ranges.find((y) => y.type === type && y.cold === cold);
+    const f1 = (v) => (v == null ? "" : Number(v).toFixed(1));
+    if (cold === "hot") return ckForm(`Range: ${x.type_name} (hot holding)`, `
+      <label>Lowest safe °C<input name="green_min" inputmode="decimal" required value="${f1(x.green_min)}"></label>
+      <label>Warning down to °C <span class="opt">(same: no warning band)</span><input name="yellow_min" inputmode="decimal" value="${f1(x.yellow_min)}"></label>
+      <p class="span2 small muted">Green at the lowest safe temperature or hotter. Yellow from the warning limit up to it. Red below the warning limit.
+        The default: safe 60.0 °C or hotter, red below 60.0 °C.</p>
+      ${x.custom ? '<label class="check span2"><input type="checkbox" name="reset"> Go back to the default</label>' : ""}`, "Save", async (f) => {
+      await tlPut("ranges", { type, cold, green_min: f.green_min.value.trim(), yellow_min: f.yellow_min.value.trim(), reset: !!f.reset?.checked });
+      reload();
+    });
     const d = ckForm(`Range: ${x.type_name} (${x.cold_name.toLowerCase()})`, `
       <label>Lowest safe °C <span class="opt">(empty: no lower limit)</span><input name="green_min" inputmode="decimal" value="${x.green_min == null ? "" : Number(x.green_min).toFixed(1)}"></label>
       <label>Highest safe °C<input name="green_max" inputmode="decimal" required value="${x.green_max == null ? "" : Number(x.green_max).toFixed(1)}"></label>

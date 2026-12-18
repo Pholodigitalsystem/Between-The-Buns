@@ -200,9 +200,35 @@ const ICONS = {
   marketing: '<path d="M3 10v4a1 1 0 001 1h3l6 4V5L7 9H4a1 1 0 00-1 1zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/>',
   shift_log: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   inventory: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  board: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M9 9v10.5"/>',
 };
 const icon = (name, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.grid}</svg>`;
+
+/** The icon beside each page's title (module pages use their module's icon). */
+const PAGE_ICONS = { industries: "building", brands: "star", people: "people", activity: "pulse", account: "user",
+  "brand-look": "palette", duties: "board" };
+const pageIcon = (name) => PAGE_ICONS[name] || (ICONS[name.replace(/-/g, "_")] ? name.replace(/-/g, "_") : "");
+
+/** Puts the page's icon in front of its title. Pages redraw themselves (tabs, filters), so this runs
+ *  whenever the content changes. */
+function decorateTitle() {
+  if (!state.me) return;
+  const ic = pageIcon((location.hash.slice(1) || homeView()).split("/")[0]);
+  const head = document.querySelector("#content .page-head");
+  if (!ic || !head || head.querySelector(".ph-icon") || !head.querySelector("h1")) return;
+  head.classList.add("has-icon");
+  head.querySelector("h1").insertAdjacentHTML("beforebegin", `<span class="ph-icon">${icon(ic)}</span>`);
+}
+
+/** A brand's own colours and photo on one element (admin pages show many brands at once). */
+function lookStyle(b) {
+  const v = themeVars(b.colour, b.theme);
+  const accent = /^#[0-9a-f]{6}$/i.test(b.accent || "") ? b.accent : v["--bun"];
+  const cover = b.cover_url ? `url('${encodeURI(b.cover_url)}')` : "none";
+  return `--overlay-a:${v["--overlay-a"]};--overlay-b:${v["--overlay-b"]};--brown:${v["--brown"]};--accent:${accent};--cover:${cover}`;
+}
+const headFont = (b) => { const f = FONTS[b.font]; return f && b.font !== "standard" ? `font-family:${f.head || f.body}` : ""; };
 
 const initials = (name) => (name || "?").split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w))
   .filter((w, i, a) => a.length < 3 || !/^(the|of|and|&)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
@@ -386,6 +412,10 @@ async function start() {
   fillSelect($("#loc-form [name=province]"), state.options.provinces, (k, v) => `${v} (${k})`);
   fillSelect($("#loc-form [name=status]"), state.options.statuses);
   setIdentity();
+  if (!start.watching) {
+    start.watching = new MutationObserver(decorateTitle);
+    start.watching.observe($("#content"), { childList: true, subtree: true });
+  }
   $("#nav").innerHTML = NAV.filter((n) => (!n.admin || state.me.is_admin) && (!n.show || n.show()))
     .map((n) => `<a href="#${n.href ? n.href() : n.view}" data-view="${n.view}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`).join("");
   $("#login-view").hidden = true;
@@ -418,7 +448,10 @@ async function viewIndustries(box) {
   const list = await api(`/api/industries?archived=${f.archived}`);
   list.sort((a, b) => (b.task_management ? 1 : 0) - (a.task_management ? 1 : 0));  // Restaurants (Task Management) first
   const master = state.me.is_master;
+  const sum = (k) => list.reduce((t, i) => t + (i[k] || 0), 0);
   box.innerHTML = `
+    ${f.archived ? "" : adminHero([plural(list.length, "industry", "industries"), plural(sum("brands"), "brand", "brands"),
+      plural(sum("locations"), "location", "locations")])}
     <div class="page-head"><h1>${f.archived ? "Archived industries" : "Industries"}</h1><span class="grow"></span>
       ${master && !f.archived ? '<button id="add-industry" class="btn primary" type="button">+ Add industry</button>' : ""}</div>
     <div class="toolbar"><p class="muted grow">${master
@@ -428,6 +461,7 @@ async function viewIndustries(box) {
     ${list.length > 8 ? `<div class="toolbar"><input id="industry-search" type="search" placeholder="Search ${list.length} industries" aria-label="Search industries" value="${esc(f.q || "")}"></div>` : ""}
     ${list.length ? `<div class="brand-grid">${list.map((i) => `
       <div class="brand-card card industry-card" data-name="${esc(i.name.toLowerCase())}">
+        <span class="ind-ic">${icon(i.task_management ? "grid" : "building")}</span>
         <a class="grow" href="#brands/${esc(i.id)}"><h3>${esc(i.name)}</h3>
           <div class="muted small">${plural(i.brands, "brand", "brands")} · ${plural(i.locations, "location", "locations")}
             · ${plural(i.admins, "industry admin", "industry admins")}</div>
@@ -501,12 +535,18 @@ async function viewBrands(box, industryId = "") {
   const groups = industryId || one ? [[ind || industries[0] || null, brands]]
     : industries.map((i) => [i, brands.filter((b) => b.industry_id === i.id)]).filter(([, bs]) => bs.length);
   const card = (b) => `
-      <a class="brand-card card" href="#brand/${esc(b.id)}">
-        ${brandMark(b, "mark big")}
-        <div><h3>${esc(b.name)}</h3>
-          <div class="muted small">${plural(b.locations, "location", "locations")} · ${plural(b.people, "person", "people")}</div></div>
+      <a class="brand-card bc card" href="#brand/${esc(b.id)}" style="${esc(lookStyle(b))}">
+        <div class="bc-band"></div>
+        <div class="bc-body">${brandMark(b, "mark big bc-logo")}
+          <h3 style="${esc(headFont(b))}">${esc(b.name)}</h3>
+          ${b.tagline ? `<p class="bc-tag">${esc(b.tagline)}</p>` : ""}
+          <div class="bc-meta"><span>${icon("building")} ${plural(b.locations, "location", "locations")}</span>
+            <span>${icon("people")} ${plural(b.people, "person", "people")}</span></div></div>
       </a>`;
+  const home = !f.archived && !industryId && homeView() === "brands";
   box.innerHTML = `
+    ${home ? adminHero([plural(brands.length, "brand", "brands"), plural(brands.reduce((t, b) => t + b.locations, 0), "location", "locations"),
+      plural(brands.reduce((t, b) => t + b.people, 0), "person", "people")]) : ""}
     ${ind && !one ? `<div class="crumbs"><a href="#industries">Industries</a> › ${esc(ind.name)}</div>` : ""}
     <div class="page-head"><h1>${f.archived ? "Archived brands" : ind ? `${esc(ind.name)}: brands` : "Brands"}</h1><span class="grow"></span>
       ${industries.length > 1 ? `<select id="brand-industry" aria-label="Industry"><option value="">Every industry</option>
@@ -563,11 +603,15 @@ async function viewBrand(box, brandId, tab = "locations") {
     ${state.me.role === "brand_admin" ? "" : `<div class="crumbs">${state.me.is_master
       ? `<a href="#industries">Industries</a> › <a href="#brands/${esc(b.industry_id)}">${esc(b.industry_name)}</a>`
       : `<a href="#brands">${esc(b.industry_name || "Brands")}</a>`} › ${esc(b.name)}</div>`}
-    <div class="brand-head">${brandMark(b, "mark big")}
-      <div class="grow"><h1>${esc(b.name)}</h1>
-        <div class="muted small">${b.industry_name ? `${esc(b.industry_name)} · ` : ""}${plural(b.locations, "location", "locations")} · ${plural(b.people, "person", "people")}
-          ${b.archived ? ' · <span class="badge off">Archived</span>' : ""}</div></div>
-      <button id="edit-brand" class="btn ghost" type="button">Edit brand</button></div>
+    <section class="hero card brand-hero ${b.cover_url ? "has-cover" : ""}" style="${esc(lookStyle(b))}">
+      <div class="hero-mark">${brandMark(b, "mark hero-logo")}</div>
+      <div class="hero-text">${b.industry_name ? `<p class="hero-hi">${esc(b.industry_name)}</p>` : ""}
+        <h1 style="${esc(headFont(b))}">${esc(b.name)}</h1>
+        ${b.tagline ? `<p class="hero-tag" style="${esc(headFont(b))}">${esc(b.tagline)}</p>` : ""}
+        <div class="chips"><span class="chip">${plural(b.locations, "location", "locations")}</span>
+          <span class="chip">${plural(b.people, "person", "people")}</span>
+          ${b.archived ? '<span class="chip">Archived</span>' : ""}</div></div>
+      <button id="edit-brand" class="btn ghost small hero-act" type="button">Edit brand</button></section>
     ${b.archived ? `<div class="note warn">This brand is archived: its people cannot sign in and its locations are
       hidden. ${canFound() ? '<button id="restore-brand" class="btn small primary" type="button">Restore</button>' : ""}</div>` : ""}
     <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, v]) =>
@@ -1029,11 +1073,28 @@ async function viewTaskManagement(box, brandId = "") {
 }
 
 /** The top of a brand person's home page: a greeting, the date, their locations and the brand. */
+function greeting() {
+  const h = new Date().getHours();
+  return { hi: h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening",
+    day: new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }),
+    first: (state.me.name || "").split(/\s+/)[0] };
+}
+
+/** The top of an admin's home page: a greeting and what they look after. */
+function adminHero(chips) {
+  const { hi, day, first } = greeting();
+  return `<section class="hero card admin-hero">
+    <div class="hero-mark"><img src="/icon.svg" alt="" class="hero-logo"></div>
+    <div class="hero-text"><p class="hero-hi">${esc(hi)}${first ? "," : ""}</p><h1>${esc(first || "Welcome")}</h1>
+      <p class="hero-tag">${esc(state.platform)} · ${esc(state.me.role_name || "Admin")}</p>
+      <p class="hero-day">${esc(day)}</p>
+      <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div></div>
+  </section>`;
+}
+
 function homeHero() {
-  const me = state.me, b = me.brand, h = new Date().getHours();
-  const hi = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-  const day = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  const first = (me.name || "").split(/\s+/)[0];
+  const me = state.me, b = me.brand;
+  const { hi, day, first } = greeting();
   return `<section class="hero card ${b?.cover_url ? "has-cover" : ""}">
     ${b ? `<div class="hero-mark">${brandMark(b, "mark hero-logo")}</div>` : ""}
     <div class="hero-text"><p class="hero-hi">${esc(hi)}${first ? "," : ""}</p><h1>${esc(first || "Welcome")}</h1>

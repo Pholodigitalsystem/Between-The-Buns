@@ -97,6 +97,11 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
 - **On a computer** the menu is down the left side, with the logo at the top and the person's name
   and Sign out at the bottom. **On a phone** the menu is a bar at the bottom of the screen.
 - **Browser tab:** shows the brand's logo (or its initials in the brand colour).
+- **Every page** has the same kind of title: the module's icon, its name, then its location picker.
+  Empty lists and modules that are not turned on show a short message with an icon.
+- **Admin pages:** the admin's home page opens with a welcome banner (what they look after). Each brand
+  on the Brands page, and the top of each brand's page, shows that brand's own photo, colours, logo,
+  font and tagline.
 - **Sign-in page:** a device shows the logo, name, colour, cover photo and tagline of the brand last
   signed in on it (on a computer the photo fills the left half),
   with "Another brand?" to go back to the plain sign-in.

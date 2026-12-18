@@ -103,6 +103,8 @@ def brand_out(db: Session, b: Brand) -> dict:
             "industry_id": b.industry_id, "industry_name": ind.name if ind else "",
             "archived": b.archived, "logo_url": logo_url(b), "locations": locs, "people": people,
             "full_package": bool(b.full_package),
+            # the rest of its look, so admin pages can show each brand in its own colours and photo
+            "font": b.font or "standard", "accent": b.accent or "", "tagline": b.tagline or "", "cover_url": cover_url(b),
             # Task Management (the 14 modules) is part of the Restaurants industry only
             "task_management": bool(ind and ind.task_management),
             "created_at": b.created_at}

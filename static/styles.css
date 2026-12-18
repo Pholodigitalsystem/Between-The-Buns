@@ -1584,3 +1584,85 @@ img.hero-logo.logo-img { background: #fff; border: 0; padding: 6px; }
   .hero-logo { width: 54px; height: 54px; font-size: 18px; border-radius: 14px; }
   .hero-text h1 { font-size: 24px; }
 }
+
+/* ---------- One polished look for every page ---------- */
+/* page titles: the page's icon, the title, then its controls */
+.page-head { gap: 12px 14px; margin-bottom: 18px; }
+.page-head h1 { font-size: 26px; letter-spacing: -.015em; }
+.ph-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 13px;
+  background: var(--tint); color: var(--bun); box-shadow: inset 0 0 0 1px var(--tint-2); }
+.ph-icon .ic { width: 23px; height: 23px; }
+.page-head select { width: auto; max-width: 100%; min-height: 38px; }
+.crumbs { font-size: 13px; margin-bottom: 10px; }
+.crumbs a { color: var(--bun); }
+/* links that are cards or tiles: no underlines */
+a.card, a.stat, a.module, a.tile { text-decoration: none; color: inherit; }
+a.module.card { transition: border-color .15s, transform .15s, box-shadow .15s; }
+a.module.card:hover { border-color: var(--bun); transform: translateY(-1px); box-shadow: 0 8px 22px rgba(0, 0, 0, .08); }
+a.module.card h3 { color: var(--brown); margin: 0; }
+/* number tiles */
+.stats { gap: 12px; margin-bottom: 18px; }
+.stat { padding: 12px 16px; min-width: 132px; border-radius: var(--radius); box-shadow: var(--shadow); }
+.stat b { font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+a.stat { transition: border-color .15s, transform .15s; }
+a.stat:hover { border-color: var(--bun); transform: translateY(-1px); }
+/* "nothing here yet" and "not turned on" panels */
+div.empty { padding: 40px 24px; font-size: 15px; line-height: 1.5; }
+div.empty::before { content: ""; display: block; margin: 0 auto 12px; width: 52px; height: 52px; border-radius: 16px;
+  background: var(--tint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8794' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l2.5-7h11L20 13v5a1 1 0 01-1 1H5a1 1 0 01-1-1z'/%3E%3Cpath d='M4 13h4.5l1 2h5l1-2H20'/%3E%3C/svg%3E") center / 26px no-repeat; }
+/* tables */
+th { background: var(--cream); color: var(--muted); font-size: 12px; letter-spacing: .05em; padding: 10px 14px;
+  border-bottom: 1px solid var(--line); }
+td { padding: 12px 14px; }
+tbody tr { transition: background .12s; }
+tbody tr:hover td { background: color-mix(in srgb, var(--tint) 45%, transparent); }
+/* tabs */
+.tabs { gap: 2px; margin-bottom: 18px; border-bottom-width: 1px; }
+.tabs a { padding: 10px 14px; border-radius: 8px 8px 0 0; margin-bottom: -1px; transition: color .12s, background .12s; }
+.tabs a:hover { color: var(--brown); background: color-mix(in srgb, var(--tint) 60%, transparent); }
+.tabs a.active { color: var(--bun); }
+/* cards and panels */
+.card { border-color: color-mix(in srgb, var(--line) 75%, transparent); }
+.panel > h2, .card > h2 { color: var(--brown); }
+.toolbar { margin-bottom: 18px; }
+
+/* admin home banner (the platform's colours) */
+.admin-hero .hero-logo { background: #fff; padding: 8px; }
+
+/* brand cards: each brand in its own colours and photo */
+.brand-grid { gap: 16px; }
+.brand-card.bc { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden;
+  transition: transform .15s, box-shadow .15s, border-color .15s; }
+.brand-card.bc:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(0, 0, 0, .1); }
+.bc-band { height: 92px; position: relative; overflow: hidden;
+  background: linear-gradient(120deg, var(--overlay-a), var(--overlay-b)), var(--cover) center / cover no-repeat, var(--brown); }
+.bc-band::after { content: ""; position: absolute; right: -40px; top: -60px; width: 160px; height: 160px; border-radius: 50%;
+  background: var(--accent); opacity: .3; }
+.bc-body { padding: 0 18px 16px; }
+.bc-logo { margin-top: -30px; position: relative; width: 62px; height: 62px; border-radius: 16px; font-size: 21px;
+  border: 3px solid var(--paper); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
+img.bc-logo { background: #fff; padding: 4px; }
+.brand-card.bc h3 { margin: 10px 0 2px; font-size: 19px; color: var(--brown); }
+.bc-tag { margin: 0 0 6px; color: var(--muted); font-style: italic; font-size: 14px; }
+.bc-meta { display: flex; gap: 16px; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.bc-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.bc-meta .ic { width: 15px; height: 15px; }
+.group-head { margin-top: 22px; }
+
+/* a brand's page: its banner in its own look */
+.brand-hero { margin-bottom: 16px; }
+
+/* industries */
+.industry-card { gap: 12px; }
+.ind-ic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px;
+  background: var(--tint); color: var(--bun); }
+.ind-ic .ic { width: 21px; height: 21px; }
+.industry-card h3 { color: var(--brown); }
+.industry-card a { text-decoration: none; color: inherit; }
+
+@media (max-width: 760px) {
+  .page-head h1 { font-size: 22px; }
+  .ph-icon { width: 38px; height: 38px; border-radius: 11px; }
+  .ph-icon .ic { width: 20px; height: 20px; }
+  .stat { min-width: 0; flex: 1 1 40%; }
+}

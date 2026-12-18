@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import admin_brand_ids, admin_of_brand, current_admin, is_master
+from ..deps import admin_brand_ids, admin_of_brand, current_admin, current_user, is_master
 from ..models import Brand, Industry, Location, LocationModule, User, utcnow
 
 router = APIRouter(prefix="/api/brands", tags=["brands"])
@@ -20,14 +20,30 @@ router = APIRouter(prefix="/api/brands", tags=["brands"])
 LOGO_TYPES = {"image/png", "image/jpeg", "image/webp"}  # no SVG: it can carry scripts
 MAX_LOGO_BYTES = 400_000
 COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+# How the brand's portal looks; the colours and shapes are set in static/app.js (THEMES).
+THEMES = {"classic": "Classic", "fresh": "Fresh", "bold": "Bold", "soft": "Soft", "sharp": "Sharp"}
+
+
+def _theme(v):
+    if v is None:
+        return v
+    if v not in THEMES:
+        raise ValueError("Choose one of the themes")
+    return v
 
 
 class BrandIn(BaseModel):
     name: str
     industry_id: str | None = None
     colour: str = "#e8a317"
+    theme: str | None = None          # None: leave as it is (a new brand gets Classic)
     notes: str = ""
     full_package: bool | None = None  # None: leave as it is
+
+    @field_validator("theme")
+    @classmethod
+    def _t(cls, v):
+        return _theme(v)
 
     @field_validator("name")
     @classmethod
@@ -68,7 +84,7 @@ def brand_out(db: Session, b: Brand) -> dict:
                      .where(Location.brand_id == b.id, Location.archived.is_(False)))
     people = db.scalar(select(func.count()).select_from(User).where(User.brand_id == b.id))
     ind = db.get(Industry, b.industry_id) if b.industry_id else None
-    return {"id": b.id, "name": b.name, "colour": b.colour, "notes": b.notes,
+    return {"id": b.id, "name": b.name, "colour": b.colour, "theme": b.theme or "classic", "notes": b.notes,
             "industry_id": b.industry_id, "industry_name": ind.name if ind else "",
             "archived": b.archived, "logo_url": logo_url(b), "locations": locs, "people": people,
             "full_package": bool(b.full_package),
@@ -142,7 +158,8 @@ def create_brand(body: BrandIn, admin: User = Depends(current_admin), db: Sessio
         raise HTTPException(403, "Only the master admin or an industry admin adds brands")
     _check_duplicate(db, body.name)
     data = body.model_dump()
-    data.update(full_package=bool(body.full_package), industry_id=_industry_for(db, admin, body.industry_id))
+    data.update(full_package=bool(body.full_package), industry_id=_industry_for(db, admin, body.industry_id),
+                theme=body.theme or "classic")
     b = Brand(**data)
     db.add(b)
     db.flush()
@@ -161,7 +178,7 @@ def update_brand(brand_id: str, body: BrandIn, admin: User = Depends(current_adm
                  db: Session = Depends(get_db)):
     b = my_brand(db, admin, brand_id)
     _check_duplicate(db, body.name, b.id)
-    old = {"name": b.name, "colour": b.colour, "notes": b.notes,
+    old = {"name": b.name, "colour": b.colour, "theme": b.theme or "classic", "notes": b.notes,
            "full_package": bool(b.full_package), "industry_id": b.industry_id}
     new = {k: v for k, v in body.model_dump().items() if v is not None}
     if "industry_id" in new and new["industry_id"] != b.industry_id:
@@ -199,12 +216,9 @@ def _keep_task_management(db: Session, b: Brand, industry_id: str) -> None:
                                  "It cannot be moved to another industry.")
 
 
-@router.put("/{brand_id}/logo")
-def set_logo(brand_id: str, body: LogoIn, admin: User = Depends(current_admin),
-             db: Session = Depends(get_db)):
-    b = my_brand(db, admin, brand_id)
+def read_logo(data_url: str) -> tuple[bytes, str]:
     try:
-        head, b64 = body.data_url.split(",", 1)
+        head, b64 = data_url.split(",", 1)
         ctype = head.removeprefix("data:").split(";")[0]
         raw = base64.b64decode(b64, validate=True)
     except (ValueError, binascii.Error):
@@ -213,6 +227,14 @@ def set_logo(brand_id: str, body: LogoIn, admin: User = Depends(current_admin),
         raise HTTPException(422, "Use a PNG, JPEG or WebP picture for the logo")
     if len(raw) > MAX_LOGO_BYTES:
         raise HTTPException(413, "The logo is too large")
+    return raw, ctype
+
+
+@router.put("/{brand_id}/logo")
+def set_logo(brand_id: str, body: LogoIn, admin: User = Depends(current_admin),
+             db: Session = Depends(get_db)):
+    b = my_brand(db, admin, brand_id)
+    raw, ctype = read_logo(body.data_url)
     b.logo, b.logo_type, b.updated_at = raw, ctype, utcnow()
     audit(db, admin, "update", "brand", b.id, f"New logo for {b.name}")
     db.commit()
@@ -259,3 +281,74 @@ def restore_brand(brand_id: str, admin: User = Depends(current_admin), db: Sessi
     audit(db, admin, "restore", "brand", b.id, f"Restored the brand {b.name}")
     db.commit()
     return brand_out(db, b)
+
+
+# ----------------------------------------------------------------------------- the brand's own look
+# A brand's owner sets its logo, colour and theme from the brand's portal (admins use the routes above).
+look_router = APIRouter(prefix="/api/brand-look", tags=["brands"])
+
+
+class LookIn(BaseModel):
+    colour: str
+    theme: str
+
+    @field_validator("colour")
+    @classmethod
+    def _colour(cls, v):
+        if not COLOUR_RE.match(v or ""):
+            raise ValueError("Choose a colour")
+        return v.lower()
+
+    @field_validator("theme")
+    @classmethod
+    def _t(cls, v):
+        return _theme(v)
+
+
+def _own_brand(db: Session, user: User) -> Brand:
+    if user.role != "owner" or not user.brand_id:
+        raise HTTPException(403, "Only the brand's owner changes how its portal looks")
+    return get_brand(db, user.brand_id, open_only=True)
+
+
+def _look_out(b: Brand) -> dict:
+    return {"id": b.id, "name": b.name, "colour": b.colour, "theme": b.theme or "classic",
+            "logo_url": logo_url(b), "themes": THEMES}
+
+
+@look_router.get("")
+def read_look(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _look_out(_own_brand(db, user))
+
+
+@look_router.put("")
+def save_look(body: LookIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = _own_brand(db, user)
+    old = {"colour": b.colour, "theme": b.theme or "classic"}
+    new = {"colour": body.colour, "theme": body.theme}
+    changed = [k for k in new if new[k] != old[k]]
+    if changed:
+        b.colour, b.theme, b.updated_at = body.colour, body.theme, utcnow()
+        audit(db, user, "update", "brand", b.id, f"Changed the look of {b.name}: " + " and ".join(changed),
+              old={k: old[k] for k in changed}, new={k: new[k] for k in changed})
+        db.commit()
+    return _look_out(b)
+
+
+@look_router.put("/logo")
+def save_look_logo(body: LogoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = _own_brand(db, user)
+    b.logo, b.logo_type = read_logo(body.data_url)
+    b.updated_at = utcnow()
+    audit(db, user, "update", "brand", b.id, f"New logo for {b.name}")
+    db.commit()
+    return _look_out(b)
+
+
+@look_router.delete("/logo")
+def remove_look_logo(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = _own_brand(db, user)
+    b.logo, b.logo_type, b.updated_at = None, None, utcnow()
+    audit(db, user, "update", "brand", b.id, f"Removed the logo of {b.name}")
+    db.commit()
+    return _look_out(b)

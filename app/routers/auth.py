@@ -42,7 +42,7 @@ def me_out(db: Session, a: User) -> dict:
             "role_name": ROLES.get(role, role), "is_admin": is_admin(a), "is_master": is_master(a),
             "industry": {"id": ind.id, "name": ind.name} if ind else None,
             "can_manage": can_manage(a), "platform": PLATFORM_NAME, "idle_minutes": IDLE_MINUTES,
-            "brand": {"id": brand.id, "name": brand.name, "colour": brand.colour,
+            "brand": {"id": brand.id, "name": brand.name, "colour": brand.colour, "theme": brand.theme or "classic",
                       "logo_url": logo_url(brand)} if brand else None,
             "locations": [{"id": l.id, "name": l.name, "city": l.city,
                            "modules": [m["key"] for m in ALL_MODULES if l.id in on.get(m["key"], ())]}

@@ -15,7 +15,7 @@
   <main id="login-view" class="login" hidden>
     <form id="login-form" class="card login-card" autocomplete="on">
       <div class="brand-block">
-        <img src="/icon.svg" alt="" class="logo-lg">
+        <div class="login-mark"><img src="/icon.svg" alt="" class="logo-lg"></div>
         <h1 id="platform-name">Digital System</h1>
         <p class="muted">Sign in with the email and password you were given</p>
       </div>
@@ -28,6 +28,8 @@
       <p id="login-error" class="error" hidden></p>
       <button class="btn primary wide" type="submit">Sign in</button>
       <button id="login-emergency" class="btn ghost wide ec-login-btn" type="button">🚨 Emergency steps</button>
+      <p class="login-foot small muted"><span id="login-powered" hidden>Powered by Digital System · </span>
+        <button id="login-other" class="linkish" type="button" hidden>Another brand?</button></p>
     </form>
   </main>
 

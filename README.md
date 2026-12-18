@@ -6,9 +6,9 @@ Retail Stores and more, and any you add), each with its own **brands**, and each
 built the same way as the Restaurant System (Python with FastAPI, and a PostgreSQL database on
 Vercel), but it is a separate app with its own data.
 
-The sign-in page and the admin pages show the platform (**Digital System**, in blue).
-A brand's name, logo and colour only appear **after one of that brand's people signs in**, and
-they only see their own brand's locations.
+The admin pages show the platform (**Digital System**, in blue). A brand's name, logo, colour and
+theme appear **after one of that brand's people signs in** (and on that device's sign-in page
+afterwards), and they only see their own brand's locations.
 
 ## What it does now
 
@@ -78,6 +78,22 @@ with a green **Task Management** badge). Each Restaurants brand has a **Task Man
 
 Brands in other industries have no Task Management tab. Staff, managers and owners see
 **My modules** in the top menu: only the modules turned on at their own locations.
+
+### Brand look and the portal's design
+- **Themes:** every brand's portal has its colour and one of five themes: **Classic** (deep header in
+  the brand colour), **Fresh** (white header with a colour line), **Bold** (dark header), **Soft**
+  (gentle tints, round shapes) and **Sharp** (header in the brand colour, square corners).
+- **The brand's owner** opens **Brand look** (in the menu, on the home page and under My account) to
+  upload the logo (PNG, JPEG or WebP; drag and drop works), pick a colour (colours taken from the
+  logo are suggested, plus a palette and any colour of their own) and pick a theme. The whole page
+  shows the choice at once; the team sees it only after **Save the look**. Leaving without saving
+  puts the saved look back. Every change is in the Activity log. Managers and staff cannot change it.
+- Admins set the same things (logo, colour, theme) when they add or edit a brand.
+- **Home page:** a greeting with the date, the brand and the person's locations, and each module as
+  a big tile with its own icon.
+- **On a phone** the menu is a bar at the bottom of the screen.
+- **Sign-in page:** a device shows the logo, name and colour of the brand last signed in on it,
+  with "Another brand?" to go back to the plain sign-in.
 
 ### Roles
 | Role | Belongs to | Sees | Can |

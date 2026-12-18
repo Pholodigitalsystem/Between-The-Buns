@@ -59,6 +59,7 @@ class Brand(Base):
     industry_id: Mapped[Optional[str]] = mapped_column(ForeignKey("industries.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120), unique=True)
     colour: Mapped[str] = mapped_column(String(7), default="#e8a317")
+    theme: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="classic")  # THEMES in brands.py; empty: Classic
     logo: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
     logo_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")

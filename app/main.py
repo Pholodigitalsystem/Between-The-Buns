@@ -154,7 +154,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
 app.add_api_route("/api/tick", checklist.tick, methods=["GET", "POST"], include_in_schema=False)
-for r in (auth.router, industries.router, brands.router, locations.router, people.router, task_management.router,
+for r in (auth.router, industries.router, brands.router, brands.look_router, locations.router, people.router, task_management.router,
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
           manuals.router, checklist.router, shift_log.router, branding.router, marketing.router,
           inspection.router, cleaning.router, temperature_router.router,

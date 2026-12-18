@@ -77,26 +77,97 @@ function fillSelect(sel, obj, label = (k, v) => v) {
 }
 
 /* ---------- Look: platform blue for admins, the brand's colour and logo for its people ---------- */
-function applyTheme(hex) {
-  const n = parseInt((hex || PLATFORM_COLOUR).slice(1), 16);
+/* Themes: how a brand's portal looks. The colour comes from the brand; a theme sets the header,
+   the page background, the corners and the shadows. The names match THEMES in app/routers/brands.py. */
+const THEMES = {
+  classic: { name: "Classic", about: "Deep header in your colour" },
+  fresh: { name: "Fresh", about: "White header with a colour line" },
+  bold: { name: "Bold", about: "Dark header, strong contrast" },
+  soft: { name: "Soft", about: "Gentle tints and round shapes" },
+  sharp: { name: "Sharp", about: "Colour header, square corners" },
+};
+
+/** The CSS settings for a colour and a theme. */
+function themeVars(hex, theme = "classic") {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) hex = PLATFORM_COLOUR;
+  const n = parseInt(hex.slice(1), 16);
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   const hx = (v) => "#" + v.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
   const mix = (t, base = c) => base.map((x) => x + (255 - x) * t);
   const toward = (a, g, t) => a.map((x) => x + (g - x) * t);
   const shade = (f) => hx(c.map((x) => x * f));
   const lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
-  const set = (k, v) => document.documentElement.style.setProperty(k, v);
-  set("--bun", hx(c));
-  set("--bun-dark", shade(0.8));
-  set("--on-bun", lum > 0.6 ? shade(0.3) : "#ffffff");
-  set("--brown", shade(lum > 0.5 ? 0.32 : 0.55));
-  set("--brown-2", shade(lum > 0.5 ? 0.45 : 0.7));
-  set("--cream", hx(mix(0.95)));
-  set("--tint", hx(mix(0.9)));
-  set("--tint-2", hx(mix(0.8)));
-  set("--line", hx(toward(mix(0.8), 221, 0.5)));
-  set("--input-line", hx(toward(mix(0.6), 200, 0.5)));
+  const onBun = lum > 0.6 ? shade(0.3) : "#ffffff";
+  const brown = shade(lum > 0.5 ? 0.32 : 0.55);
+  const v = {
+    "--bun": hx(c), "--bun-dark": shade(0.8), "--on-bun": onBun, "--brown": brown,
+    "--brown-2": shade(lum > 0.5 ? 0.45 : 0.7), "--cream": hx(mix(0.95)), "--tint": hx(mix(0.9)),
+    "--tint-2": hx(mix(0.8)), "--line": hx(toward(mix(0.8), 221, 0.5)), "--input-line": hx(toward(mix(0.6), 200, 0.5)),
+    "--radius": "12px", "--r-btn": "10px", "--r-in": "9px",
+    "--shadow": "0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05)",
+    "--top-bg": brown, "--top-fg": "#ffffff", "--top-dim": "rgba(255,255,255,.86)", "--top-hover": "rgba(255,255,255,.1)",
+    "--top-line": "transparent", "--top-btn-line": "rgba(255,255,255,.3)", "--nav-on-bg": hx(c), "--nav-on-fg": onBun,
+  };
+  if (theme === "fresh") {
+    Object.assign(v, { "--top-bg": "#ffffff", "--top-fg": brown, "--top-dim": "#4b5563", "--top-hover": hx(mix(0.92)),
+      "--top-line": hx(c), "--top-btn-line": hx(toward(mix(0.8), 221, 0.5)), "--nav-on-bg": hx(mix(0.85)), "--nav-on-fg": brown,
+      "--cream": "#f6f7f9", "--radius": "14px", "--shadow": "0 1px 2px rgba(16,24,40,.05), 0 6px 18px rgba(16,24,40,.06)" });
+  } else if (theme === "bold") {
+    Object.assign(v, { "--top-bg": "#16181b", "--brown": "#16181b", "--brown-2": "#2b3036", "--cream": "#f1f2f4",
+      "--tint": "#e6e8eb", "--tint-2": "#d3d7dc", "--line": "#d6d9dd", "--radius": "10px", "--r-btn": "8px", "--r-in": "8px",
+      "--shadow": "0 1px 2px rgba(0,0,0,.08), 0 6px 16px rgba(0,0,0,.08)" });
+  } else if (theme === "soft") {
+    Object.assign(v, { "--top-bg": hx(mix(0.84)), "--top-fg": brown, "--top-dim": shade(lum > 0.5 ? 0.45 : 0.7),
+      "--top-hover": "rgba(255,255,255,.5)", "--top-btn-line": hx(mix(0.6)), "--nav-on-bg": "#ffffff", "--nav-on-fg": brown,
+      "--cream": hx(mix(0.965)), "--radius": "20px", "--r-btn": "999px", "--r-in": "14px",
+      "--shadow": "0 2px 6px rgba(0,0,0,.04), 0 10px 24px rgba(0,0,0,.05)" });
+  } else if (theme === "sharp") {
+    const light = onBun !== "#ffffff";
+    Object.assign(v, { "--top-bg": hx(c), "--top-fg": onBun, "--top-dim": light ? shade(0.35) : "rgba(255,255,255,.9)",
+      "--top-hover": light ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.14)",
+      "--top-btn-line": light ? "rgba(0,0,0,.25)" : "rgba(255,255,255,.4)",
+      "--nav-on-bg": light ? "rgba(0,0,0,.14)" : "rgba(255,255,255,.22)", "--nav-on-fg": onBun,
+      "--cream": "#f5f6f7", "--radius": "4px", "--r-btn": "4px", "--r-in": "3px", "--shadow": "none" });
+  }
+  return v;
 }
+
+function applyTheme(hex, theme = "classic") {
+  if (!THEMES[theme]) theme = "classic";
+  const v = themeVars(hex, theme), root = document.documentElement;
+  for (const [k, x] of Object.entries(v)) root.style.setProperty(k, x);
+  root.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", v["--top-bg"]);
+}
+
+/* Line icons (24 x 24, drawn with the text colour) for the menu and the modules. */
+const ICONS = {
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  building: '<path d="M3 21h18M5 21V8l6-4v17M11 21V10l8 3v8"/><path d="M8 11v.01M8 15v.01M15 15v.01M15 18v.01"/>',
+  star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.9-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.6c2 .7 3.5 2.4 3.5 5.4"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  palette: '<path d="M12 3a9 9 0 100 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0021 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>',
+  checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>',
+  cleaning: '<path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M19 15l.8 1.7 1.7.8-1.7.8L19 20l-.8-1.7-1.7-.8 1.7-.8zM5 16l.6 1.4L7 18l-1.4.6L5 20l-.6-1.4L3 18l1.4-.6z"/>',
+  prep_count: '<path d="M7 18h10v3H7zM7 18v-5a4 4 0 01-.5-7.9A5 5 0 0112 3a5 5 0 015.5 2.1A4 4 0 0117 13v5"/>',
+  temperature_log: '<path d="M14 14.8V5a2 2 0 00-4 0v9.8a4 4 0 104 0z"/><path d="M12 9v7"/>',
+  cash_out: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+  order_sheet: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h3l2.4 11.2a1.5 1.5 0 001.5 1.2h8.4a1.5 1.5 0 001.5-1.1L21 8H6.6"/>',
+  inspection: '<circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-4.9-4.9M8.5 11l1.8 1.8 3.2-3.3"/>',
+  compliance: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 13l2 2 4-4"/>',
+  emergency_contacts: '<path d="M5 4h3.5l1.5 4.5-2 1.3a11 11 0 006.2 6.2l1.3-2 4.5 1.5V19a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>',
+  login_vault: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3M12 15v2"/>',
+  manuals: '<path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5z"/><path d="M4 20.5A2.5 2.5 0 016.5 18H20v3H6.5A2.5 2.5 0 014 20.5zM8 7h8"/>',
+  branding_orders: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>',
+  marketing: '<path d="M3 10v4a1 1 0 001 1h3l6 4V5L7 9H4a1 1 0 00-1 1zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/>',
+  shift_log: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  inventory: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+};
+const icon = (name, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.grid}</svg>`;
 
 const initials = (name) => (name || "?").split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w))
   .filter((w, i, a) => a.length < 3 || !/^(the|of|and|&)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
@@ -118,22 +189,41 @@ function brandMark(b, cls = "mark") {
 
 function setIdentity() {
   const b = state.me?.brand;
-  applyTheme(b ? b.colour : PLATFORM_COLOUR);
+  applyTheme(b ? b.colour : PLATFORM_COLOUR, b?.theme);
+  // The sign-in page on this device shows the brand next time (a logo and a colour are not secret).
+  if (b) localStorage.setItem("rds_look", JSON.stringify({ name: b.name, colour: b.colour, theme: b.theme, logo_url: b.logo_url }));
+  else localStorage.removeItem("rds_look");
   $("#identity").innerHTML = b ? `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`
     : `<img src="/icon.svg" alt="" class="logo"><span>${esc(state.platform)}</span>`;
   document.title = b ? b.name : state.platform;
 }
 
 /* ---------- Sign in / out ---------- */
+function savedLook() {
+  try { return JSON.parse(localStorage.getItem("rds_look") || "null"); } catch (_) { return null; }
+}
+
+/** The sign-in card shows the brand last used on this device, or the platform. */
+function loginLook() {
+  const look = savedLook(), block = $("#login-view .brand-block");
+  applyTheme(look ? look.colour : PLATFORM_COLOUR, look?.theme);
+  block.querySelector(".login-mark").innerHTML = look ? brandMark(look, "logo-lg mark") : '<img src="/icon.svg" alt="" class="logo-lg">';
+  $("#platform-name").textContent = look ? look.name : state.platform;
+  $("#login-powered").hidden = !look;
+  $("#login-other").hidden = !look;
+  $(".login-foot").hidden = !look;
+}
+$("#login-other").addEventListener("click", () => { localStorage.removeItem("rds_look"); loginLook(); });
+
 async function showLogin() {
-  applyTheme(PLATFORM_COLOUR);
+  loginLook();
   $("#app-view").hidden = true;
   $("#login-view").hidden = false;
   const note = $("#setup-note");
   note.innerHTML = note.dataset.text || (note.dataset.text = note.innerHTML);
   try {
     const h = await fetch("/api/health").then((r) => r.json());
-    if (h.platform) { state.platform = h.platform; $("#platform-name").textContent = h.platform; document.title = h.platform; }
+    if (h.platform) { state.platform = h.platform; if (!savedLook()) $("#platform-name").textContent = h.platform; document.title = h.platform; }
     if (h.problem) note.textContent = "The system cannot start yet. " + h.problem;
     else if (h.setup_problem) note.append(Object.assign(document.createElement("p"), { textContent: h.setup_problem }));
     note.hidden = !!h.admin_ready && !h.problem;
@@ -197,19 +287,20 @@ $("#logout").addEventListener("click", async () => {
 
 /* ---------- Routing ---------- */
 const views = { industries: viewIndustries, brands: viewBrands, brand: viewBrand, people: viewPeople,
-  "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount };
+  "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount, "brand-look": viewBrandLook };
 const ADMIN_ONLY = new Set(["industries", "brands", "brand", "people", "activity"]);
 const NAV = [
-  { view: "industries", label: "Industries", admin: true, show: () => state.me.role !== "brand_admin" },
-  { view: "brands", label: "Brands", admin: true, show: () => state.me.role !== "brand_admin" },
-  { view: "my-brand", label: "My brand", admin: true, show: () => state.me.role === "brand_admin" && state.me.brand,
+  { view: "industries", label: "Industries", icon: "building", admin: true, show: () => state.me.role !== "brand_admin" },
+  { view: "brands", label: "Brands", icon: "star", admin: true, show: () => state.me.role !== "brand_admin" },
+  { view: "my-brand", label: "My brand", icon: "star", admin: true, show: () => state.me.role === "brand_admin" && state.me.brand,
     href: () => `brand/${state.me.brand.id}` },
-  { view: "people", label: "People", admin: true },
+  { view: "people", label: "People", icon: "people", admin: true },
   // Admins reach Task Management inside the Restaurants industry (each brand's Task Management
   // tab), not from the top menu. Staff get their own modules here.
-  { view: "task-management", label: "My modules", show: () => !state.me.is_admin },
-  { view: "activity", label: "Activity", admin: true },
-  { view: "account", label: "My account" },
+  { view: "task-management", label: "My modules", icon: "grid", show: () => !state.me.is_admin },
+  { view: "brand-look", label: "Brand look", icon: "palette", show: () => state.me.role === "owner" && !!state.me.brand },
+  { view: "activity", label: "Activity", icon: "pulse", admin: true },
+  { view: "account", label: "My account", icon: "user" },
 ];
 
 /** Master admin, industry admin or brand admin: who may add brands (the first two). */
@@ -234,6 +325,7 @@ async function route() {
     : name === "brand" ? (state.me.role === "brand_admin" ? "my-brand" : "brands") : name;
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === navName));
   const box = $("#content");
+  if (name !== "brand-look" && state.me.brand) applyTheme(state.me.brand.colour, state.me.brand.theme);
   try {
     await view(box, ...rest.map(decodeURIComponent));
   } catch (ex) {
@@ -250,7 +342,7 @@ async function start() {
   fillSelect($("#loc-form [name=status]"), state.options.statuses);
   setIdentity();
   $("#nav").innerHTML = NAV.filter((n) => (!n.admin || state.me.is_admin) && (!n.show || n.show()))
-    .map((n) => `<a href="#${n.href ? n.href() : n.view}" data-view="${n.view}">${esc(n.label)}</a>`).join("");
+    .map((n) => `<a href="#${n.href ? n.href() : n.view}" data-view="${n.view}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`).join("");
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
   idle();
@@ -467,7 +559,9 @@ async function brandDialog(b, done, industryId = "") {
           ${b?.logo_url ? '<button class="btn small danger-ghost" type="button" data-remove-logo>Remove logo</button>' : ""}
         </div></div>
       <label>Brand colour<input name="colour" type="color" value="${esc(b?.colour || "#e8a317")}"></label>
-      <p class="muted small">Its people see this colour, and the logo, after they sign in.</p>
+      <label>Theme<select name="theme">${Object.entries(THEMES).map(([k, t]) =>
+        `<option value="${k}" ${(b?.theme || "classic") === k ? "selected" : ""}>${esc(t.name)}: ${esc(t.about)}</option>`).join("")}</select></label>
+      <p class="muted small span2">Its people see this colour, theme and logo after they sign in. The brand's owner can change them too.</p>
       <label class="span2">Notes <span class="opt">(optional)</span><textarea name="notes" rows="2" maxlength="5000">${esc(b?.notes)}</textarea></label>
       <label class="check span2" ${canFound() ? "" : "hidden"}><input type="checkbox" name="full_package" ${b?.full_package ? "checked" : ""}>
         Full package <span class="opt">(an outside accountant can be added, and given the Compliance Folder's Tax Filings)</span></label>
@@ -503,8 +597,8 @@ async function brandDialog(b, done, industryId = "") {
   });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const body = { name: f.querySelector("[name=name]").value, colour: f.colour.value, notes: f.notes.value,
-      full_package: f.full_package.checked };
+    const body = { name: f.querySelector("[name=name]").value, colour: f.colour.value, theme: f.theme.value,
+      notes: f.notes.value, full_package: f.full_package.checked };
     if (pickIndustry) {
       if (!f.industry_id.value) return fail("Choose the industry");
       body.industry_id = f.industry_id.value;
@@ -879,14 +973,196 @@ async function viewTaskManagement(box, brandId = "") {
   }
   const inv = await api("/api/task-management?phase=2").catch(() => ({ modules: [] }));
   box.innerHTML = `
-    <div class="page-head"><h1>My modules</h1></div>
+    ${homeHero()}
     <div id="tm-duties"></div>
-    ${inv.modules.length ? '<h2 class="group-head">Task Management</h2>' : ""}
+    <h2 class="group-head">${inv.modules.length ? "Task Management" : "Your modules"}</h2>
     <div id="tm-body"></div>
     ${inv.modules.length ? '<h2 class="group-head">Inventory Management</h2><div id="tm-inv"></div>' : ""}`;
-  renderModuleCards($("#tm-body", box), tm);
-  if (inv.modules.length) renderModuleCards($("#tm-inv", box), inv);
+  renderModuleTiles($("#tm-body", box), tm);
+  if (inv.modules.length) renderModuleTiles($("#tm-inv", box), inv);
   if (tm.modules.length && typeof renderMyDuties === "function") renderMyDuties($("#tm-duties", box)).catch(() => {});
+}
+
+/** The top of a brand person's home page: a greeting, the date, their locations and the brand. */
+function homeHero() {
+  const me = state.me, b = me.brand, h = new Date().getHours();
+  const hi = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const day = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const first = (me.name || "").split(/\s+/)[0];
+  return `<section class="hero card">
+    ${b ? `<div class="hero-mark">${brandMark(b, "mark hero-logo")}</div>` : ""}
+    <div class="hero-text"><p class="hero-hi">${esc(hi)}${first ? "," : ""}</p><h1>${esc(first || "Welcome")}</h1>
+      <p class="muted">${esc(day)}${b ? ` · ${esc(b.name)}` : ""}</p>
+      ${me.locations.length ? `<div class="chips">${me.locations.map((l) => `<span class="chip">${esc(l.name)}</span>`).join("")}</div>` : ""}</div>
+    ${me.role === "owner" && b ? `<a class="btn ghost small hero-act" href="#brand-look">${icon("palette")} Change the look</a>` : ""}
+  </section>`;
+}
+
+/** A brand person's modules as big tiles to tap. */
+function renderModuleTiles(box, tm) {
+  const open = tm.modules.filter((m) => m.ready && m.location_ids.length && views[m.key.replace(/_/g, "-")]);
+  box.innerHTML = open.length ? `<div class="tiles">${open.map((m) => `
+    <a class="tile card" href="#${m.key.replace(/_/g, "-")}">
+      <span class="tile-ic">${icon(m.key)}</span>
+      <span class="tile-txt"><b>${esc(m.name)}</b><small>${esc(m.about || "")}</small></span>
+      <span class="tile-go" aria-hidden="true">›</span></a>`).join("")}</div>`
+    : `<div class="table-wrap"><div class="empty">No modules are turned on at your location yet.
+       Ask your administrator to turn them on.</div></div>`;
+}
+
+/* ---------- Brand look: the owner sets the logo, colour and theme, and sees it live ---------- */
+const SWATCHES = ["#e8a317", "#d9480f", "#c92a2a", "#a61e4d", "#862e9c", "#5f3dc4", "#1f4e79", "#1971c2",
+  "#0b7285", "#2b8a3e", "#5c940d", "#343a40"];
+
+/** The main colours of a logo (to suggest a brand colour), most common first. */
+async function logoColours(src) {
+  const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, 64, 64);
+  const px = g.getImageData(0, 0, 64, 64).data, count = {};
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, gr, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]];
+    const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+    if (a < 200 || mx > 240 && mn > 225 || mx < 28 || mx - mn < 28) continue;   // see-through, white, black, grey
+    const k = [r, gr, b].map((x) => Math.round(x / 24) * 24).join(",");
+    count[k] = (count[k] || 0) + 1;
+  }
+  const picked = [];
+  for (const [k] of Object.entries(count).sort((a, b) => b[1] - a[1])) {
+    const rgb = k.split(",").map(Number);
+    if (picked.every((p) => Math.hypot(...p.map((x, i) => x - rgb[i])) > 70)) picked.push(rgb);
+    if (picked.length === 4) break;
+  }
+  return picked.map((rgb) => "#" + rgb.map((x) => Math.min(255, x).toString(16).padStart(2, "0")).join(""));
+}
+
+/** A small picture of the portal in a colour and theme. */
+function themeSample(hex, theme, name) {
+  const v = themeVars(hex, theme);
+  return `<span class="ts" style="background:${v["--cream"]};border-radius:${v["--radius"]}">
+    <span class="ts-top" style="background:${v["--top-bg"]};border-bottom:3px solid ${v["--top-line"]}">
+      <i style="background:${v["--top-fg"]}"></i><em style="background:${v["--nav-on-bg"]}"></em></span>
+    <span class="ts-card" style="border-radius:${v["--radius"]};box-shadow:${v["--shadow"]}">
+      <i style="background:${v["--brown"]}"></i><i class="short"></i>
+      <b style="background:${v["--bun"]};border-radius:${v["--r-btn"]}"></b></span>
+    <span class="ts-name">${esc(name)}</span></span>`;
+}
+
+async function viewBrandLook(box) {
+  if (state.me.role !== "owner" || !state.me.brand) { location.replace("#account"); return; }
+  const saved = await api("/api/brand-look");
+  const look = { colour: saved.colour, theme: saved.theme, logo: null, logoUrl: saved.logo_url, removeLogo: false };
+  const live = () => applyTheme(look.colour, look.theme);
+  box.innerHTML = `
+    <div class="page-head"><h1>Brand look</h1><span class="grow"></span>
+      <span class="muted small">Everyone at ${esc(saved.name)} sees this after they sign in.</span></div>
+    <div class="look">
+      <section class="card panel look-logo"><h2>${icon("upload")} Logo</h2>
+        <div class="look-logo-row">
+          <div class="look-logo-box" data-logo></div>
+          <div class="look-logo-act">
+            <label class="drop" data-drop>${icon("upload")}<b>Choose a picture</b><span class="muted small">or drop it here. PNG, JPEG or WebP; a square logo works best.</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+            <button class="btn small danger-ghost" type="button" data-remove-logo>Remove logo</button>
+          </div></div>
+      </section>
+      <section class="card panel"><h2>${icon("palette")} Colour</h2>
+        <div data-from-logo></div>
+        <p class="small muted">Suggested colours</p>
+        <div class="swatches">${SWATCHES.map((c) => `<button type="button" class="sw" data-colour="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
+        <div class="look-custom"><label class="inline">Your own colour <input type="color" name="colour" value="${esc(look.colour)}"></label>
+          <input name="hex" maxlength="7" value="${esc(look.colour)}" aria-label="Colour code" spellcheck="false"></div>
+      </section>
+      <section class="card panel look-preview"><h2>Preview</h2>
+        <p class="small muted">The whole page already shows your choice. Nothing changes for your team until you save.</p>
+        <div class="stats"><div class="stat static"><b>12</b><span>Done today</span></div>
+          <div class="stat static on"><b>3</b><span>Waiting</span></div></div>
+        <div class="tabs"><a class="active">Today</a><a>History</a></div>
+        <p><span class="badge on">Ready</span> <span class="badge">Draft</span></p>
+        <div class="actions"><button class="btn primary" type="button" tabindex="-1">Main button</button>
+          <button class="btn ghost" type="button" tabindex="-1">Other button</button></div>
+      </section>
+      <section class="card panel look-themes"><h2>Theme</h2>
+        <div class="themes" role="radiogroup" aria-label="Theme">${Object.entries(THEMES).map(([k, t]) => `
+          <button type="button" class="theme-pick" role="radio" data-theme="${k}" aria-checked="false">
+            <span data-sample="${k}"></span><small>${esc(t.about)}</small></button>`).join("")}</div>
+      </section>
+    </div>
+    <div class="look-save card"><span class="grow small muted" data-state></span>
+      <button class="btn ghost" type="button" data-undo>Undo changes</button>
+      <button class="btn primary" type="button" data-save>Save the look</button></div>`;
+
+  const changed = () => look.colour !== saved.colour || look.theme !== saved.theme || !!look.logo || look.removeLogo;
+  const drawLogo = () => {
+    const src = look.logo || (look.removeLogo ? null : look.logoUrl);
+    $("[data-logo]", box).innerHTML = src
+      ? `<img src="${esc(src)}" alt="Logo" class="look-img"><span class="look-on-top" style="background:var(--top-bg)"><img src="${esc(src)}" alt=""></span>`
+      : `<span class="mark big" style="background:${look.colour};color:${onColour(look.colour)}">${esc(initials(saved.name))}</span>
+         <span class="muted small">No logo yet: your initials are shown.</span>`;
+    $("[data-remove-logo]", box).hidden = !src;
+    const fromLogo = $("[data-from-logo]", box);
+    fromLogo.innerHTML = "";
+    if (src) logoColours(src).then((cols) => {
+      if (!cols.length) return;
+      fromLogo.innerHTML = `<p class="small muted">From your logo</p><div class="swatches">${cols.map((c) =>
+        `<button type="button" class="sw" data-colour="${c}" style="background:${c}" aria-label="Colour ${c} from the logo"></button>`).join("")}</div>`;
+      bindSwatches(fromLogo);
+      mark();
+    }).catch(() => {});
+  };
+  const mark = () => {
+    box.querySelectorAll(".sw").forEach((b) => b.classList.toggle("on", b.dataset.colour === look.colour));
+    box.querySelectorAll(".theme-pick").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.theme === look.theme)));
+    box.querySelectorAll("[data-sample]").forEach((el) => { el.innerHTML = themeSample(look.colour, el.dataset.sample, THEMES[el.dataset.sample].name); });
+    $("[name=colour]", box).value = look.colour;
+    $("[name=hex]", box).value = look.colour;
+    $("[data-state]", box).textContent = changed() ? "Not saved yet." : "Saved. This is what your team sees.";
+    $("[data-save]", box).disabled = $("[data-undo]", box).disabled = !changed();
+  };
+  const setColour = (c) => { look.colour = c.toLowerCase(); live(); mark(); };
+  function bindSwatches(el) { el.querySelectorAll(".sw").forEach((b) => b.addEventListener("click", () => setColour(b.dataset.colour))); }
+  bindSwatches(box);
+  $("[name=colour]", box).addEventListener("input", (e) => setColour(e.target.value));
+  $("[name=hex]", box).addEventListener("input", (e) => {
+    const v = e.target.value.trim();
+    if (/^#?[0-9a-f]{6}$/i.test(v)) setColour(v.startsWith("#") ? v : "#" + v);
+  });
+  box.querySelectorAll(".theme-pick").forEach((b) => b.addEventListener("click", () => { look.theme = b.dataset.theme; live(); mark(); }));
+  const takeFile = async (file) => {
+    if (!file) return;
+    try {
+      look.logo = await shrinkImage(file, 512, "image/png");
+      look.removeLogo = false;
+      drawLogo(); mark();
+    } catch (ex) { toast(ex.message, true); }
+  };
+  const drop = $("[data-drop]", box);
+  drop.querySelector("input").addEventListener("change", (e) => takeFile(e.target.files[0]));
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
+  $("[data-remove-logo]", box).addEventListener("click", () => { look.logo = null; look.removeLogo = true; drawLogo(); mark(); });
+  $("[data-undo]", box).addEventListener("click", () => {
+    Object.assign(look, { colour: saved.colour, theme: saved.theme, logo: null, removeLogo: false });
+    live(); drawLogo(); mark();
+  });
+  $("[data-save]", box).addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      let out = await api("/api/brand-look", { method: "PUT", body: { colour: look.colour, theme: look.theme } });
+      if (look.logo) out = await api("/api/brand-look/logo", { method: "PUT", body: { data_url: look.logo } });
+      else if (look.removeLogo) out = await api("/api/brand-look/logo", { method: "DELETE" });
+      Object.assign(saved, out);
+      Object.assign(look, { colour: out.colour, theme: out.theme, logo: null, removeLogo: false, logoUrl: out.logo_url });
+      Object.assign(state.me.brand, { colour: out.colour, theme: out.theme, logo_url: out.logo_url });
+      setIdentity();
+      drawLogo(); mark();
+      toast("Saved. Your team sees the new look the next time they open or refresh the portal.");
+    } catch (ex) { toast(ex.message, true); mark(); }
+  });
+  drawLogo(); mark();
 }
 
 /** A brand's Task Management tab: turn modules on for the whole brand, or per location. */
@@ -1105,11 +1381,17 @@ async function viewAccount(box) {
   const me = state.me;
   box.innerHTML = `
     <div class="page-head"><h1>My account</h1></div>
-    <div class="card panel">
-      <p><b>${esc(me.name)}</b> · <span class="badge role-${esc(me.role)}">${esc(me.role_name)}</span><br>
-        <span class="muted">${esc(me.email)}</span></p>
-      ${me.brand ? `<p class="small">${esc(me.brand.name)}: ${me.locations.map((l) => esc(l.name)).join(", ") || "no locations yet"}</p>` : ""}
+    <div class="card panel profile">
+      <span class="avatar">${esc(initials(me.name))}</span>
+      <div class="grow"><h2>${esc(me.name)} <span class="badge role-${esc(me.role)}">${esc(me.role_name)}</span></h2>
+        <div class="muted">${esc(me.email)}</div>
+        ${me.brand ? `<div class="chips"><span class="chip strong">${esc(me.brand.name)}</span>${me.locations.map((l) =>
+          `<span class="chip">${esc(l.name)}</span>`).join("") || '<span class="muted small">No locations yet</span>'}</div>` : ""}</div>
     </div>
+    ${me.role === "owner" && me.brand ? `<a class="card panel look-link" href="#brand-look">
+      ${brandMark(me.brand, "mark")}<span class="grow"><b>Your brand's look</b>
+      <span class="muted small">Logo, colour and theme of the ${esc(me.brand.name)} portal: ${esc(THEMES[me.brand.theme]?.name || "Classic")}</span></span>
+      <span class="btn ghost small">Change</span></a>` : ""}
     <form id="pw-form" class="card panel">
       <h2>Change my password</h2>
       <div class="form-row">
@@ -1144,7 +1426,7 @@ function offlineStart(view = "") {
   if (!cur) return signedOut();
   const b = list.map((o) => o.brand?.()).find(Boolean);
   if (b) {
-    applyTheme(b.colour);
+    applyTheme(b.colour, b.theme);
     $("#identity").innerHTML = `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`;
   }
   $("#login-view").hidden = true;

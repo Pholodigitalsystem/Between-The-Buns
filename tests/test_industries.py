@@ -1,7 +1,7 @@
 """Industries, and the three admin levels: master, industry and brand admins each see and run
 only what is theirs."""
 from tests.conftest import login
-from tests.test_phase1 import person, turn_on
+from tests.test_phase1 import person, take, turn_on
 from tests.test_portal import LOC, add, brand_id
 
 PW = "team-password-1"
@@ -214,6 +214,10 @@ def test_task_management_is_chosen_per_brand_or_location_in_restaurants_only(cli
     rest = next(i for i in client.get("/api/industries", headers=auth).json() if i["name"] == "Restaurants")
     assert rest["task_management"] is True
     sw = "/api/task-management/switches"
+    # Nothing is on before the brand has taken it
+    r = client.put(sw, headers=auth, json={"modules": ["checklist"], "location_ids": [a["id"]], "enabled": True})
+    assert r.status_code == 409 and "has not taken" in r.json()["detail"]
+    take(client, auth, a["brand_id"], ["checklist", "cash_out", "order_sheet"])
     # A new location starts with every module off
     tm = client.get(f"/api/task-management?brand_id={a['brand_id']}", headers=auth).json()
     assert all(a2["id"] not in m["location_ids"] for m in tm["modules"])
@@ -245,3 +249,57 @@ def test_task_management_is_chosen_per_brand_or_location_in_restaurants_only(cli
                                                "enabled": False}).status_code == 403
     mine = client.get("/api/task-management", headers=staff).json()
     assert {m["key"] for m in mine["modules"]} <= {"cash_out", "order_sheet"} and not mine["can_set_up"]
+
+
+def test_main_admin_chooses_what_each_brand_has_taken(client, auth):
+    a, b, c = world(client, auth)
+    a2 = add(client, auth, name="Red Deer South", city="Red Deer")
+    plan = "/api/task-management/plan"
+    tm = lambda phase=1: client.get(f"/api/task-management?brand_id={a['brand_id']}&phase={phase}", headers=auth).json()
+    assert tm()["plan"] == "none" and tm()["can_plan"] and tm(2)["plan"] == "none"
+    # Some modules of Phase 1, turned on at every location at once
+    r = client.put(plan, headers=auth, json={"brand_id": a["brand_id"], "modules": ["checklist", "cleaning"],
+                                             "taken": True, "everywhere": True})
+    assert r.status_code == 200 and r.json()["changed"] == 2
+    t = tm()
+    assert t["plan"] == "some"
+    mods = {m["key"]: m for m in t["modules"]}
+    assert mods["checklist"]["taken"] and not mods["cash_out"]["taken"]
+    assert set(mods["checklist"]["location_ids"]) == {a["id"], a2["id"]}
+    # The whole of Phase 2
+    client.put(plan, headers=auth, json={"brand_id": a["brand_id"], "modules": ["inventory"], "taken": True})
+    assert tm(2)["plan"] == "whole" and tm(2)["modules"][0]["location_ids"] == []
+    # Taking a module away turns it off at the locations too
+    client.put(plan, headers=auth, json={"brand_id": a["brand_id"], "modules": ["cleaning"], "taken": False})
+    mods = {m["key"]: m for m in tm()["modules"]}
+    assert not mods["cleaning"]["taken"] and mods["cleaning"]["location_ids"] == []
+    staff = person(client, auth, "staff", "sam@example.com", [a2["id"]])
+    assert {m["key"] for m in client.get("/api/task-management", headers=staff).json()["modules"]} == {"checklist"}
+    # Taking it back does not turn it on again by itself
+    take(client, auth, a["brand_id"], ["cleaning"])
+    assert {m["key"]: m for m in tm()["modules"]}["cleaning"]["location_ids"] == []
+    # Only the main admin; Restaurants brands only; ready modules only
+    ia = client.post("/api/people", headers=auth, json={
+        "name": "Ina", "email": "ina@example.com", "role": "industry_admin", "password": "team-password-1",
+        "industry_id": next(i["id"] for i in client.get("/api/industries", headers=auth).json()
+                            if i["name"] == "Restaurants")})
+    if ia.status_code == 200:
+        h = login(client, "ina@example.com", "team-password-1")
+        assert client.put(plan, headers=h, json={"brand_id": a["brand_id"], "modules": ["cash_out"],
+                                                 "taken": True}).status_code == 403
+    assert client.put(plan, headers=staff, json={"brand_id": a["brand_id"], "modules": ["cash_out"],
+                                                 "taken": True}).status_code == 403
+    assert client.put(plan, headers=auth, json={"brand_id": c["brand_id"], "modules": ["cash_out"],
+                                                "taken": True}).status_code == 409
+
+
+def test_brands_that_used_modules_before_plans_keep_them(client, auth):
+    from app.db import SessionLocal
+    from app.models import BrandModule, LocationModule
+    from app.upgrade import backfill_brand_plans
+    a, _, _ = world(client, auth)
+    with SessionLocal() as db:
+        db.add(LocationModule(location_id=a["id"], module="checklist", enabled=True))
+        db.commit()
+        assert backfill_brand_plans(db) == 1 and backfill_brand_plans(db) == 0
+        assert db.query(BrandModule).filter_by(brand_id=a["brand_id"], module="checklist").one().taken

@@ -18,7 +18,8 @@ they only see their own brand's locations.
 | **Brands** | Master and industry admins | Add each brand under its industry: name, logo, colour and notes. Open a brand to manage its **Locations**, **People** and (Restaurants only) **Task Management**. Archive a brand to turn it off. |
 | **Brand → Locations** | Admins | Add the brand's restaurants: name, city or town, province, address, postal code, phone, contact name and email, status and notes. Search, edit, archive or restore, and export to CSV. |
 | **Brand → People** | Admins | Add the brand's owners, managers, supervisors and staff, give them a password, and choose the locations each one works at. Reset passwords and turn accounts off. |
-| **Brand → Task Management** and **Brand → Inventory Management** | Admins | Choose which of the **14 Phase 1 modules**, and whether the **Phase 2 Inventory Management** module, is turned on at which location of the brand. |
+| **Brand → Task Management** and **Brand → Inventory Management** | Main admin chooses the plan; admins turn modules on | The **main admin** first chooses what the brand has **taken** in each phase (the whole phase, only some modules, or not taken). Admins then turn the taken modules on at the brand's locations. A module the brand has not taken cannot be turned on anywhere. |
+| **Duty Board** | Managers (and supervisors who manage) | In **My modules → Duty Board**: every person at the location in a row, and the day's duties (checklists, cleaning tasks, temperature rounds, prep categories and duties written on the board) dragged onto the person who does them, for today or any of the next 6 days. Staff see **My duties today**. See below. |
 | **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
 | **Task Management** | Everyone | Phase 1, part of the Restaurants industry (not in the top menu). Admins open **Industries → Restaurants → a brand → Task Management** and turn modules on for the whole brand or location by location. Staff see **My modules**: only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
@@ -326,6 +327,34 @@ to the supplier can be added later, once there is a process for it. There is no 
   locations** (owners and Corporate) compares each location's orders, late deliveries, shortages,
   claims, missing invoices and price alerts.
 - Low supplies noted in the **Cleaning Schedule** show on the managers' page as a reminder.
+
+### Brand plans: what a brand has taken
+The Restaurants industry has **2 phases**: Task Management (14 modules) and Inventory Management (1
+module). Only the **main admin** decides what each brand has taken, on the brand's **Task Management**
+and **Inventory Management** tabs: **The whole phase**, **Only some modules** (tick them) or **Not
+taken**, then **Save the plan**. Tick **Also turn the added modules on at every location now** to switch
+them on everywhere at once; otherwise admins choose the locations as before.
+- Modules not taken show **Not taken** and cannot be switched on at any location.
+- Taking a module away from a brand also turns it off at every location of that brand (nothing is deleted).
+- Brands that were already using modules before plans existed keep them: those modules count as taken.
+
+### Duty Board
+For managers to give out the day's work before the shift. Open **My modules → Duty Board** (or go to
+the location's board from the card at the top of My modules).
+- **Today** and the next **6 days** across the top. Past days (up to a week back) can be looked at, not changed.
+- **Not given yet** on the left, then one row per person at the location. **Who is working** puts that
+  day's team first; everyone else is under **Not working**.
+- **Drag** a duty onto a person (on a phone, drag by the ⠿ handle), or **tap** it and pick the person.
+  Near the edge of the screen the page scrolls while you drag.
+- What can be given out: **checklists** (opening, closing…), **cleaning tasks**, **temperature rounds**
+  (morning, middle of the day, closing) and **prep categories** (produce, sauces…), for the modules
+  turned on at the location, plus **duties written on the board** (Add a duty: "Mop the walk-in").
+  Moving a module's duty changes it in that module, and the person is told there.
+- A checklist with nobody on that day asks for its start and due time, and is given for that day only.
+- Cleaning tasks and temperature rounds always need a person. Finished, missed or started duties are locked.
+- **Copy board duties from another day** copies the written duties (not the module duties).
+- Everyone sees **My duties today** on My modules and ticks written duties **Done**.
+- The Digital Order Sheet counters are not on the board.
 
 ### Inventory Management and Food Cost (Phase 2)
 Phase 2 sits **next to Task Management** under the Restaurants industry, with **one module**:
@@ -910,10 +939,11 @@ app/routers/order_sheet.py     the Digital Order Sheet module (no supplier websi
 app/inventory.py               Inventory Management: units, prices, recipe costs, counts, food cost, alerts, suggested orders
 app/inventory_connectors.py    the place for vendor and POS connections later (only "manual" today)
 app/routers/inventory.py       the Inventory Management module (Phase 2)
+app/routers/duties.py          the Duty Board: giving the day's duties from every module to people
 app/sheet_import.py            reading lists from CSV, Excel and PDF files (prep items, products, invoice lines)
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js, temperature.js, prep-count.js, order-sheet.js and inventory.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js, temperature.js, prep-count.js, order-sheet.js and inventory.js for the modules, duties.js for the Duty Board; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

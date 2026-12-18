@@ -1301,3 +1301,33 @@ input.bad, .iv-lines input.bad { border-color: #c62828; background: #fdf0ef; }
 @media print { .iv-noprint { display: none !important; } }
 a.iv-card { display: block; text-decoration: none; color: inherit; }
 a.iv-card:hover { border-color: var(--bun); }
+.plan-box { padding: 14px 16px; margin-bottom: 16px; }
+.plan-box h2 { margin-top: 0; }
+
+/* Duty Board */
+.dt-days { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.dt-board { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 14px; align-items: flex-start; }
+.dt-lane { flex: 0 0 240px; background: var(--tint); border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 120px; }
+.dt-lane header { display: flex; flex-direction: column; padding: 2px 4px 8px; }
+.dt-pool { background: #fff8e6; border-style: dashed; }
+.dt-lane.dt-over { outline: 3px solid var(--bun); background: #e8f0fa; }
+.dt-drop { display: flex; flex-direction: column; gap: 8px; min-height: 60px; }
+.dt-empty { padding: 14px 6px; text-align: center; border: 1px dashed var(--line); border-radius: 8px; }
+.dt-card { display: flex; gap: 6px; background: var(--paper); border: 1px solid var(--line); border-left: 5px solid #888;
+  border-radius: 10px; padding: 8px 10px; cursor: grab; user-select: none; }
+.dt-card.dt-fixed { cursor: pointer; opacity: .75; }
+.dt-card.dt-isdone .dt-title { text-decoration: line-through; color: var(--muted); }
+.dt-card .dt-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.dt-src { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: .03em; }
+.dt-title { font-weight: 600; }
+.dt-grip { touch-action: none; cursor: grab; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 2px 0 0; }
+.dt-ck { border-left-color: #1f4e79; } .dt-cl { border-left-color: #2e7d32; } .dt-tl { border-left-color: #b3261e; }
+.dt-pc { border-left-color: #b26a00; } .dt-cu { border-left-color: #6a4c93; }
+.dt-ghost { position: fixed; z-index: 1000; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.25); transform: rotate(2deg); }
+.dt-dragging { opacity: .35; }
+.dt-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.dt-off { margin-top: 6px; }
+.dt-entry { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 14px; }
+.dt-entry h2 { margin: 0 0 4px; }
+.dt-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.dt-mine .dt-card { cursor: default; }

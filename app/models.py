@@ -154,6 +154,19 @@ class LocationModule(Base):
     changed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
 
+class BrandModule(Base):
+    """A module a brand has taken (its plan): the whole of a phase, or only some modules. Only
+    the main admin changes it. A location can turn on only what its brand has taken."""
+    __tablename__ = "brand_modules"
+    __table_args__ = (UniqueConstraint("brand_id", "module"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id", ondelete="CASCADE"), index=True)
+    module: Mapped[str] = mapped_column(String(40))
+    taken: Mapped[bool] = mapped_column(Boolean, default=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    changed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
 class Record(Base):
     """One entry in a module, e.g. a cash out or a local purchase. The fields live in `data`,
     so a module can follow its SOP without database changes."""
@@ -3043,3 +3056,39 @@ class IvAlert(Base):
     acted_by_name: Mapped[str] = mapped_column(String(200), default="")
     acted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+# ----------------------------------------------------------------------------- Duty Board
+# Part of Task Management at a location: the manager gives the day's duties to people by name
+# (drag and drop). Checklists, cleaning tasks, temperature reading times and prep categories
+# stay in their own modules; the board moves them there. Duties of its own are kept here.
+
+class DtDuty(Base):
+    """A duty written on the Duty Board (one not in another module), for one business day."""
+    __tablename__ = "dt_duties"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    note: Mapped[str] = mapped_column(Text, default="")
+    time: Mapped[str] = mapped_column(String(5), default="")     # by when, HH:MM (optional)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class DtDay(Base):
+    """Who is working at a location on a business day (the manager ticks them on the board)."""
+    __tablename__ = "dt_days"
+    __table_args__ = (UniqueConstraint("location_id", "day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    working: Mapped[list] = mapped_column(JSON, default=list)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

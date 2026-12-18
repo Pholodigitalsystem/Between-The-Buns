@@ -464,6 +464,16 @@ Reminders (local purchases not assigned, invoices not checked, counts due) go ou
 scheduler from step 12 calls `/api/tick`. Use only made-up products, prices and sales while you
 try it out.
 
+## 24. Choose each brand's plan, and use the Duty Board
+Nothing needs to be set up on Vercel: the new tables are made when the app starts, and brands that
+already had modules on keep them.
+1. Sign in as the **main admin**. Open **Industries → Restaurants → the brand → Task Management**.
+2. Under **What the brand has taken**, pick **The whole phase**, **Only some modules** (tick them) or
+   **Not taken**, and click **Save the plan**. Do the same on the **Inventory Management** tab.
+3. Turn the taken modules on at the locations (step 22).
+4. A manager signs in, opens **My modules → Duty Board**, ticks **Who is working**, and drags each
+   duty onto a person before the shift. Try it with made-up people and duties first.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|

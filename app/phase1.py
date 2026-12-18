@@ -6,7 +6,7 @@ A module is built only when its Between the Buns SOP is in. Until then it is lis
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import LocationModule
+from .models import BrandModule, Location, LocationModule
 
 PHASE = {"number": 1, "name": "Task Management"}
 
@@ -104,18 +104,33 @@ def role_may_use(user, module: str) -> bool:
     return allowed is None or module in allowed
 
 
+def taken_modules(db: Session, brand_id: str | None) -> set[str]:
+    """The modules a brand has taken (its plan, set by the main admin)."""
+    if not brand_id:
+        return set()
+    return set(db.scalars(select(BrandModule.module).where(BrandModule.brand_id == brand_id,
+                                                          BrandModule.taken.is_(True))))
+
+
 def is_on(db: Session, location_id: str, module: str) -> bool:
+    """On at the location, and taken by its brand."""
     if not BY_KEY.get(module, {}).get("ready"):
         return False
-    row = db.scalar(select(LocationModule).where(LocationModule.location_id == location_id,
-                                                 LocationModule.module == module))
-    return bool(row and row.enabled)
+    return bool(db.scalar(
+        select(LocationModule.id).join(Location, Location.id == LocationModule.location_id)
+        .join(BrandModule, (BrandModule.brand_id == Location.brand_id) & (BrandModule.module == module))
+        .where(LocationModule.location_id == location_id, LocationModule.module == module,
+               LocationModule.enabled.is_(True), BrandModule.taken.is_(True)).limit(1)))
 
 
 def enabled_map(db: Session) -> dict[str, set[str]]:
-    """module key -> location ids where it is turned on (ready modules only)."""
+    """module key -> location ids where it is turned on (ready modules taken by the brand only)."""
     out: dict[str, set[str]] = {m["key"]: set() for m in ALL_MODULES if m["ready"]}
-    for row in db.scalars(select(LocationModule).where(LocationModule.enabled.is_(True))):
-        if row.module in out:
-            out[row.module].add(row.location_id)
+    q = (select(LocationModule.module, LocationModule.location_id)
+         .join(Location, Location.id == LocationModule.location_id)
+         .join(BrandModule, (BrandModule.brand_id == Location.brand_id) & (BrandModule.module == LocationModule.module))
+         .where(LocationModule.enabled.is_(True), BrandModule.taken.is_(True)))
+    for module, loc_id in db.execute(q):
+        if module in out:
+            out[module].add(loc_id)
     return out

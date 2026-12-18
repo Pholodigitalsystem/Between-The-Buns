@@ -35,12 +35,13 @@ from .routers import temperature as temperature_router
 from .routers import prep_count as prep_router
 from .routers import order_sheet as order_router
 from .routers import inventory as inventory_router
+from .routers import duties as duties_router
 from .routers import (auth, branding, brands, cash_out, checklist, cleaning, compliance, emergency, industries,
                       inspection,
                       locations, manuals, marketing, people, shift_log, storage, task_management,
                       vault)
 from .vault import VaultKeyError
-from .upgrade import upgrade_data
+from .upgrade import backfill_brand_plans, upgrade_data
 from .routers.industries import ensure_industries
 from .security import hash_password, verify_password
 
@@ -122,6 +123,7 @@ def ensure_ready() -> bool:
                 time.sleep(1 + attempt)
         with SessionLocal() as db:
             upgrade_data(db)
+            backfill_brand_plans(db)
         for attempt in range(3):
             try:
                 with SessionLocal() as db:
@@ -156,7 +158,7 @@ for r in (auth.router, industries.router, brands.router, locations.router, peopl
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
           manuals.router, checklist.router, shift_log.router, branding.router, marketing.router,
           inspection.router, cleaning.router, temperature_router.router,
-          prep_router.router, order_router.router, inventory_router.router):
+          prep_router.router, order_router.router, inventory_router.router, duties_router.router):
     app.include_router(r)
 
 

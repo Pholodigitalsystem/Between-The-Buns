@@ -880,11 +880,13 @@ async function viewTaskManagement(box, brandId = "") {
   const inv = await api("/api/task-management?phase=2").catch(() => ({ modules: [] }));
   box.innerHTML = `
     <div class="page-head"><h1>My modules</h1></div>
+    <div id="tm-duties"></div>
     ${inv.modules.length ? '<h2 class="group-head">Task Management</h2>' : ""}
     <div id="tm-body"></div>
     ${inv.modules.length ? '<h2 class="group-head">Inventory Management</h2><div id="tm-inv"></div>' : ""}`;
   renderModuleCards($("#tm-body", box), tm);
   if (inv.modules.length) renderModuleCards($("#tm-inv", box), inv);
+  if (tm.modules.length && typeof renderMyDuties === "function") renderMyDuties($("#tm-duties", box)).catch(() => {});
 }
 
 /** A brand's Task Management tab: turn modules on for the whole brand, or per location. */
@@ -896,11 +898,31 @@ async function renderModules(box, b, phase = 1) {
       built from its own SOPs.</div></div>`;
     return;
   }
-  const locs = tm.locations, ready = tm.modules.filter((m) => m.ready);
+  const locs = tm.locations, ready = tm.modules.filter((m) => m.ready && m.taken);
   const countAt = (id) => ready.filter((m) => m.location_ids.includes(id)).length;
-  const what = phase === 2 ? "Inventory Management (Phase 2: inventory and food cost)" : "the 14 modules";
+  const what = phase === 2 ? "Inventory Management (Phase 2: inventory and food cost)" : "Task Management (Phase 1)";
+  const allReady = tm.modules.filter((m) => m.ready);
+  const planName = { whole: `The whole phase (${allReady.length} module${allReady.length === 1 ? "" : "s"})`,
+    some: `${ready.length} of ${allReady.length} modules`, none: "Not taken" }[tm.plan];
   box.innerHTML = `
-    <p class="muted">Choose where ${esc(b.name)} uses ${what}: for the whole brand (every location) or
+    <div class="card plan-box">
+      <h2 class="group-head">What ${esc(b.name)} has taken in ${esc(what)}</h2>
+      ${tm.can_plan ? `<form id="plan-form" class="grid" novalidate>
+        <div class="span2 switches">
+          <label class="check"><input type="radio" name="plan" value="whole" ${tm.plan === "whole" ? "checked" : ""}> The whole phase</label>
+          ${allReady.length > 1 ? `<label class="check"><input type="radio" name="plan" value="some" ${tm.plan === "some" ? "checked" : ""}> Only some modules</label>` : ""}
+          <label class="check"><input type="radio" name="plan" value="none" ${tm.plan === "none" ? "checked" : ""}> Not taken</label></div>
+        <div class="span2 switches tm-pick" id="plan-mods" ${tm.plan === "some" ? "" : "hidden"}>${allReady.map((m) => `<label class="check">
+          <input type="checkbox" name="pm" value="${esc(m.key)}" ${m.taken ? "checked" : ""}> ${m.number}. ${esc(m.name)}</label>`).join("")}</div>
+        <label class="check span2"><input type="checkbox" name="everywhere"> Also turn the added modules on at every location now</label>
+        <p class="error span2" hidden></p>
+        <div class="actions span2"><span class="grow"></span><button class="btn primary" type="submit">Save the plan</button></div>
+      </form>` : `<p><b>${esc(planName)}</b>${tm.plan === "some" ? `: ${esc(ready.map((m) => m.name).join(", "))}` : ""}.
+        <span class="muted small">Only the main admin changes what a brand has taken.</span></p>`}
+    </div>
+    ${tm.plan === "none" ? `<div class="table-wrap"><div class="empty">${esc(b.name)} has not taken ${esc(what)}.
+      ${tm.can_plan ? "Choose above what it has taken, then turn the modules on at its locations." : "Ask the main admin to add it to the brand's plan."}</div></div>` : `
+    <p class="muted">Choose where ${esc(b.name)} uses the modules it has taken: for the whole brand (every location) or
       location by location. New locations start with every module off; you are asked to choose when you add one.
       Only admins can change this. Turning a module off hides it from the team; nothing is deleted.</p>
     ${locs.length ? `
@@ -910,8 +932,31 @@ async function renderModules(box, b, phase = 1) {
         <td data-label="Modules on">${countAt(l.id)} of ${ready.length}</td>
         <td><div class="row-actions"><button class="btn small primary" type="button" data-pick="${esc(l.id)}">Choose modules</button></div></td></tr>`).join("")}
     </tbody></table></div>
-    <h2 class="group-head">By module</h2>` : ""}
+    <h2 class="group-head">By module</h2>` : ""}`}
     <div id="tm-cards"></div>`;
+  const pf = $("#plan-form", box);
+  if (pf) {
+    const mods = $("#plan-mods", pf);
+    pf.querySelectorAll("[name=plan]").forEach((r) => r.addEventListener("change", () => { mods.hidden = r.value !== "some" || !r.checked; }));
+    pf.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const choice = pf.querySelector("[name=plan]:checked")?.value;
+      const want = choice === "whole" ? allReady.map((m) => m.key) : choice === "none" ? []
+        : [...pf.querySelectorAll("[name=pm]:checked")].map((c) => c.value);
+      const had = allReady.filter((m) => m.taken).map((m) => m.key);
+      const add = want.filter((k) => !had.includes(k)), drop = had.filter((k) => !want.includes(k));
+      const err = $(".error", pf);
+      if (choice === "some" && !want.length) { err.textContent = "Tick at least one module, or choose Not taken"; err.hidden = false; return; }
+      if (drop.length && !confirm(`Take ${drop.length} module${drop.length === 1 ? "" : "s"} away from ${b.name}? ${drop.length === 1 ? "It is" : "They are"} turned off at every location of the brand. Nothing is deleted.`)) return;
+      try {
+        if (add.length) await api("/api/task-management/plan", { method: "PUT", body: { brand_id: b.id, modules: add, taken: true, everywhere: pf.everywhere.checked } });
+        if (drop.length) await api("/api/task-management/plan", { method: "PUT", body: { brand_id: b.id, modules: drop, taken: false } });
+        toast(add.length || drop.length ? "Plan saved" : "Nothing changed");
+        renderModules(box, b, phase);
+      } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    });
+  }
+  if (tm.plan === "none") return;
   box.querySelectorAll("[data-pick]").forEach((btn) => btn.addEventListener("click", () =>
     locationModulesDialog({ ...locs.find((l) => l.id === btn.dataset.pick), brand_id: b.id }, false, () => renderModules(box, b, phase))));
   renderModuleCards($("#tm-cards", box), tm, () => renderModules(box, b, phase));
@@ -924,18 +969,23 @@ async function locationModulesDialog(loc, isNew = false, done = () => route()) {
     [tm, inv] = await Promise.all([api(`/api/task-management?brand_id=${loc.brand_id}`),
       api(`/api/task-management?brand_id=${loc.brand_id}&phase=2`)]);
   } catch (ex) { toast(ex.message, true); return; }
-  const ready = tm.modules.filter((m) => m.ready), ready2 = inv.modules.filter((m) => m.ready);
+  const ready = tm.modules.filter((m) => m.ready && m.taken), ready2 = inv.modules.filter((m) => m.ready && m.taken);
+  if (!ready.length && !ready2.length) {
+    toast(`This brand has not taken any modules yet. ${tm.can_plan ? "Choose its plan on the brand's Task Management or Inventory Management tab first." : "Ask the main admin to choose the brand's plan."}`, true);
+    done();
+    return;
+  }
   const tick = (m, n) => `<label class="check">
         <input type="checkbox" name="m" value="${esc(m.key)}" ${m.location_ids.includes(loc.id) ? "checked" : ""}>
         ${n}. ${esc(m.name)}</label>`;
   const d = modal(`Modules at ${loc.name}`, `
     <form class="grid" novalidate>
-      <p class="span2 muted">${isNew ? "New location added. " : ""}Tick the modules this location uses (Task Management and Inventory Management).
+      <p class="span2 muted">${isNew ? "New location added. " : ""}Tick the modules this location uses, from what the brand has taken.
         Its team sees only these.</p>
       <div class="span2 actions"><button class="btn small ghost" type="button" data-all>Tick all</button>
         <button class="btn small ghost" type="button" data-none>Clear all</button></div>
-      <h3 class="span2 group-head">Task Management</h3>
-      <div class="span2 switches tm-pick">${ready.map((m) => tick(m, m.number)).join("")}</div>
+      ${ready.length ? `<h3 class="span2 group-head">Task Management</h3>
+      <div class="span2 switches tm-pick">${ready.map((m) => tick(m, m.number)).join("")}</div>` : ""}
       ${ready2.length ? `<h3 class="span2 group-head">Inventory Management</h3>
       <div class="span2 switches tm-pick">${ready2.map((m) => tick(m, m.number)).join("")}</div>` : ""}
       <p class="error span2" hidden></p>
@@ -973,6 +1023,8 @@ function renderModuleCards(box, tm, redraw = null) {
     let body;
     if (!m.ready) {
       body = `<p class="muted small">Waiting for the brand's SOP. It can be turned on once it is built.</p>`;
+    } else if (admin && m.taken === false) {
+      body = `<p class="muted small">Not taken by this brand. The main admin adds it to the brand's plan above.</p>`;
     } else if (admin) {
       body = `<p class="small">${esc(m.about || "")}</p>
         <div class="small muted">Turned on at ${on.length} of ${locs.length} location${locs.length === 1 ? "" : "s"}:</div>
@@ -986,9 +1038,9 @@ function renderModuleCards(box, tm, redraw = null) {
     } else {
       body = `<p class="small">${esc(m.about || "")}</p>`;
     }
-    return `<div class="module card ${m.ready ? "" : "waiting"}">
+    return `<div class="module card ${m.ready && m.taken !== false ? "" : "waiting"}">
       <div class="module-head"><span class="num">${m.number}</span><h3>${esc(m.name)}</h3>
-        <span class="badge ${m.ready ? "on" : "off"}">${m.ready ? "Ready" : "Waiting for SOP"}</span></div>
+        <span class="badge ${m.ready && m.taken !== false ? "on" : "off"}">${!m.ready ? "Waiting for SOP" : m.taken === false ? "Not taken" : "Ready"}</span></div>
       ${body}
       ${openable ? `<a class="btn primary small open" href="#${page}">Open ${esc(m.name)}</a>` : ""}
     </div>`;

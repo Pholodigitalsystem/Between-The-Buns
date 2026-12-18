@@ -6,10 +6,10 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import admin_brand_ids, current_admin, current_user, is_admin, my_location_ids
-from ..models import BRAND_WIDE_ROLES, Brand, Location, LocationModule, User, utcnow
+from ..deps import admin_brand_ids, current_admin, current_user, is_admin, is_master, my_location_ids
+from ..models import BRAND_WIDE_ROLES, Brand, BrandModule, Location, LocationModule, User, utcnow
 from .industries import task_management_brand_ids, task_management_industry
-from ..phase1 import BY_KEY, PHASES, enabled_map, role_may_use
+from ..phase1 import BY_KEY, PHASES, enabled_map, role_may_use, taken_modules
 
 router = APIRouter(prefix="/api/task-management", tags=["task management"])
 
@@ -47,13 +47,18 @@ def overview(brand_id: str = "", phase: int = 1, user: User = Depends(current_us
     locs = list(db.scalars(select(Location).where(Location.id.in_(ids))
                            .order_by(Location.city, Location.name))) if ids else []
     on = enabled_map(db)
+    taken = taken_modules(db, brand_id if is_admin(user) else user.brand_id)
     mods = []
     for m in phase_modules:
         where = sorted(on.get(m["key"], set()) & set(ids))
         if not is_admin(user) and (not where or not role_may_use(user, m["key"])):
             continue
-        mods.append({**m, "location_ids": where})
-    return {"phase": ph, "can_set_up": is_admin(user), "industry": task_management_industry(db), "modules": mods, "brands": brands,
+        mods.append({**m, "location_ids": where, "taken": m["key"] in taken})
+    ready = [m["key"] for m in phase_modules if m["ready"]]
+    got = [k for k in ready if k in taken]
+    plan = "whole" if ready and len(got) == len(ready) else "some" if got else "none"
+    return {"phase": ph, "can_set_up": is_admin(user), "can_plan": is_master(user), "plan": plan,
+            "industry": task_management_industry(db), "modules": mods, "brands": brands,
             "brand_id": brand_id if is_admin(user) else user.brand_id,
             "locations": [{"id": l.id, "name": l.name, "city": l.city, "status": l.status}
                           for l in locs]}
@@ -80,6 +85,10 @@ def _set(db: Session, admin: User, module: str, location_id: str, enabled: bool)
     if enabled and loc.brand_id not in task_management_brand_ids(db):
         raise HTTPException(409, f"Task Management is for {task_management_industry(db)} brands only. "
                                  "This industry's modules will be built from its own SOPs.")
+    if enabled and module not in taken_modules(db, loc.brand_id):
+        brand = db.get(Brand, loc.brand_id)
+        raise HTTPException(409, f"{brand.name if brand else 'This brand'} has not taken {m['name']}. "
+                                 "The main admin adds it to the brand's plan first.")
     row = db.scalar(select(LocationModule).where(LocationModule.location_id == loc.id,
                                                  LocationModule.module == module))
     if row and row.enabled == enabled:
@@ -117,3 +126,53 @@ def switch(module: str, location_id: str, body: Switch, admin: User = Depends(cu
     _set(db, admin, module, location_id, body.enabled)
     db.commit()
     return {"module": module, "location_id": location_id, "enabled": body.enabled}
+
+
+class PlanIn(BaseModel):
+    """The main admin chooses what a brand has taken: a whole phase, or some of its modules."""
+    brand_id: str
+    modules: list[str]
+    taken: bool
+    everywhere: bool = False   # when taken: also turn them on at every location of the brand
+
+
+@router.put("/plan")
+def set_plan(body: PlanIn, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
+    if not is_master(admin):
+        raise HTTPException(403, "Only the main admin chooses what a brand has taken")
+    brand = db.get(Brand, body.brand_id)
+    if not brand or brand.archived:
+        raise HTTPException(404, "Brand not found")
+    if brand.id not in task_management_brand_ids(db):
+        raise HTTPException(409, f"Task Management and Inventory Management are for "
+                                 f"{task_management_industry(db)} brands only.")
+    if not body.modules or len(body.modules) > 50:
+        raise HTTPException(422, "Choose at least one module")
+    for key in body.modules:
+        m = BY_KEY.get(key)
+        if not m:
+            raise HTTPException(404, "Unknown module")
+        if body.taken and not m["ready"]:
+            raise HTTPException(409, f"{m['name']} is waiting for its SOP")
+    locs = list(db.scalars(select(Location).where(Location.brand_id == brand.id)))
+    changed = 0
+    for key in dict.fromkeys(body.modules):
+        row = db.scalar(select(BrandModule).where(BrandModule.brand_id == brand.id, BrandModule.module == key))
+        if not row:
+            row = BrandModule(brand_id=brand.id, module=key, taken=not body.taken)
+            db.add(row)
+        if row.taken != body.taken:
+            row.taken, row.changed_at, row.changed_by = body.taken, utcnow(), admin.id
+            changed += 1
+            audit(db, admin, "plan_add" if body.taken else "plan_remove", "brand", brand.id,
+                  f"{BY_KEY[key]['name']} {'added to' if body.taken else 'removed from'} {brand.name}'s plan")
+        db.flush()
+        if not body.taken:      # it is turned off at the brand's locations too (nothing is deleted)
+            for loc in locs:
+                _set(db, admin, key, loc.id, False)
+        elif body.everywhere:
+            for loc in locs:
+                if not loc.archived:
+                    _set(db, admin, key, loc.id, True)
+    db.commit()
+    return {"changed": changed}

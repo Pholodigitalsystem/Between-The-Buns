@@ -19,7 +19,20 @@ def person(client, auth, role, email, loc_ids, brand="Between the Buns"):
     return login(client, email, "team-password-1")
 
 
+def take(client, auth, brand_id, modules, taken=True):
+    """The main admin adds modules to a brand's plan."""
+    r = client.put("/api/task-management/plan", headers=auth,
+                   json={"brand_id": brand_id, "modules": modules, "taken": taken})
+    assert r.status_code == 200, r.text
+    return r
+
+
 def turn_on(client, auth, loc_id, on=True, module="cash_out"):
+    if on:
+        loc = client.get(f"/api/locations/{loc_id}", headers=auth)
+        if loc.status_code == 200:
+            client.put("/api/task-management/plan", headers=login(client),   # the main admin's plan
+                       json={"brand_id": loc.json()["brand_id"], "modules": [module], "taken": True})
     return client.put(f"/api/task-management/{module}/{loc_id}", headers=auth,
                       json={"enabled": on})
 

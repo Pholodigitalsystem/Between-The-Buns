@@ -55,6 +55,9 @@ def test_font_second_colour_tagline_and_cover(client, auth):
             "tagline": "  Fresh burgers,   made right  "}
     r = client.put(LOOK, headers=own, json=body).json()
     assert r["font"] == "playfair-display" and r["accent"] == "#f4b428" and r["tagline"] == "Fresh burgers, made right"
+    for f in ("lora", "outfit"):   # the two newer fonts: Classic and Fresh
+        assert client.put(LOOK, headers=own, json={**body, "font": f}).json()["font"] == f
+    assert client.put(LOOK, headers=own, json=body).json()["font"] == "playfair-display"
     for bad in ({"font": "comic"}, {"accent": "gold"}, {"tagline": "x" * 121}):
         assert client.put(LOOK, headers=own, json={**body, **bad}).status_code == 422
     r = client.put(f"{LOOK}/cover", headers=own, json={"data_url": "data:image/png;base64," + PNG}).json()

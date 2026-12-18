@@ -139,13 +139,16 @@ function themeVars(hex, theme = "classic") {
 /* Typefaces kept in static/fonts (open font licence). The names match FONTS in app/routers/brands.py. */
 const SYSTEM_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const FONTS = {
-  standard: { name: "Standard", about: "The device's own", body: SYSTEM_FONT },
+  standard: { name: "Standard", about: "Inter and Plus Jakarta", body: `"Inter Var", ${SYSTEM_FONT}`,
+    head: `"Jakarta Var", "Inter Var", ${SYSTEM_FONT}` },
   inter: { name: "Modern", about: "Inter", body: `"Inter Var", ${SYSTEM_FONT}` },
   "dm-sans": { name: "Clean", about: "DM Sans", body: `"DM Sans Var", ${SYSTEM_FONT}` },
   nunito: { name: "Friendly", about: "Nunito", body: `"Nunito Var", ${SYSTEM_FONT}` },
   montserrat: { name: "Strong", about: "Montserrat", body: `"Montserrat Var", ${SYSTEM_FONT}` },
   "playfair-display": { name: "Elegant", about: "Playfair Display titles", body: `"Inter Var", ${SYSTEM_FONT}`,
     head: '"Playfair Var", Georgia, "Times New Roman", serif' },
+  lora: { name: "Classic", about: "Lora titles", body: `"Inter Var", ${SYSTEM_FONT}`, head: '"Lora Var", Georgia, serif' },
+  outfit: { name: "Fresh", about: "Outfit", body: `"Outfit Var", ${SYSTEM_FONT}` },
 };
 
 /** Everything that makes the portal look like the brand: colour, theme, font, second colour and the
@@ -200,6 +203,12 @@ const ICONS = {
   marketing: '<path d="M3 10v4a1 1 0 001 1h3l6 4V5L7 9H4a1 1 0 00-1 1zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/>',
   shift_log: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   inventory: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  signin: '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
   board: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M9 9v10.5"/>',
 };
 const icon = (name, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
@@ -931,8 +940,9 @@ async function renderPeople(box, brand, brands = null, industryId = "", industri
     <div class="table-wrap">${people.length ? `<table class="cards"><thead><tr>
       <th>Name</th><th>Role</th>${brand ? "" : "<th>Brand</th>"}<th>Locations</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
       ${people.map((a) => `<tr>
-        <td data-label="Name"><b>${esc(a.name)}</b>${a.id === state.me.id ? ' <span class="muted small">(you)</span>' : ""}
-          <div class="sub"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div></td>
+        <td data-label="Name" class="who-cell"><div class="who"><span class="avatar sm">${esc(initials(a.name))}</span>
+          <div><b>${esc(a.name)}</b>${a.id === state.me.id ? ' <span class="muted small">(you)</span>' : ""}
+          <div class="sub"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div></div></div></td>
         <td data-label="Role"><span class="badge role-${esc(a.role)}">${esc(a.role_name)}</span></td>
         ${brand ? "" : `<td data-label="Brand">${a.brand_name ? esc(a.brand_name) : a.industry_name ? esc(a.industry_name)
           : '<span class="muted">Platform</span>'}</td>`}
@@ -1529,12 +1539,33 @@ async function viewActivity(box) {
       ${keys.map((k) => `<tr><td>${esc(label(k))}</td><td>${esc(r.old?.[k])}</td><td>${esc(r.new?.[k])}</td></tr>`).join("")}
       </table></details>`;
   };
+  // an icon for what kind of thing happened
+  const kind = (r) => /sign_in|login/.test(r.action) || /signed in$/i.test(r.summary || "") ? ["signin", "k-in"]
+    : /create|add|plan_add|starter/.test(r.action) ? ["plus", "k-add"]
+    : /delete|remove|archive|deactivate|hide|inactive|decline|reject|cancel/.test(r.action) ? ["trash", "k-del"]
+    : /approve|verify|sign_off|resolve|publish|submit|activate|active|restore/.test(r.action) ? ["check", "k-ok"]
+    : /export/.test(r.action) ? ["download", "k-out"] : ["pencil", "k-edit"];
+  // one heading per day: Today, Yesterday, then the date
+  const dayKey = (at) => new Date(at).toDateString();
+  const dayName = (at) => {
+    const d = new Date(at), t = new Date(), y = new Date(Date.now() - 864e5);
+    return d.toDateString() === t.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday"
+      : d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  };
+  const time = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  let last = "";
+  const items = rows.map((r) => {
+    const [ic, cls] = kind(r), k = dayKey(r.at);
+    const head = k !== last ? `<li class="log-day">${esc(dayName(r.at))}</li>` : "";
+    last = k;
+    return `${head}<li class="log-row"><span class="log-ic ${cls}">${icon(ic)}</span>
+      <div class="log-txt"><b>${esc(r.admin_name || "System")}</b> ${esc(r.summary)}${diff(r)}</div>
+      <time class="when" title="${esc(when(r.at))}">${esc(time(r.at))}</time></li>`;
+  }).join("");
   box.innerHTML = `
     <div class="page-head"><h1>Activity</h1></div>
     <p class="muted">Every sign-in and every change, newest first.</p>
-    <div class="table-wrap">${rows.length ? `<ul class="log">${rows.map((r) => `<li>
-      <div class="when">${esc(when(r.at))}</div>
-      <div><b>${esc(r.admin_name || "System")}</b> · ${esc(r.summary)}${diff(r)}</div></li>`).join("")}</ul>`
+    <div class="table-wrap">${rows.length ? `<ul class="log log-v2">${items}</ul>`
       : `<div class="empty">Nothing yet.</div>`}</div>`;
 }
 

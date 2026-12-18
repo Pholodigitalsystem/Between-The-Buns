@@ -87,8 +87,8 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
   upload the logo (PNG, JPEG or WebP; drag and drop works), pick a colour (colours taken from the
   logo are suggested, plus a palette and any colour of their own) and pick a theme. They can also
   add a **cover photo** (shown behind the greeting on the home page and on the sign-in page), a
-  **tagline**, a **second colour** for highlights, and a **font**: Standard, Modern, Clean,
-  Friendly, Strong or Elegant (the fonts are kept with the app, under open font licences). The whole page
+  **tagline**, a **second colour** for highlights, and a **font**: Standard (Inter text with Plus
+  Jakarta Sans titles, also the platform's own), Modern, Clean, Friendly, Strong, Elegant, Classic or Fresh (the fonts are kept with the app, under open font licences). The whole page
   shows the choice at once; the team sees it only after **Save the look**. Leaving without saving
   puts the saved look back. Every change is in the Activity log. Managers and staff cannot change it.
 - Admins set the logo, colour and theme when they add or edit a brand.
@@ -103,6 +103,9 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
   name, so fields side by side line up. Pop-ups have a title bar in the brand colour, and their
   Save / Cancel buttons stay in view on long forms. On a phone a pop-up rises from the bottom of the
   screen.
+- **Tables and lists:** people show with their initials; on a phone each row is a card with its name
+  on top, the details in two columns and its buttons at the bottom. **Activity** is grouped by day
+  (Today, Yesterday, ...) with an icon for each kind of change.
 - **Admin pages:** the admin's home page opens with a welcome banner (what they look after). Each brand
   on the Brands page, and the top of each brand's page, shows that brand's own photo, colours, logo,
   font and tagline.

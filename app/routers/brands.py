@@ -24,7 +24,7 @@ COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 THEMES = {"classic": "Classic", "fresh": "Fresh", "bold": "Bold", "soft": "Soft", "sharp": "Sharp"}
 # Typefaces kept in static/fonts (open font licence); "standard" is the device's own.
 FONTS = {"standard": "Standard", "inter": "Modern", "dm-sans": "Clean", "nunito": "Friendly",
-         "montserrat": "Strong", "playfair-display": "Elegant"}
+         "montserrat": "Strong", "playfair-display": "Elegant", "lora": "Classic", "outfit": "Fresh"}
 MAX_COVER_BYTES = 900_000
 
 

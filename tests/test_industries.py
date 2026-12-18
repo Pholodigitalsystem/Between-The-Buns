@@ -31,8 +31,10 @@ def world(client, auth):
 
 def test_industries_and_names(client, auth):
     rows = client.get("/api/industries", headers=auth).json()
-    assert [i["name"] for i in rows] == ["Barber Shops", "Convenience Stores", "Realtors", "Restaurants",
-                                         "Tradespeople"]
+    names = [i["name"] for i in rows]
+    from app.routers.industries import DEFAULT_INDUSTRIES
+    assert len(DEFAULT_INDUSTRIES) == 52 and sorted(names) == sorted(DEFAULT_INDUSTRIES)
+    assert {"Restaurants", "Hotels", "Gas Stations", "Pharmacy", "Printing & Packaging Companies"} <= set(names)
     assert client.get("/api/health").json()["platform"] == "Digital System"
     me = client.get("/api/auth/me", headers=auth).json()
     assert me["is_master"] and me["role_name"] == "Master admin"
@@ -40,9 +42,9 @@ def test_industries_and_names(client, auth):
     a = add(client, auth)
     b = client.get(f"/api/brands/{a['brand_id']}", headers=auth).json()
     assert b["industry_name"] == "Restaurants"
-    r = client.post("/api/industries", headers=auth, json={"name": "Dental Clinics"})
+    r = client.post("/api/industries", headers=auth, json={"name": "Florists"})
     assert r.status_code == 200
-    assert client.post("/api/industries", headers=auth, json={"name": "dental clinics"}).status_code == 409
+    assert client.post("/api/industries", headers=auth, json={"name": "florists"}).status_code == 409
     rest = ind_id(client, auth, "Restaurants")
     assert client.get(f"/api/brands?industry_id={rest}", headers=auth).json()[0]["id"] == a["brand_id"]
     i = client.get("/api/industries", headers=auth).json()
@@ -177,3 +179,27 @@ def test_task_management_stays_with_restaurants(client, auth):
     # one that never used it can move
     r = client.put(f"/api/brands/{b['brand_id']}", headers=auth, json={"name": "Pho Lo", "industry_id": homes})
     assert r.status_code == 200 and r.json()["industry_name"] == "Realtors"
+
+
+def test_new_industries_are_added_once_to_an_existing_system(client, auth):
+    """A system made with the first 5 industries gets the new ones on its next start; one the
+    master admin renamed or archived afterwards is not added back."""
+    from sqlalchemy import delete, select
+    from app.db import SessionLocal
+    from app.models import Industry, Setting
+    from app.routers.industries import DEFAULT_INDUSTRIES, ensure_industries
+    with SessionLocal() as db:
+        db.execute(delete(Industry).where(Industry.name.not_in(DEFAULT_INDUSTRIES[:5])))
+        db.execute(delete(Setting).where(Setting.key == "industry_list"))
+        db.commit()
+        ensure_industries(db)
+        assert len(list(db.scalars(select(Industry)))) == 52
+        hotels = db.scalar(select(Industry).where(Industry.name == "Hotels"))
+        hotels.name = "Hotels and Resorts"
+        db.scalar(select(Industry).where(Industry.name == "Casinos")).archived = True
+        db.commit()
+        ensure_industries(db)
+        names = set(db.scalars(select(Industry.name)))
+        assert "Hotels" not in names and "Hotels and Resorts" in names and len(names) == 52
+    rows = client.get("/api/industries", headers=auth).json()
+    assert "Casinos" not in {i["name"] for i in rows} and len(rows) == 51

@@ -359,11 +359,12 @@ made-up tasks and photos while you try it out. Cleaning records are kept for 30 
 The platform is set out as **Industry → Brand → Location**. Your own admin account is the
 **Master admin**: it runs everything.
 
-1. Sign in. The first page is **Industries**: Restaurants, Realtors, Convenience Stores, Barber
-   Shops and Tradespeople. Your existing brands, such as Between the Buns, are under **Restaurants**.
+1. Sign in. The first page is **Industries**: 52 of them, from Restaurants, Hotels and Gas Stations
+   to Printing & Packaging Companies. Type in the search box to find one. Your existing brands, such as Between the Buns, are under **Restaurants**.
    To add another industry, click **+ Add industry**.
 2. To add a brand, open **Brands**, click **+ Add brand**, and choose its **Industry**.
-3. To give someone an industry to run, open **People → + Add person**, choose the role
+3. An industry admin is optional: an industry with none is run by you. To give someone an
+   industry to run, open **People → + Add person**, choose the role
    **Industry admin**, and choose the industry. They can then add that industry's brands,
    locations, people and brand admins, and see nothing else.
 4. To give someone one brand to run, choose the role **Brand admin** and the brand. They see only

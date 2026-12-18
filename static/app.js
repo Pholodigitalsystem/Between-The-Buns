@@ -284,15 +284,25 @@ async function viewIndustries(box) {
       ? "The platform is split into industries. Each industry holds its brands, and each brand its locations. An <b>industry admin</b> runs one industry; a <b>brand admin</b> runs one brand. Add them under People."
       : "The industry you run. Open it to see its brands."}</p>
       ${master ? `<label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label>` : ""}</div>
+    ${list.length > 8 ? `<div class="toolbar"><input id="industry-search" type="search" placeholder="Search ${list.length} industries" aria-label="Search industries" value="${esc(f.q || "")}"></div>` : ""}
     ${list.length ? `<div class="brand-grid">${list.map((i) => `
-      <div class="brand-card card industry-card">
+      <div class="brand-card card industry-card" data-name="${esc(i.name.toLowerCase())}">
         <a class="grow" href="#brands/${esc(i.id)}"><h3>${esc(i.name)}</h3>
           <div class="muted small">${plural(i.brands, "brand", "brands")} · ${plural(i.locations, "location", "locations")}
             · ${plural(i.admins, "industry admin", "industry admins")}</div>
           ${i.notes ? `<div class="small">${esc(i.notes)}</div>` : ""}</a>
         ${master ? `<button class="btn small ghost" type="button" data-edit="${esc(i.id)}">${i.archived ? "Restore" : "Edit"}</button>` : ""}
       </div>`).join("")}</div>`
-      : `<div class="table-wrap"><div class="empty">${f.archived ? "No archived industries." : "No industries yet."}</div></div>`}`;
+      : `<div class="table-wrap"><div class="empty">${f.archived ? "No archived industries." : "No industries yet."}</div></div>`}
+    <div class="table-wrap" id="industry-none" hidden><div class="empty">No industry matches.</div></div>`;
+  const search = () => {
+    const q = (f.q || "").trim().toLowerCase();
+    let shown = 0;
+    box.querySelectorAll(".industry-card").forEach((c) => { c.hidden = !!q && !c.dataset.name.includes(q); shown += c.hidden ? 0 : 1; });
+    $("#industry-none", box).hidden = !list.length || shown > 0;
+  };
+  $("#industry-search", box)?.addEventListener("input", (e) => { f.q = e.target.value; search(); });
+  search();
   $("#add-industry", box)?.addEventListener("click", () => industryDialog(null, () => viewIndustries(box)));
   $("#show-archived", box)?.addEventListener("change", (e) => { f.archived = e.target.checked; viewIndustries(box); });
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", async () => {

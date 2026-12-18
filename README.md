@@ -1,7 +1,7 @@
 # Digital System: industries, brands, locations, people and Task Management
 
-One system for several **industries** (Restaurants, Realtors, Convenience Stores, Barber Shops,
-Tradespeople, and any you add), each with its own **brands**, and each brand with its own
+One system for many **industries** (52 to start: Restaurants, Hotels, Gas Stations, Clinics,
+Retail Stores and more, and any you add), each with its own **brands**, and each brand with its own
 **locations**. **Between the Buns** is the first brand, under Restaurants. It is
 built the same way as the Restaurant System (Python with FastAPI, and a PostgreSQL database on
 Vercel), but it is a separate app with its own data.
@@ -40,16 +40,17 @@ cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Industries and the three admin levels
 
-The platform is set out as **Industry → Brand → Location**. The industries to start with are
-Restaurants, Realtors, Convenience Stores, Barber Shops and Tradespeople; the master admin can add
-more. Brands that were added before industries existed are put under **Restaurants**.
+The platform is set out as **Industry → Brand → Location**. The 52 industries to start with are
+Restaurants, Realtors, Convenience Stores, Barber Shops, Tradespeople, Hotels, Gas Stations, Banks, Motels, Grocery Stores, Retail Stores, Cannabis Stores, Liquor Stores, Coffee Shops, Clinics, Daycare Centres, Pharmacy, Car Wash, Gyms and Fitness Centres, Dealerships, Warehouses, Property Management, Cleaning Companies, Logistics & Transportation, Senior Care Facilities, Schools and Colleges, Casinos, Auto Repair & Service Centres, Dental Clinics, Veterinary Clinics, Construction Companies, Manufacturing Plants, Agriculture & Farms, Laundromats, Self-Storage Facilities, Salons & Spas, Event Venues & Banquet Halls, Catering Companies, Security Guard Companies, Golf Courses & Country Clubs, Sports Complexes & Recreation Centres, Parking Management Companies, Marinas & Boat Storage Facilities, Funeral Homes, Home Care Agencies, Churches & Religious Facilities, Municipal Facilities & Recreation Departments, Public Transportation Companies, Waste Management & Recycling Companies, Child Activity & Learning Centres, Distribution Centres, and Printing & Packaging Companies. The master admin can add more, rename them, or archive the ones not used. A new
+server version adds any industry missing from this list once; an industry renamed later is not
+added back. The **Industries** page has a search box. Brands that were added before industries existed are put under **Restaurants**.
 
 There are three levels of admin, so each industry and each brand can be run by its own people:
 
 | Admin | Runs | Can |
 |---|---|---|
 | **Master admin** | The whole platform | Everything: industries, every brand and location, every person, the activity log and the saved data. The admin account from the Vercel settings is the master admin. Only a master admin can add another master admin or an industry admin for any industry. |
-| **Industry admin** | One industry | Add and archive that industry's brands, their locations and people, turn modules on, add brand admins and more industry admins for the same industry. Sees nothing of other industries. |
+| **Industry admin** | One industry (optional: only if the master admin makes one) | Add and archive that industry's brands, their locations and people, turn modules on, add brand admins and more industry admins for the same industry. Sees nothing of other industries. |
 | **Brand admin** | One brand | Edit the brand (name, logo, colour), add its locations and people, turn modules on, and add more brand admins for the same brand. Cannot add or archive brands. Signs in to the brand's own name, logo and colour. |
 
 In the modules, all three act as **Corporate** for the brands they run. If an industry is

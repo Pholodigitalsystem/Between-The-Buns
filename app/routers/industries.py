@@ -3,16 +3,36 @@ master admin adds and changes them; industry and brand admins see their own."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
 from ..deps import current_admin, is_master, require_master
-from ..models import Brand, Industry, Location, User, utcnow
+from ..models import Brand, Industry, Location, Setting, User, utcnow
 
 router = APIRouter(prefix="/api/industries", tags=["industries"])
 
-DEFAULT_INDUSTRIES = ("Restaurants", "Realtors", "Convenience Stores", "Barber Shops", "Tradespeople")
+DEFAULT_INDUSTRIES = (
+    "Restaurants", "Realtors", "Convenience Stores", "Barber Shops", "Tradespeople",
+    # added December 2026
+    "Hotels", "Gas Stations", "Banks", "Motels", "Grocery Stores", "Retail Stores", "Cannabis Stores",
+    "Liquor Stores", "Coffee Shops", "Clinics", "Daycare Centres", "Pharmacy", "Car Wash",
+    "Gyms and Fitness Centres", "Dealerships", "Warehouses", "Property Management",
+    "Cleaning Companies", "Logistics & Transportation", "Senior Care Facilities",
+    "Schools and Colleges", "Casinos", "Auto Repair & Service Centres", "Dental Clinics",
+    "Veterinary Clinics", "Construction Companies", "Manufacturing Plants", "Agriculture & Farms",
+    "Laundromats", "Self-Storage Facilities", "Salons & Spas", "Event Venues & Banquet Halls",
+    "Catering Companies", "Security Guard Companies", "Golf Courses & Country Clubs",
+    "Sports Complexes & Recreation Centres", "Parking Management Companies",
+    "Marinas & Boat Storage Facilities", "Funeral Homes", "Home Care Agencies",
+    "Churches & Religious Facilities", "Municipal Facilities & Recreation Departments",
+    "Public Transportation Companies", "Waste Management & Recycling Companies",
+    "Child Activity & Learning Centres", "Distribution Centres", "Printing & Packaging Companies",
+)
+# Raise this when names are added to the list above: each server adds the missing ones once, so
+# an industry the master admin renames later is not added again.
+INDUSTRY_LIST_VERSION = "2"
 
 
 class IndustryIn(BaseModel):
@@ -72,10 +92,21 @@ def ensure_industries(db: Session) -> None:
     """The first time: the starting industries, and every brand without one in Restaurants
     (the platform began with restaurants). Safe to run on every start."""
     changed = False
-    if not db.scalar(select(func.count()).select_from(Industry)):
+    mark = db.get(Setting, "industry_list")
+    if not mark or mark.value != INDUSTRY_LIST_VERSION:
+        have = {n.lower() for n in db.scalars(select(Industry.name))}
         for n in DEFAULT_INDUSTRIES:
-            db.add(Industry(name=n))
-        db.flush()
+            if n.lower() not in have:
+                db.add(Industry(name=n))
+        if mark:
+            mark.value = INDUSTRY_LIST_VERSION
+        else:
+            db.add(Setting(key="industry_list", value=INDUSTRY_LIST_VERSION))
+        try:
+            db.flush()
+        except IntegrityError:  # another server instance did it at the same moment
+            db.rollback()
+            return  # that instance finishes the rest
         changed = True
     home = db.scalar(select(Industry).where(Industry.task_management.is_(True))) or \
         db.scalar(select(Industry).where(func.lower(Industry.name) == "restaurants")) or \

@@ -76,8 +76,21 @@ MODULES = [
               "tasks in one click. Works without internet."},
 ]
 for _n, _m in enumerate(MODULES, 1):
-    _m["number"] = _n
-BY_KEY = {m["key"]: m for m in MODULES}
+    _m["number"], _m["phase"] = _n, 1
+
+# Phase 2: Inventory Management, one module, next to Task Management (Restaurants only, like it).
+PHASE2 = {"number": 2, "name": "Inventory Management"}
+PHASE2_MODULES = [
+    {"key": "inventory", "name": "Inventory Management and Food Cost", "ready": True, "number": 1, "phase": 2,
+     "about": "Vendors and product prices, prep and menu recipes with their cost, purchases from invoices "
+              "(typed in or uploaded) and Cash Out local purchases, wastage from Cash Out, transfers between "
+              "locations, weekly, monthly and quarterly counts with critical items, sales entered by hand or "
+              "uploaded, actual vs theoretical food cost against the target, alerts and reports. Vendor "
+              "platforms and POS systems are not connected yet: everything can be entered by hand."},
+]
+PHASES = {1: (PHASE, MODULES), 2: (PHASE2, PHASE2_MODULES)}
+ALL_MODULES = MODULES + PHASE2_MODULES
+BY_KEY = {m["key"]: m for m in ALL_MODULES}
 
 # Roles that may only use some modules. An accountant (an outside person, "full package" brands
 # only) sees nothing but the Compliance Folder's Tax Filings; the social media team (an outside
@@ -101,7 +114,7 @@ def is_on(db: Session, location_id: str, module: str) -> bool:
 
 def enabled_map(db: Session) -> dict[str, set[str]]:
     """module key -> location ids where it is turned on (ready modules only)."""
-    out: dict[str, set[str]] = {m["key"]: set() for m in MODULES if m["ready"]}
+    out: dict[str, set[str]] = {m["key"]: set() for m in ALL_MODULES if m["ready"]}
     for row in db.scalars(select(LocationModule).where(LocationModule.enabled.is_(True))):
         if row.module in out:
             out[row.module].add(row.location_id)

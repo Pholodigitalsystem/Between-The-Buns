@@ -18,7 +18,7 @@ they only see their own brand's locations.
 | **Brands** | Master and industry admins | Add each brand under its industry: name, logo, colour and notes. Open a brand to manage its **Locations**, **People** and (Restaurants only) **Task Management**. Archive a brand to turn it off. |
 | **Brand → Locations** | Admins | Add the brand's restaurants: name, city or town, province, address, postal code, phone, contact name and email, status and notes. Search, edit, archive or restore, and export to CSV. |
 | **Brand → People** | Admins | Add the brand's owners, managers, supervisors and staff, give them a password, and choose the locations each one works at. Reset passwords and turn accounts off. |
-| **Brand → Task Management** | Admins | Choose which of the **14 Phase 1 modules** is turned on at which location of the brand. |
+| **Brand → Task Management** and **Brand → Inventory Management** | Admins | Choose which of the **14 Phase 1 modules**, and whether the **Phase 2 Inventory Management** module, is turned on at which location of the brand. |
 | **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
 | **Task Management** | Everyone | Phase 1, part of the Restaurants industry (not in the top menu). Admins open **Industries → Restaurants → a brand → Task Management** and turn modules on for the whole brand or location by location. Staff see **My modules**: only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
@@ -34,6 +34,7 @@ they only see their own brand's locations.
 | **Marketing and Social Media** (module 13) | Managers and owners where it is on, Corporate and the social media team (staff see the promotions) | The 3-month promotion calendar with holidays and blackout dates, the post calendar with Corporate's brand check before anything is posted, the asset library, print and signage with quotes and proofs, special promotion requests, in-store displays with photos, results, the marketing budget and reports. See below. |
 | **Shift Log & Team Chat** (module 14) | People at locations where it is on | Each shift's log with handover notes and manager sign-off, team chat channels, private chats, announcements with acknowledgement, tasks, flags, search and alerts. Messages can be written without internet. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
+| **Inventory Management** (Phase 2, one module) | Staff count; supervisors also check deliveries and transfers; managers and owners run their location; Corporate sets brand products, recipes, targets and settings | Counts (weekly, monthly, quarterly), products with units and prices, prep and menu recipes with their cost, invoices typed in or uploaded, sales typed in or uploaded, Cash Out local purchases and wastage, transfers between locations, and actual against theoretical food cost with alerts and reports. No vendor platform or POS is connected yet. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
@@ -325,6 +326,49 @@ to the supplier can be added later, once there is a process for it. There is no 
   locations** (owners and Corporate) compares each location's orders, late deliveries, shortages,
   claims, missing invoices and price alerts.
 - Low supplies noted in the **Cleaning Schedule** show on the managers' page as a reminder.
+
+### Inventory Management and Food Cost (Phase 2)
+Phase 2 sits **next to Task Management** under the Restaurants industry, with **one module**:
+Inventory Management. It is turned on per location like the Phase 1 modules (**Industries →
+Restaurants → a brand → Inventory Management** tab).
+
+**Not connected yet, on purpose:** vendor platforms (GFS or any other), emailed invoices, POS
+systems, reading invoice photos, and phone push notifications. Everything works by **typing in or
+uploading a file** (CSV, Excel or a PDF with text). The code keeps a place for these connections
+(`app/inventory_connectors.py`): today only "manual" exists, and a vendor set to any other connection
+is refused with "not set up yet".
+
+- **Products.** Brand products (Corporate) and a location's own products (its managers): vendor,
+  item code, what it is bought in and counted in (case of 10 kg, counted in kg), price, storage area,
+  critical and high-cost items, pars by weekday and safety stock. Upload a list (CSV, Excel, PDF),
+  download a template or an export, or copy the Digital Order Sheet's products. Every price change
+  is kept with its date.
+- **Recipes.** Prep recipes (a sauce) and menu recipes (a cheeseburger) with their cost, cost % and
+  margin from today's prices. A change makes a new version; the food cost uses the version of the
+  day sold. Vendor certificates with expiry dates.
+- **Deliveries.** An invoice is typed in, or read from a CSV, Excel or text PDF file (a photo is kept
+  and its lines typed in). Each line is checked against the delivery (received, short, wrong,
+  damaged, substitute). A manager posts it: the quantities received go to Purchases, price changes
+  raise an alert, and short or damaged lines make a **credit request** with the email text to copy.
+- **Sales.** No POS is connected: type in each day's total, or item by item, or upload the POS
+  sales report (CSV, Excel, PDF; template provided). Each sold item (and modifier) is matched once to
+  a recipe; items not matched are listed.
+- **Cash Out.** Local purchases from Cash Out are given a purchase category (and product). Wastage
+  and staff meals are linked to a product or prep item (same names link by themselves) and valued
+  at current cost.
+- **Counts.** Weekly (critical and high-cost items), monthly and quarterly (with a second counter),
+  in storage-area order, saved as you type and **kept on the phone without internet**. Counts far
+  from expected need a reason; corrections after submitting need a manager and a reason, and keep
+  the old value. Only the location's owner or manager approves.
+- **Food cost.** Opening stock + purchases + transfers in − transfers out − closing stock = food
+  used; against net sales for the actual %, and against the recipes for the theoretical %. The
+  difference is split into waste, extras (recorded with a reason) and what is not explained, by
+  product and category, against the targets Corporate sets.
+- **Transfers** between locations at the sender's cost; the receiving location checks them in.
+- **Alerts** (stock that does not add up, extra use, price changes, deliveries, over target, low prep
+  yield) go to the managers in the app and by email once email is set up; each is closed with what was
+  done. **Reports** in CSV, Excel and PDF. A **suggested order** from use and pars can be shown and
+  downloaded; it is not sent anywhere.
 
 ### Cash Out
 This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
@@ -863,10 +907,13 @@ app/prep_count.py              Prep Count Sheet: sheets, Make and Pull, duties, 
 app/routers/prep_count.py      the Prep Count Sheet module
 app/order_sheet.py             Digital Order Sheet: suggested quantities, sending, receiving, claims, invoice checking, price alerts, archiving
 app/routers/order_sheet.py     the Digital Order Sheet module (no supplier website connected)
+app/inventory.py               Inventory Management: units, prices, recipe costs, counts, food cost, alerts, suggested orders
+app/inventory_connectors.py    the place for vendor and POS connections later (only "manual" today)
+app/routers/inventory.py       the Inventory Management module (Phase 2)
 app/sheet_import.py            reading lists from CSV, Excel and PDF files (prep items, products, invoice lines)
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js, temperature.js, prep-count.js and order-sheet.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js, temperature.js, prep-count.js, order-sheet.js and inventory.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

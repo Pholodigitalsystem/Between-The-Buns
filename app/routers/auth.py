@@ -12,7 +12,7 @@ from ..db import get_db
 from ..deps import brand_open, can_manage, current_user, is_admin, is_master, my_location_ids
 from ..config import IDLE_MINUTES, PLATFORM_NAME
 from ..models import ROLES, AuthSession, Brand, Industry, Location, User, utcnow
-from ..phase1 import MODULES, enabled_map
+from ..phase1 import ALL_MODULES, enabled_map
 from .brands import logo_url
 from ..security import hash_password, new_token, token_hash, verify_password
 
@@ -45,7 +45,7 @@ def me_out(db: Session, a: User) -> dict:
             "brand": {"id": brand.id, "name": brand.name, "colour": brand.colour,
                       "logo_url": logo_url(brand)} if brand else None,
             "locations": [{"id": l.id, "name": l.name, "city": l.city,
-                           "modules": [m["key"] for m in MODULES if l.id in on.get(m["key"], ())]}
+                           "modules": [m["key"] for m in ALL_MODULES if l.id in on.get(m["key"], ())]}
                           for l in locs]}
 
 

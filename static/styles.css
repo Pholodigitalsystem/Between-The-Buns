@@ -1271,3 +1271,33 @@ input.in-w { width: 86px; }
 .tm-note { margin: 0 0 16px; background: #eef6ee; border: 1px solid #bfdcbf; }
 .module .brand-wide { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .tm-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; }
+
+/* Inventory Management */
+.iv-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.iv-card-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 6px; }
+.iv-box { padding: 12px 14px; margin-bottom: 12px; }
+.iv-range { align-items: flex-end; }
+.iv-range label { margin: 0; }
+.iv-find { max-width: 340px; }
+.badge.iv-bad { background: #fde2e1; color: #9b1c1c; }
+.badge.iv-warn { background: #fff1cc; color: #8a5a00; }
+.badge.iv-good { background: #e3f3e4; color: #1d6b2a; }
+.badge.iv-st-draft { background: #fff1cc; color: #8a5a00; }
+.badge.iv-st-submitted { background: #e2ecf8; color: #1f4e79; }
+.badge.iv-st-approved { background: #e3f3e4; color: #1d6b2a; }
+.iv-warn-text { color: #8a5a00; }
+.bad-text { color: #9b1c1c; }
+tr.iv-badrow td, tr.iv-crit td:first-child { background: #fdf0ef; }
+tr.iv-todo td { background: #fffaea; }
+input.bad, .iv-lines input.bad { border-color: #c62828; background: #fdf0ef; }
+.iv-alert.iv-urgent { border-left: 4px solid #c62828; }
+.iv-alert p { margin: 4px 0; }
+.iv-lines td { vertical-align: top; }
+.iv-lines input, .iv-inv input, .iv-inv select { min-width: 0; max-width: 100%; }
+.iv-inv td { vertical-align: top; }
+.iv-inv .check { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
+.iv-sheet h3 { margin: 16px 0 6px; }
+.stat small { display: block; font-size: 12px; color: var(--muted, #667); }
+@media print { .iv-noprint { display: none !important; } }
+a.iv-card { display: block; text-decoration: none; color: inherit; }
+a.iv-card:hover { border-color: var(--bun); }

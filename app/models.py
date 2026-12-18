@@ -2652,3 +2652,394 @@ class OsFile(Base):
     content: Mapped[bytes] = mapped_column(LargeBinary)
     created_by_name: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+# ----------------------------------------------------------------------------- Phase 2: Inventory Management
+# Inventory Management and Food Cost (Phase 2 SOP). Vendor platforms and POS systems are not
+# connected yet: invoices and sales are typed in or uploaded. A brand-wide row has location_id
+# None (set by Corporate); a location's own row has its location_id.
+
+class IvSettings(Base):
+    """Settings for a brand (scope "brand", set by Corporate) or one location (scope "location").
+    A location setting left empty (None) uses the brand's."""
+    __tablename__ = "iv_settings"
+    scope_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(10), default="brand")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvVendor(Base):
+    """A supplier (Sysco, GFS, Pratts, a local store...). connection: how invoices and orders
+    reach the System. Only "manual" (typed in or uploaded) works today; the others are for the
+    vendor connections added later."""
+    __tablename__ = "iv_vendors"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    contact: Mapped[str] = mapped_column(String(160), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    accounts: Mapped[dict] = mapped_column(JSON, default=dict)          # location id -> account number
+    order_days: Mapped[list] = mapped_column(JSON, default=list)        # 0 (Mon) .. 6 (Sun)
+    cutoff: Mapped[str] = mapped_column(String(5), default="")          # HH:MM
+    delivery_days: Mapped[list] = mapped_column(JSON, default=list)
+    min_order: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    terms: Mapped[str] = mapped_column(String(120), default="")
+    connection: Mapped[str] = mapped_column(String(12), default="manual")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvProduct(Base):
+    """A product with its units and price. Quantities are kept in the base unit (g, mL or each):
+    one purchase unit (a case) holds per_purchase base units, one count unit per_count."""
+    __tablename__ = "iv_products"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(80), default="")
+    storage: Mapped[str] = mapped_column(String(80), default="")       # Dry Storage, Cooler, Freezer...
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    vendor_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)  # preferred
+    code: Mapped[str] = mapped_column(String(40), default="", index=True)   # the vendor's item code
+    other_vendors: Mapped[list] = mapped_column(JSON, default=list)    # [{vendor_id, code, price}]
+    purchase_unit: Mapped[str] = mapped_column(String(30), default="case")
+    count_unit: Mapped[str] = mapped_column(String(30), default="each")
+    base_unit: Mapped[str] = mapped_column(String(6), default="each")  # g / mL / each
+    per_purchase: Mapped[float] = mapped_column(Float, default=1)
+    per_count: Mapped[float] = mapped_column(Float, default=1)
+    price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # per purchase unit
+    price_day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    price_source: Mapped[str] = mapped_column(String(10), default="")
+    contract_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    contract_from: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    contract_to: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    critical: Mapped[bool] = mapped_column(Boolean, default=False)
+    high_cost: Mapped[bool] = mapped_column(Boolean, default=False)
+    alert_abs: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # own price alert limit
+    alert_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    usage_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # own extra-use limit
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvLocProduct(Base):
+    """A location's own settings for a product: critical here, pars by weekday, safety stock."""
+    __tablename__ = "iv_loc_products"
+    __table_args__ = (UniqueConstraint("location_id", "product_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    product_id: Mapped[str] = mapped_column(String(36), index=True)
+    critical: Mapped[bool] = mapped_column(Boolean, default=False)
+    pars: Mapped[list] = mapped_column(JSON, default=list)              # Mon..Sun, count units
+    safety: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+
+class IvPrice(Base):
+    """A price change: old, new, percent and where it came from (manual, import or invoice)."""
+    __tablename__ = "iv_prices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    vendor_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    old: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    new: Mapped[float] = mapped_column(Float)
+    pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    source: Mapped[str] = mapped_column(String(10), default="manual")
+    ref: Mapped[str] = mapped_column(String(80), default="")
+    day: Mapped[date] = mapped_column(Date, index=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvFile(Base):
+    """A certificate copy, an invoice (PDF or photo) or a photo."""
+    __tablename__ = "iv_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(12), default="photo")
+    name: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvCert(Base):
+    """A certification of a vendor or a single product (halal, kosher, organic...)."""
+    __tablename__ = "iv_certs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    owner_type: Mapped[str] = mapped_column(String(8))                  # vendor / product
+    owner_id: Mapped[str] = mapped_column(String(36), index=True)
+    type: Mapped[str] = mapped_column(String(40))
+    number: Mapped[str] = mapped_column(String(80), default="")
+    issuer: Mapped[str] = mapped_column(String(160), default="")
+    issued: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    expires: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class IvRecipe(Base):
+    """A prep recipe (sauce, diced produce...) or a menu recipe (a menu item). lines:
+    [{kind: product|recipe, id, qty, unit, trim}]. Each change saves a new IvRecipeVersion; reports
+    use the version in force on the day sold."""
+    __tablename__ = "iv_recipes"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    parent_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)   # a local variation of
+    kind: Mapped[str] = mapped_column(String(6), default="menu")        # prep / menu
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(80), default="")
+    code: Mapped[str] = mapped_column(String(40), default="")           # the POS or sales report code
+    price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)        # menu selling price
+    yield_qty: Mapped[float] = mapped_column(Float, default=1)
+    yield_unit: Mapped[str] = mapped_column(String(30), default="portion")
+    pc_item_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)  # Prep Count item
+    certified: Mapped[list] = mapped_column(JSON, default=list)          # e.g. ["halal"]
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvRecipeVersion(Base):
+    __tablename__ = "iv_recipe_versions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    recipe_id: Mapped[str] = mapped_column(String(36), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)              # name, lines, yield, price
+    effective_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+
+class IvItemMap(Base):
+    """A sold item (or a modifier such as extra cheese), as it appears in sales, mapped once to a
+    recipe. Unmapped items are listed and kept out of the theoretical cost until mapped."""
+    __tablename__ = "iv_item_maps"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    key: Mapped[str] = mapped_column(String(240), index=True)           # normalised code or name
+    label: Mapped[str] = mapped_column(String(240), default="")
+    modifier: Mapped[bool] = mapped_column(Boolean, default=False)
+    recipe_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    ignore: Mapped[bool] = mapped_column(Boolean, default=False)        # not food (gift card, delivery fee)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvSale(Base):
+    """Sales for a day: one row per menu item sold (kind item) or the day's total only (kind
+    total). source: manual, upload, or pos (when a POS is connected later)."""
+    __tablename__ = "iv_sales"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(6), default="item")
+    name: Mapped[str] = mapped_column(String(200), default="")
+    code: Mapped[str] = mapped_column(String(40), default="")
+    category: Mapped[str] = mapped_column(String(80), default="")
+    qty: Mapped[float] = mapped_column(Float, default=0)
+    gross: Mapped[float] = mapped_column(Float, default=0)
+    discounts: Mapped[float] = mapped_column(Float, default=0)
+    voids: Mapped[float] = mapped_column(Float, default=0)
+    net: Mapped[float] = mapped_column(Float, default=0)
+    channel: Mapped[str] = mapped_column(String(30), default="")
+    modifiers: Mapped[str] = mapped_column(String(400), default="")
+    source: Mapped[str] = mapped_column(String(8), default="manual")
+    batch_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvInvoice(Base):
+    """A vendor invoice: typed in, or read from an uploaded file and checked by a manager. Lines:
+    [{product_id, name, code, qty, unit_price, amount, check, received, arrived, note, substitute,
+    sub_state, price_action}]. Posted to Purchases only after the delivery check."""
+    __tablename__ = "iv_invoices"
+    __table_args__ = (UniqueConstraint("vendor_id", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    vendor_id: Mapped[str] = mapped_column(String(36), index=True)
+    number: Mapped[str] = mapped_column(String(60))
+    day: Mapped[date] = mapped_column(Date, index=True)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    tax: Mapped[float] = mapped_column(Float, default=0)
+    total: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    source: Mapped[str] = mapped_column(String(10), default="typed")    # typed / pdf / csv / excel / photo
+    files: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(10), default="draft")    # draft / posted
+    review: Mapped[bool] = mapped_column(Boolean, default=False)
+    disputed: Mapped[bool] = mapped_column(Boolean, default=False)
+    credit: Mapped[list] = mapped_column(JSON, default=list)            # the credit request lines
+    credit_state: Mapped[str] = mapped_column(String(10), default="")   # "" / requested / received
+    notes: Mapped[str] = mapped_column(Text, default="")
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    posted_by_name: Mapped[str] = mapped_column(String(200), default="")
+    posted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    history: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class IvPurchase(Base):
+    """Food bought: from a posted invoice, a Cash Out local purchase assigned to a category, or
+    typed in. cost is before sales tax."""
+    __tablename__ = "iv_purchases"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    category: Mapped[str] = mapped_column(String(80), default="")
+    product_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    vendor_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # base units
+    cost: Mapped[float] = mapped_column(Float, default=0)
+    source: Mapped[str] = mapped_column(String(8), default="invoice")   # invoice / local / manual
+    ref_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvLink(Base):
+    """A Cash Out entry (a local purchase or a wastage line or staff meal) linked to a product or
+    a recipe, with a category and quantity, so Phase 2 can use it. kind: purchase / waste."""
+    __tablename__ = "iv_links"
+    record_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    category: Mapped[str] = mapped_column(String(80), default="")
+    item_kind: Mapped[str] = mapped_column(String(8), default="")       # product / recipe / "" (category only)
+    item_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    unit: Mapped[str] = mapped_column(String(30), default="")
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)          # matched by name
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvTransfer(Base):
+    """Stock sent from one location to another. lines: [{product_id, name, qty, unit, unit_cost,
+    received}] in count units."""
+    __tablename__ = "iv_transfers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    from_id: Mapped[str] = mapped_column(String(36), index=True)
+    to_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(10), default="in_transit")   # in_transit / received
+    note: Mapped[str] = mapped_column(String(500), default="")
+    sent_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    received_day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    received_by_name: Mapped[str] = mapped_column(String(200), default="")
+    received_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    difference: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class IvCount(Base):
+    """An inventory count. Staff and managers enter lines; the manager checks and submits; the
+    location Manager or Owner approves. Locked once submitted: corrections keep the old value."""
+    __tablename__ = "iv_counts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="monthly")    # weekly / monthly / quarterly
+    day: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="draft")    # draft / submitted / approved
+    started_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    second_counter: Mapped[str] = mapped_column(String(200), default="")
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    submitted_by_name: Mapped[str] = mapped_column(String(200), default="")
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    approved_by_name: Mapped[str] = mapped_column(String(200), default="")
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)            # value and food cost when submitted
+
+
+class IvCountLine(Base):
+    __tablename__ = "iv_count_lines"
+    __table_args__ = (UniqueConstraint("count_id", "item_kind", "item_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    count_id: Mapped[str] = mapped_column(String(36), index=True)
+    item_kind: Mapped[str] = mapped_column(String(8), default="product")    # product / recipe (prep)
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # count unit (prep: yield unit)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    history: Mapped[list] = mapped_column(JSON, default=list)           # corrections after submitting
+
+
+class IvTarget(Base):
+    """A food cost target: the brand's, a location's, a category's or a menu item's."""
+    __tablename__ = "iv_targets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    category: Mapped[str] = mapped_column(String(80), default="")
+    recipe_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    pct: Mapped[float] = mapped_column(Float)
+    warn: Mapped[float] = mapped_column(Float, default=1)               # points over target: warning
+    urgent: Mapped[float] = mapped_column(Float, default=2)
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvEvent(Base):
+    """Something recorded by hand: an extra ingredient used on purpose (kind extra), a batch's
+    actual yield (kind yield)."""
+    __tablename__ = "iv_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    day: Mapped[date] = mapped_column(Date, index=True)
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    qty: Mapped[float] = mapped_column(Float, default=0)
+    unit: Mapped[str] = mapped_column(String(30), default="")
+    batches: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IvAlert(Base):
+    """An alert: who saw it, who acted and the reason or note they added."""
+    __tablename__ = "iv_alerts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    message: Mapped[str] = mapped_column(String(600))
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    link: Mapped[str] = mapped_column(String(200), default="")
+    state: Mapped[str] = mapped_column(String(8), default="open")       # open / done
+    seen_by: Mapped[list] = mapped_column(JSON, default=list)
+    reason: Mapped[str] = mapped_column(String(30), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    acted_by_name: Mapped[str] = mapped_column(String(200), default="")
+    acted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

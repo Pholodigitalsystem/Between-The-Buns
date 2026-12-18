@@ -21,6 +21,7 @@ os.environ["CL_AUTO_SWEEP"] = "0"  # and the Cleaning Schedule tests
 os.environ["TL_AUTO_SWEEP"] = "0"  # and the Temperature Log tests
 os.environ["PC_AUTO_SWEEP"] = "0"  # and the Prep Count Sheet tests
 os.environ["OS_AUTO_SWEEP"] = "0"  # and the Digital Order Sheet tests
+os.environ["IV_AUTO_SWEEP"] = "0"  # and the Inventory Management tests
 os.environ.pop("ANTHROPIC_API_KEY", None)  # AI help is tested with a stand-in
 os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
 os.environ["ADMIN_PASSWORD"] = "first-password-123"

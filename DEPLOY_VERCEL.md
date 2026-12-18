@@ -445,6 +445,25 @@ Task Management is no longer in the top menu: it lives inside the Restaurants in
 5. Staff, managers and owners see **My modules** in the top menu, with only what is on at their
    locations. Brands in other industries have no Task Management tab.
 
+## 23. Turn on Inventory Management (Phase 2)
+Inventory Management sits next to Task Management, under Restaurants only.
+
+**Not connected yet:** vendor platforms (GFS or any other), emailed invoices, POS systems, reading
+invoice photos, and phone push notifications. Invoices and sales are typed in or uploaded (CSV,
+Excel or a PDF with text). Nothing needs to be set up on Vercel for this step: the new tables are
+made by themselves when the app starts.
+
+1. Open **Industries → Restaurants → the brand → Inventory Management** tab and tick the locations.
+2. Corporate opens **Inventory Management → Products** at a location and adds the brand's vendors and
+   products (or **Upload a list**, or copies the Digital Order Sheet's products), then **Recipes**.
+3. Corporate sets the food cost target and the alert limits under **Settings**.
+4. At each location: do a first count (the opening stock), enter invoices under **Deliveries**, and
+   sales under **Sales** each day. After the next count, **Food cost** shows the period.
+
+Reminders (local purchases not assigned, invoices not checked, counts due) go out when the
+scheduler from step 12 calls `/api/tick`. Use only made-up products, prices and sales while you
+try it out.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|

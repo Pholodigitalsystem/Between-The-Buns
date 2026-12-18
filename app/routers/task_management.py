@@ -9,7 +9,7 @@ from ..db import get_db
 from ..deps import admin_brand_ids, current_admin, current_user, is_admin, my_location_ids
 from ..models import BRAND_WIDE_ROLES, Brand, Location, LocationModule, User, utcnow
 from .industries import task_management_brand_ids, task_management_industry
-from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map, role_may_use
+from ..phase1 import BY_KEY, PHASES, enabled_map, role_may_use
 
 router = APIRouter(prefix="/api/task-management", tags=["task management"])
 
@@ -19,9 +19,14 @@ class Switch(BaseModel):
 
 
 @router.get("")
-def overview(brand_id: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+def overview(brand_id: str = "", phase: int = 1, user: User = Depends(current_user),
+             db: Session = Depends(get_db)):
     """Admins: one brand at a time (brand_id), every module and where it is on.
-    Everyone else: only the modules on at their own locations."""
+    Everyone else: only the modules on at their own locations.
+    phase 1: Task Management (14 modules); phase 2: Inventory Management (1 module)."""
+    if phase not in PHASES:
+        raise HTTPException(404, "Unknown phase")
+    ph, phase_modules = PHASES[phase]
     brands = []
     if is_admin(user):
         scope = admin_brand_ids(db, user)
@@ -43,12 +48,12 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
                            .order_by(Location.city, Location.name))) if ids else []
     on = enabled_map(db)
     mods = []
-    for m in MODULES:
+    for m in phase_modules:
         where = sorted(on.get(m["key"], set()) & set(ids))
         if not is_admin(user) and (not where or not role_may_use(user, m["key"])):
             continue
         mods.append({**m, "location_ids": where})
-    return {"phase": PHASE, "can_set_up": is_admin(user), "industry": task_management_industry(db), "modules": mods, "brands": brands,
+    return {"phase": ph, "can_set_up": is_admin(user), "industry": task_management_industry(db), "modules": mods, "brands": brands,
             "brand_id": brand_id if is_admin(user) else user.brand_id,
             "locations": [{"id": l.id, "name": l.name, "city": l.city, "status": l.status}
                           for l in locs]}

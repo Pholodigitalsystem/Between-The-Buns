@@ -1830,4 +1830,6 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     from .. import order_sheet
     order_sheet.sweep(db)
     order_sheet.archive(db)
+    from .. import inventory
+    inventory.sweep(db)
     return {"ok": True}

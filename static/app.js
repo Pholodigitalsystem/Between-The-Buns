@@ -294,7 +294,8 @@ async function viewIndustries(box) {
         <a class="grow" href="#brands/${esc(i.id)}"><h3>${esc(i.name)}</h3>
           <div class="muted small">${plural(i.brands, "brand", "brands")} · ${plural(i.locations, "location", "locations")}
             · ${plural(i.admins, "industry admin", "industry admins")}</div>
-          ${i.task_management ? `<div class="tm-badge small"><span class="badge on">Task Management</span> 14 modules, chosen per brand or location</div>` : ""}
+          ${i.task_management ? `<div class="tm-badge small"><span class="badge on">Task Management</span> 14 modules
+            <span class="badge on">Inventory Management</span> 1 module, chosen per brand or location</div>` : ""}
           ${i.notes ? `<div class="small">${esc(i.notes)}</div>` : ""}</a>
         ${master ? `<button class="btn small ghost" type="button" data-edit="${esc(i.id)}">${i.archived ? "Restore" : "Edit"}</button>` : ""}
       </div>`).join("")}</div>`
@@ -378,8 +379,9 @@ async function viewBrands(box, industryId = "") {
       Its people see the brand's name, logo and colour when they sign in, and only their own locations.</p>
       <label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label></div>
     ${ind?.task_management || (one && industries[0]?.task_management) ? `<div class="note tm-note"><b>Task Management</b> (14 modules)
-      is part of ${esc((ind || industries[0]).name)}. Open a brand, then its <b>Task Management</b> tab, to choose which
-      modules each brand or location uses. New brands and locations start with every module off.</div>` : ""}
+      and <b>Inventory Management</b> (1 module) are part of ${esc((ind || industries[0]).name)}. Open a brand, then its
+      <b>Task Management</b> or <b>Inventory Management</b> tab, to choose which modules each brand or location uses.
+      New brands and locations start with every module off.</div>` : ""}
     ${brands.length ? groups.map(([i, bs]) => `
       ${groups.length > 1 && i ? `<h2 class="group-head"><a href="#brands/${esc(i.id)}">${esc(i.name)}</a></h2>` : ""}
       <div class="brand-grid">${bs.map(card).join("")}</div>`).join("")
@@ -418,7 +420,7 @@ async function showStorage(box) {
 async function viewBrand(box, brandId, tab = "locations") {
   const b = await api(`/api/brands/${brandId}`);
   const tabs = { locations: "Locations", people: "People" };
-  if (b.task_management) tabs.modules = "Task Management";
+  if (b.task_management) { tabs.modules = "Task Management"; tabs.inventory = "Inventory Management"; }
   if (!tabs[tab]) tab = "locations";
   box.innerHTML = `
     ${state.me.role === "brand_admin" ? "" : `<div class="crumbs">${state.me.is_master
@@ -442,7 +444,7 @@ async function viewBrand(box, brandId, tab = "locations") {
   const inner = $("#brand-tab", box);
   if (tab === "locations") await renderLocations(inner, b);
   else if (tab === "people") await renderPeople(inner, b);
-  else await renderModules(inner, b);
+  else await renderModules(inner, b, tab === "inventory" ? 2 : 1);
 }
 
 async function brandDialog(b, done, industryId = "") {
@@ -875,15 +877,19 @@ async function viewTaskManagement(box, brandId = "") {
         : "Modules for your industry will be built from its own SOPs."}</div></div>`;
     return;
   }
+  const inv = await api("/api/task-management?phase=2").catch(() => ({ modules: [] }));
   box.innerHTML = `
-    <div class="page-head"><h1>My modules</h1><span class="muted">Task Management</span></div>
-    <div id="tm-body"></div>`;
+    <div class="page-head"><h1>My modules</h1></div>
+    ${inv.modules.length ? '<h2 class="group-head">Task Management</h2>' : ""}
+    <div id="tm-body"></div>
+    ${inv.modules.length ? '<h2 class="group-head">Inventory Management</h2><div id="tm-inv"></div>' : ""}`;
   renderModuleCards($("#tm-body", box), tm);
+  if (inv.modules.length) renderModuleCards($("#tm-inv", box), inv);
 }
 
 /** A brand's Task Management tab: turn modules on for the whole brand, or per location. */
-async function renderModules(box, b) {
-  const tm = await api(`/api/task-management?brand_id=${b.id}`);
+async function renderModules(box, b, phase = 1) {
+  const tm = await api(`/api/task-management?brand_id=${b.id}&phase=${phase}`);
   if (tm.brand_id !== b.id) {
     box.innerHTML = `<div class="table-wrap"><div class="empty">Task Management (the 14 modules) is part of the
       <b>${esc(tm.industry)}</b> industry, and all its data stays there. Modules for this brand's industry will be
@@ -892,8 +898,9 @@ async function renderModules(box, b) {
   }
   const locs = tm.locations, ready = tm.modules.filter((m) => m.ready);
   const countAt = (id) => ready.filter((m) => m.location_ids.includes(id)).length;
+  const what = phase === 2 ? "Inventory Management (Phase 2: inventory and food cost)" : "the 14 modules";
   box.innerHTML = `
-    <p class="muted">Choose which of the 14 modules ${esc(b.name)} uses: for the whole brand (every location) or
+    <p class="muted">Choose where ${esc(b.name)} uses ${what}: for the whole brand (every location) or
       location by location. New locations start with every module off; you are asked to choose when you add one.
       Only admins can change this. Turning a module off hides it from the team; nothing is deleted.</p>
     ${locs.length ? `
@@ -906,25 +913,31 @@ async function renderModules(box, b) {
     <h2 class="group-head">By module</h2>` : ""}
     <div id="tm-cards"></div>`;
   box.querySelectorAll("[data-pick]").forEach((btn) => btn.addEventListener("click", () =>
-    locationModulesDialog({ ...locs.find((l) => l.id === btn.dataset.pick), brand_id: b.id }, false, () => renderModules(box, b))));
-  renderModuleCards($("#tm-cards", box), tm, () => renderModules(box, b));
+    locationModulesDialog({ ...locs.find((l) => l.id === btn.dataset.pick), brand_id: b.id }, false, () => renderModules(box, b, phase))));
+  renderModuleCards($("#tm-cards", box), tm, () => renderModules(box, b, phase));
 }
 
 /** Tick the modules one location uses. */
 async function locationModulesDialog(loc, isNew = false, done = () => route()) {
-  let tm;
-  try { tm = await api(`/api/task-management?brand_id=${loc.brand_id}`); }
-  catch (ex) { toast(ex.message, true); return; }
-  const ready = tm.modules.filter((m) => m.ready);
+  let tm, inv;
+  try {
+    [tm, inv] = await Promise.all([api(`/api/task-management?brand_id=${loc.brand_id}`),
+      api(`/api/task-management?brand_id=${loc.brand_id}&phase=2`)]);
+  } catch (ex) { toast(ex.message, true); return; }
+  const ready = tm.modules.filter((m) => m.ready), ready2 = inv.modules.filter((m) => m.ready);
+  const tick = (m, n) => `<label class="check">
+        <input type="checkbox" name="m" value="${esc(m.key)}" ${m.location_ids.includes(loc.id) ? "checked" : ""}>
+        ${n}. ${esc(m.name)}</label>`;
   const d = modal(`Modules at ${loc.name}`, `
     <form class="grid" novalidate>
-      <p class="span2 muted">${isNew ? "New location added. " : ""}Tick the Task Management modules this location uses.
+      <p class="span2 muted">${isNew ? "New location added. " : ""}Tick the modules this location uses (Task Management and Inventory Management).
         Its team sees only these.</p>
       <div class="span2 actions"><button class="btn small ghost" type="button" data-all>Tick all</button>
         <button class="btn small ghost" type="button" data-none>Clear all</button></div>
-      <div class="span2 switches tm-pick">${ready.map((m) => `<label class="check">
-        <input type="checkbox" name="m" value="${esc(m.key)}" ${m.location_ids.includes(loc.id) ? "checked" : ""}>
-        ${m.number}. ${esc(m.name)}</label>`).join("")}</div>
+      <h3 class="span2 group-head">Task Management</h3>
+      <div class="span2 switches tm-pick">${ready.map((m) => tick(m, m.number)).join("")}</div>
+      ${ready2.length ? `<h3 class="span2 group-head">Inventory Management</h3>
+      <div class="span2 switches tm-pick">${ready2.map((m) => tick(m, m.number)).join("")}</div>` : ""}
       <p class="error span2" hidden></p>
       <div class="actions span2"><span class="grow"></span>
         <button class="btn ghost" type="button" data-cancel>${isNew ? "Later" : "Cancel"}</button>
@@ -937,7 +950,7 @@ async function locationModulesDialog(loc, isNew = false, done = () => route()) {
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const on = boxes.filter((c) => c.checked).map((c) => c.value), off = boxes.filter((c) => !c.checked).map((c) => c.value);
-    const was = ready.filter((m) => m.location_ids.includes(loc.id)).map((m) => m.key);
+    const was = ready.concat(ready2).filter((m) => m.location_ids.includes(loc.id)).map((m) => m.key);
     const turningOff = off.filter((k) => was.includes(k));
     if (turningOff.length && !confirm(`Turn off ${turningOff.length} module${turningOff.length === 1 ? "" : "s"} at ${loc.name}? Its team will no longer see ${turningOff.length === 1 ? "it" : "them"}. Nothing is deleted.`)) return;
     try {

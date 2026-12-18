@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..config import LOCK_MINUTES, MAX_FAILED_LOGINS, SESSION_HOURS
 from ..db import get_db
-from ..deps import brand_open, can_manage, current_user, is_admin, my_location_ids
+from ..deps import brand_open, can_manage, current_user, is_admin, is_master, my_location_ids
 from ..config import IDLE_MINUTES, PLATFORM_NAME
-from ..models import ROLES, AuthSession, Brand, Location, User, utcnow
+from ..models import ROLES, AuthSession, Brand, Industry, Location, User, utcnow
 from ..phase1 import MODULES, enabled_map
 from .brands import logo_url
 from ..security import hash_password, new_token, token_hash, verify_password
@@ -36,9 +36,11 @@ def me_out(db: Session, a: User) -> dict:
                       .order_by(Location.city, Location.name)) if ids else []
     on = enabled_map(db)
     role = a.role or "admin"
-    brand = db.get(Brand, a.brand_id) if a.brand_id and not is_admin(a) else None
+    brand = db.get(Brand, a.brand_id) if a.brand_id and role not in ("admin", "industry_admin") else None
+    ind = db.get(Industry, a.industry_id) if role == "industry_admin" and a.industry_id else None
     return {"id": a.id, "email": a.email, "name": a.name, "role": role,
-            "role_name": ROLES.get(role, role), "is_admin": is_admin(a),
+            "role_name": ROLES.get(role, role), "is_admin": is_admin(a), "is_master": is_master(a),
+            "industry": {"id": ind.id, "name": ind.name} if ind else None,
             "can_manage": can_manage(a), "platform": PLATFORM_NAME, "idle_minutes": IDLE_MINUTES,
             "brand": {"id": brand.id, "name": brand.name, "colour": brand.colour,
                       "logo_url": logo_url(brand)} if brand else None,

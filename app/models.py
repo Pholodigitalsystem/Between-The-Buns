@@ -20,7 +20,13 @@ def utcnow() -> datetime:
 
 # "admin" runs the platform (every brand). The others belong to one brand and work at the
 # locations they are given.
-ROLES = {"admin": "Admin", "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
+# The platform's three admin levels. "admin" is the master admin (the whole platform: every
+# industry, brand and location). An industry admin runs one industry: its brands, their
+# locations and people. A brand admin runs one brand. Inside the modules each of them is
+# "Corporate" for the brands they run.
+ADMIN_ROLES = ("admin", "industry_admin", "brand_admin")
+ROLES = {"admin": "Master admin", "industry_admin": "Industry admin", "brand_admin": "Brand admin",
+         "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
          "staff": "Staff", "accountant": "Accountant", "social_media": "Social media team",
          "inspector": "Corporate inspector"}
 BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_media", "inspector")
@@ -30,11 +36,27 @@ BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_
 BRAND_WIDE_ROLES = ("social_media", "inspector")
 
 
+class Industry(Base):
+    """A kind of business on the platform (Restaurants, Realtors, Barber shops...). Each has
+    its own brands, and can have its own industry admins."""
+    __tablename__ = "industries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Task Management (the Phase 1 modules, built from restaurant SOPs) is for this industry's
+    # brands: Restaurants. Other industries get their own modules from their own SOPs.
+    task_management: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Brand(Base):
-    """A restaurant brand on the platform, e.g. Between the Buns. Its people see its name,
-    logo and colour after they sign in."""
+    """A brand on the platform, e.g. Between the Buns, in one industry. Its people see its
+    name, logo and colour after they sign in."""
     __tablename__ = "brands"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    industry_id: Mapped[Optional[str]] = mapped_column(ForeignKey("industries.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120), unique=True)
     colour: Mapped[str] = mapped_column(String(7), default="#e8a317")
     logo: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
@@ -58,6 +80,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="admin")
     brand_id: Mapped[Optional[str]] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
+    # Industry admins: the industry they run.
+    industry_id: Mapped[Optional[str]] = mapped_column(ForeignKey("industries.id"), nullable=True, index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
@@ -180,6 +204,8 @@ class AuditLog(Base):
     old: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     new: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    # The brand the change was about, so industry and brand admins see their own activity.
+    brand_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
 
 
 class Setting(Base):

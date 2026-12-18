@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from . import notices
 from .branding import prefix
 from .checklist import local_now
-from .deps import is_admin, my_location_ids
+from .deps import admin_brand_ids, is_admin, my_location_ids
 from .models import (Brand, InAction, InAnswer, InFile, InInspection, InRanking, InSettings,
                      InTemplate, InTemplateVersion, Location, LocationModule, User,
                      UserLocation, utcnow)
@@ -250,8 +250,9 @@ def brand_ids(db: Session, user: User) -> list[str]:
         return [b.id] if b and not b.archived and brand_locations(db, b.id) else []
     if not is_admin(user):
         return []
+    scope = admin_brand_ids(db, user)
     return [b.id for b in db.scalars(select(Brand).where(Brand.archived.is_(False))
-                                     .order_by(Brand.name)) if brand_locations(db, b.id)]
+                                     .order_by(Brand.name)) if (scope is None or b.id in scope) and brand_locations(db, b.id)]
 
 
 def brand_role(db: Session, user: User, brand_id: str) -> str | None:

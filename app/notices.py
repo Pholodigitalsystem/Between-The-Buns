@@ -10,7 +10,7 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .deps import is_admin
+from .deps import admin_brand_ids, is_admin
 from .models import Notice, User, utcnow
 from .notify import app_url, email_ready, mobile, send_email, send_text, text_ready
 
@@ -101,7 +101,7 @@ def deliver(db: Session, limit: int = 40) -> int:
         url = app_url()
         link = f"{url}/#{n.link}" if url and n.link else url
         body = (n.body or n.message) + (f"\n\nOpen the app: {link}" if link else "")
-        name = MODULE_NAMES.get(n.module, "Restaurant Digital System")
+        name = MODULE_NAMES.get(n.module, "Digital System")
         if n.email_state == "pending":
             to = n.email_to or (u.email if u else "")
             try:
@@ -139,6 +139,9 @@ def notices_for(db: Session, user: User, module: str, brand_id: str | None = Non
         q = q.where((Notice.user_id == user.id) | (Notice.user_id.is_(None)))
         if brand_id:
             q = q.where(Notice.brand_id == brand_id)
+        scope = admin_brand_ids(db, user)
+        if scope is not None:
+            q = q.where(Notice.brand_id.in_(scope or {""}))
     else:
         q = q.where(Notice.user_id == user.id)
         if location_id:

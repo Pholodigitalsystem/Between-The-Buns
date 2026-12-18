@@ -1,4 +1,5 @@
-"""Brands on the platform (admins only), and each brand's logo."""
+"""Brands on the platform, each in one industry, and each brand's logo. The master admin sees
+every brand; an industry admin the brands of their industry; a brand admin their own brand."""
 import base64
 import binascii
 import re
@@ -11,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import current_admin
-from ..models import Brand, Location, User, utcnow
+from ..deps import admin_brand_ids, admin_of_brand, current_admin, is_master
+from ..models import Brand, Industry, Location, LocationModule, User, utcnow
 
 router = APIRouter(prefix="/api/brands", tags=["brands"])
 
@@ -23,6 +24,7 @@ COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 class BrandIn(BaseModel):
     name: str
+    industry_id: str | None = None
     colour: str = "#e8a317"
     notes: str = ""
     full_package: bool | None = None  # None: leave as it is
@@ -65,7 +67,9 @@ def brand_out(db: Session, b: Brand) -> dict:
     locs = db.scalar(select(func.count()).select_from(Location)
                      .where(Location.brand_id == b.id, Location.archived.is_(False)))
     people = db.scalar(select(func.count()).select_from(User).where(User.brand_id == b.id))
+    ind = db.get(Industry, b.industry_id) if b.industry_id else None
     return {"id": b.id, "name": b.name, "colour": b.colour, "notes": b.notes,
+            "industry_id": b.industry_id, "industry_name": ind.name if ind else "",
             "archived": b.archived, "logo_url": logo_url(b), "locations": locs, "people": people,
             "full_package": bool(b.full_package),
             "created_at": b.created_at}
@@ -87,52 +91,116 @@ def _check_duplicate(db: Session, name: str, skip_id: str | None = None) -> None
         raise HTTPException(409, f"There is already a brand called {name}")
 
 
+def can_found(user: User) -> bool:
+    """Who adds, archives and restores brands: the master admin and industry admins."""
+    return is_master(user) or user.role == "industry_admin"
+
+
+def my_brand(db: Session, user: User, brand_id: str, open_only: bool = False) -> Brand:
+    """A brand this admin runs (404 for any other)."""
+    if not admin_of_brand(db, user, brand_id):
+        raise HTTPException(404, "Brand not found")
+    return get_brand(db, brand_id, open_only)
+
+
+def _industry_for(db: Session, user: User, industry_id: str | None) -> str:
+    """The industry a new or moved brand goes in: an industry admin's own; the master admin
+    chooses."""
+    if user.role == "industry_admin":
+        if industry_id and industry_id != user.industry_id:
+            raise HTTPException(403, "You can only add brands to your own industry")
+        industry_id = user.industry_id
+    if not industry_id:  # not chosen: Restaurants, where the platform started
+        from .industries import ensure_industries
+        ensure_industries(db)
+        home = db.scalar(select(Industry).where(func.lower(Industry.name) == "restaurants",
+                                                Industry.archived.is_(False)))
+        industry_id = home.id if home else None
+    i = db.get(Industry, industry_id) if industry_id else None
+    if not i:
+        raise HTTPException(422, "Choose the industry")
+    if i.archived:
+        raise HTTPException(409, f"{i.name} is archived; restore it first")
+    return i.id
+
+
 @router.get("")
-def list_brands(archived: bool = False, admin: User = Depends(current_admin),
+def list_brands(archived: bool = False, industry_id: str = "", admin: User = Depends(current_admin),
                 db: Session = Depends(get_db)):
-    rows = db.scalars(select(Brand).where(Brand.archived == archived).order_by(Brand.name))
-    return [brand_out(db, b) for b in rows]
+    scope = admin_brand_ids(db, admin)
+    q = select(Brand).where(Brand.archived == archived).order_by(Brand.name)
+    if industry_id:
+        q = q.where(Brand.industry_id == industry_id)
+    return [brand_out(db, b) for b in db.scalars(q) if scope is None or b.id in scope]
 
 
 @router.post("")
 def create_brand(body: BrandIn, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
+    if not can_found(admin):
+        raise HTTPException(403, "Only the master admin or an industry admin adds brands")
     _check_duplicate(db, body.name)
-    b = Brand(**{**body.model_dump(), "full_package": bool(body.full_package)})
+    data = body.model_dump()
+    data.update(full_package=bool(body.full_package), industry_id=_industry_for(db, admin, body.industry_id))
+    b = Brand(**data)
     db.add(b)
     db.flush()
-    audit(db, admin, "create", "brand", b.id, f"Added the brand {b.name}")
+    audit(db, admin, "create", "brand", b.id, f"Added the brand {b.name} ({db.get(Industry, b.industry_id).name})")
     db.commit()
     return brand_out(db, b)
 
 
 @router.get("/{brand_id}")
 def read_brand(brand_id: str, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
-    return brand_out(db, get_brand(db, brand_id))
+    return brand_out(db, my_brand(db, admin, brand_id))
 
 
 @router.put("/{brand_id}")
 def update_brand(brand_id: str, body: BrandIn, admin: User = Depends(current_admin),
                  db: Session = Depends(get_db)):
-    b = get_brand(db, brand_id)
+    b = my_brand(db, admin, brand_id)
     _check_duplicate(db, body.name, b.id)
     old = {"name": b.name, "colour": b.colour, "notes": b.notes,
-           "full_package": bool(b.full_package)}
+           "full_package": bool(b.full_package), "industry_id": b.industry_id}
     new = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "industry_id" in new and new["industry_id"] != b.industry_id:
+        if not is_master(admin):
+            raise HTTPException(403, "Only the master admin moves a brand to another industry")
+        new["industry_id"] = _industry_for(db, admin, new["industry_id"])
+        _keep_task_management(db, b, new["industry_id"])
+    if "full_package" in new and new["full_package"] != old["full_package"] and not can_found(admin):
+        raise HTTPException(403, "The full package is changed by the master admin or the industry admin")
     changed = [k for k in new if new[k] != old[k]]
     for k in changed:
         setattr(b, k, new[k])
     if changed:
         b.updated_at = utcnow()
-        audit(db, admin, "update", "brand", b.id, f"Changed the brand {b.name}: " + ", ".join(changed),
+        audit(db, admin, "update", "brand", b.id, f"Changed the brand {b.name}: " + ", ".join(
+            c.replace("_id", "") for c in changed),
               old={k: old[k] for k in changed}, new={k: new[k] for k in changed})
     db.commit()
     return brand_out(db, b)
 
 
+def _keep_task_management(db: Session, b: Brand, industry_id: str) -> None:
+    """A brand that has used Task Management (a module was ever turned on) stays under
+    Restaurants, with all its Task Management data."""
+    from .industries import task_management_brand_ids
+    if b.id not in task_management_brand_ids(db):
+        return
+    if db.get(Industry, industry_id).task_management:
+        return
+    on = db.scalar(select(func.count()).select_from(LocationModule).join(
+        Location, Location.id == LocationModule.location_id).where(
+        Location.brand_id == b.id))
+    if on:
+        raise HTTPException(409, f"{b.name} uses Task Management, which stays with Restaurants. "
+                                 "It cannot be moved to another industry.")
+
+
 @router.put("/{brand_id}/logo")
 def set_logo(brand_id: str, body: LogoIn, admin: User = Depends(current_admin),
              db: Session = Depends(get_db)):
-    b = get_brand(db, brand_id)
+    b = my_brand(db, admin, brand_id)
     try:
         head, b64 = body.data_url.split(",", 1)
         ctype = head.removeprefix("data:").split(";")[0]
@@ -151,7 +219,7 @@ def set_logo(brand_id: str, body: LogoIn, admin: User = Depends(current_admin),
 
 @router.delete("/{brand_id}/logo")
 def remove_logo(brand_id: str, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
-    b = get_brand(db, brand_id)
+    b = my_brand(db, admin, brand_id)
     b.logo, b.logo_type, b.updated_at = None, None, utcnow()
     audit(db, admin, "update", "brand", b.id, f"Removed the logo of {b.name}")
     db.commit()
@@ -171,7 +239,9 @@ def show_logo(brand_id: str, db: Session = Depends(get_db)):
 @router.post("/{brand_id}/archive")
 def archive_brand(brand_id: str, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
     """Turn a brand off: its people cannot sign in and its locations are hidden. Nothing is deleted."""
-    b = get_brand(db, brand_id)
+    if not can_found(admin):
+        raise HTTPException(403, "Only the master admin or an industry admin archives or restores a brand")
+    b = my_brand(db, admin, brand_id)
     b.archived, b.updated_at = True, utcnow()
     audit(db, admin, "archive", "brand", b.id, f"Archived the brand {b.name}")
     db.commit()
@@ -180,7 +250,9 @@ def archive_brand(brand_id: str, admin: User = Depends(current_admin), db: Sessi
 
 @router.post("/{brand_id}/restore")
 def restore_brand(brand_id: str, admin: User = Depends(current_admin), db: Session = Depends(get_db)):
-    b = get_brand(db, brand_id)
+    if not can_found(admin):
+        raise HTTPException(403, "Only the master admin or an industry admin archives or restores a brand")
+    b = my_brand(db, admin, brand_id)
     b.archived, b.updated_at = False, utcnow()
     audit(db, admin, "restore", "brand", b.id, f"Restored the brand {b.name}")
     db.commit()

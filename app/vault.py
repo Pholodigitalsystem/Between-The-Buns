@@ -319,4 +319,4 @@ def close_finished_leavers(db: Session, location_id: str) -> None:
 
 
 def rank_of_role(role: str | None) -> int:
-    return {"admin": 4, "owner": 3, "manager": 2}.get(role or "", 1)
+    return {"admin": 4, "industry_admin": 4, "brand_admin": 4, "owner": 3, "manager": 2}.get(role or "", 1)

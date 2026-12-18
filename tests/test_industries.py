@@ -1,0 +1,179 @@
+"""Industries, and the three admin levels: master, industry and brand admins each see and run
+only what is theirs."""
+from tests.conftest import login
+from tests.test_phase1 import person, turn_on
+from tests.test_portal import LOC, add, brand_id
+
+PW = "team-password-1"
+
+
+def ind_id(client, auth, name):
+    return next(i["id"] for i in client.get("/api/industries", headers=auth).json() if i["name"] == name)
+
+
+def admin(client, auth, role, email, **where):
+    r = client.post("/api/people", headers=auth, json={
+        "name": email.split("@")[0].title(), "email": email, "role": role, "password": PW, **where})
+    assert r.status_code == 200, r.text
+    return login(client, email, PW)
+
+
+def world(client, auth):
+    """Two restaurant brands and a realtor brand, a location each."""
+    a = add(client, auth)                                           # Between the Buns
+    b = add(client, auth, brand_id=brand_id(client, auth, "Pho Lo"))
+    homes = ind_id(client, auth, "Realtors")
+    r = client.post("/api/brands", headers=auth, json={"name": "Keys Realty", "industry_id": homes})
+    assert r.status_code == 200 and r.json()["industry_name"] == "Realtors"
+    c = add(client, auth, brand_id=r.json()["id"], name="Downtown Office")
+    return a, b, c
+
+
+def test_industries_and_names(client, auth):
+    rows = client.get("/api/industries", headers=auth).json()
+    assert [i["name"] for i in rows] == ["Barber Shops", "Convenience Stores", "Realtors", "Restaurants",
+                                         "Tradespeople"]
+    assert client.get("/api/health").json()["platform"] == "Digital System"
+    me = client.get("/api/auth/me", headers=auth).json()
+    assert me["is_master"] and me["role_name"] == "Master admin"
+    # a brand made without choosing goes in Restaurants
+    a = add(client, auth)
+    b = client.get(f"/api/brands/{a['brand_id']}", headers=auth).json()
+    assert b["industry_name"] == "Restaurants"
+    r = client.post("/api/industries", headers=auth, json={"name": "Dental Clinics"})
+    assert r.status_code == 200
+    assert client.post("/api/industries", headers=auth, json={"name": "dental clinics"}).status_code == 409
+    rest = ind_id(client, auth, "Restaurants")
+    assert client.get(f"/api/brands?industry_id={rest}", headers=auth).json()[0]["id"] == a["brand_id"]
+    i = client.get("/api/industries", headers=auth).json()
+    assert next(x for x in i if x["name"] == "Restaurants")["brands"] == 1
+
+
+def test_industry_admin(client, auth):
+    a, b, c = world(client, auth)
+    rest, homes = ind_id(client, auth, "Restaurants"), ind_id(client, auth, "Realtors")
+    ia = admin(client, auth, "industry_admin", "ina@example.com", industry_id=rest)
+    me = client.get("/api/auth/me", headers=ia).json()
+    assert me["is_admin"] and not me["is_master"] and me["industry"]["name"] == "Restaurants"
+    # only their industry and its brands
+    assert [i["name"] for i in client.get("/api/industries", headers=ia).json()] == ["Restaurants"]
+    assert {x["name"] for x in client.get("/api/brands", headers=ia).json()} == {"Between the Buns", "Pho Lo"}
+    assert client.get(f"/api/brands/{c['brand_id']}", headers=ia).status_code == 404
+    assert {x["id"] for x in client.get("/api/locations", headers=ia).json()} == {a["id"], b["id"]}
+    assert client.get(f"/api/locations/{c['id']}", headers=ia).status_code == 404
+    assert client.post("/api/locations", headers=ia, json={**LOC, "brand_id": c["brand_id"]}).status_code == 404
+    # new brands go in their own industry, never another
+    r = client.post("/api/brands", headers=ia, json={"name": "Taco Town"})
+    assert r.status_code == 200 and r.json()["industry_id"] == rest
+    assert client.post("/api/brands", headers=ia, json={"name": "X", "industry_id": homes}).status_code == 403
+    assert client.post("/api/industries", headers=ia, json={"name": "Spas"}).status_code == 403
+    # people: a brand admin for one of their brands, not a master or another industry's admin
+    admin(client, ia, "brand_admin", "bta@example.com", brand_id=a["brand_id"])
+    bad = {"name": "X", "email": "x@example.com", "password": PW}
+    assert client.post("/api/people", headers=ia, json={**bad, "role": "admin"}).status_code == 403
+    r = client.post("/api/people", headers=ia, json={**bad, "role": "industry_admin", "industry_id": homes})
+    assert r.status_code == 200 and r.json()["industry_id"] == rest  # always their own industry
+    r = client.post("/api/people", headers=ia, json={**bad, "email": "y@example.com", "role": "owner",
+                                                     "brand_id": c["brand_id"], "location_ids": [c["id"]]})
+    assert r.status_code == 404
+    seen = {p["email"] for p in client.get("/api/people", headers=ia).json()}
+    assert "owner@example.com" not in seen and {"ina@example.com", "bta@example.com", "x@example.com"} <= seen
+    # modules: their brands' locations only
+    assert turn_on(client, ia, a["id"], module="cleaning").status_code == 200
+    assert turn_on(client, ia, c["id"], module="cleaning").status_code == 404
+    tm = client.get("/api/task-management", headers=ia).json()
+    assert {x["name"] for x in tm["brands"]} == {"Between the Buns", "Pho Lo", "Taco Town"}
+    assert client.get("/api/storage", headers=ia).status_code == 403
+    # their activity: their brands only
+    log = client.get("/api/audit", headers=ia).json()
+    assert log and not any("Keys Realty" in x["summary"] or "Downtown" in x["summary"] for x in log)
+    assert any("Downtown" in x["summary"] for x in client.get("/api/audit", headers=auth).json())
+
+
+def test_brand_admin(client, auth):
+    a, b, c = world(client, auth)
+    ba = admin(client, auth, "brand_admin", "ba@example.com", brand_id=a["brand_id"])
+    me = client.get("/api/auth/me", headers=ba).json()
+    assert me["brand"]["name"] == "Between the Buns" and me["role_name"] == "Brand admin"
+    assert [x["name"] for x in client.get("/api/brands", headers=ba).json()] == ["Between the Buns"]
+    assert client.get(f"/api/brands/{b['brand_id']}", headers=ba).status_code == 404
+    assert client.post("/api/brands", headers=ba, json={"name": "Mine"}).status_code == 403
+    assert client.post(f"/api/brands/{a['brand_id']}/archive", headers=ba).status_code == 403
+    r = client.put(f"/api/brands/{a['brand_id']}", headers=ba, json={"name": "Between the Buns", "colour": "#112233"})
+    assert r.status_code == 200
+    r = client.put(f"/api/brands/{a['brand_id']}", headers=ba, json={"name": "Between the Buns",
+                                                                      "full_package": True})
+    assert r.status_code == 403
+    # their locations and people
+    r = client.post("/api/locations", headers=ba, json={**LOC, "name": "Beltline", "brand_id": a["brand_id"]})
+    assert r.status_code == 200
+    staff = {"name": "Sam", "email": "sam@example.com", "role": "staff", "password": PW,
+             "brand_id": a["brand_id"], "location_ids": [a["id"]]}
+    assert client.post("/api/people", headers=ba, json=staff).status_code == 200
+    r = client.post("/api/people", headers=ba, json={**staff, "email": "z@example.com", "role": "brand_admin",
+                                                     "brand_id": b["brand_id"]})
+    assert r.status_code == 404
+    assert client.post("/api/people", headers=ba, json={**staff, "email": "q@example.com",
+                                                        "role": "industry_admin"}).status_code == 403
+    assert {p["email"] for p in client.get("/api/people", headers=ba).json()} == {"ba@example.com", "sam@example.com"}
+    master = client.get("/api/people", headers=auth).json()
+    owner_id = next(p["id"] for p in master if p["email"] == "owner@example.com")
+    assert client.patch(f"/api/people/{owner_id}", headers=ba, json={"name": "X"}).status_code == 404
+    me_id = client.get("/api/auth/me", headers=ba).json()["id"]
+    assert client.patch(f"/api/people/{me_id}", headers=ba, json={"role": "staff"}).status_code == 422
+    # Corporate in the modules, for their brand only
+    turn_on(client, auth, a["id"], module="cleaning")
+    turn_on(client, auth, b["id"], module="cleaning")
+    st = client.get("/api/cleaning/status", headers=ba).json()
+    assert st["corporate"] and [x["id"] for x in st["locations"]] == [a["id"]]
+    assert [x["id"] for x in st["brands"]] == [a["brand_id"]]
+    t = {"name": "Hood filters", "repeat": "daily", "due_time": "22:00"}
+    assert client.post(f"/api/cleaning/templates?brand_id={a['brand_id']}", headers=ba, json=t).status_code == 200
+    assert client.post(f"/api/cleaning/templates?brand_id={b['brand_id']}", headers=ba, json=t).status_code == 404
+    assert client.get(f"/api/cleaning/home?location_id={b['id']}", headers=ba).status_code == 404
+    # the master admin sees both
+    assert len(client.get("/api/cleaning/status", headers=auth).json()["locations"]) == 2
+
+
+def test_archived_industry_stops_sign_in(client, auth):
+    a, b, c = world(client, auth)
+    homes = ind_id(client, auth, "Realtors")
+    ia = admin(client, auth, "industry_admin", "ra@example.com", industry_id=homes)
+    agent = person(client, auth, "manager", "agent@example.com", [c["id"]], brand="Keys Realty")
+    assert client.get("/api/auth/me", headers=agent).status_code == 200
+    assert client.post(f"/api/industries/{homes}/archive", headers=ia).status_code == 403
+    assert client.post(f"/api/industries/{homes}/archive", headers=auth).status_code == 200
+    assert client.get("/api/auth/me", headers=ia).status_code == 401
+    assert client.get("/api/auth/me", headers=agent).status_code == 401
+    r = client.post("/api/auth/login", json={"email": "agent@example.com", "password": PW})
+    assert r.status_code == 401
+    # nothing is deleted: restore, and they can sign in again
+    client.post(f"/api/industries/{homes}/restore", headers=auth)
+    assert client.post("/api/auth/login", json={"email": "agent@example.com", "password": PW}).status_code == 200
+
+
+def test_task_management_stays_with_restaurants(client, auth):
+    a, b, c = world(client, auth)
+    rest, homes = ind_id(client, auth, "Restaurants"), ind_id(client, auth, "Realtors")
+    rows = {i["name"]: i for i in client.get("/api/industries", headers=auth).json()}
+    assert rows["Restaurants"]["task_management"] and not rows["Realtors"]["task_management"]
+    # the modules cannot be turned on for a brand outside Restaurants
+    r = turn_on(client, auth, c["id"], module="cleaning")
+    assert r.status_code == 409 and "Restaurants" in r.json()["detail"]
+    assert turn_on(client, auth, a["id"], module="cleaning").status_code == 200
+    # Task Management lists only Restaurants brands
+    tm = client.get(f"/api/task-management?brand_id={c['brand_id']}", headers=auth).json()
+    assert tm["industry"] == "Restaurants"
+    assert {x["name"] for x in tm["brands"]} == {"Between the Buns", "Pho Lo"}
+    assert tm["brand_id"] != c["brand_id"]
+    # a realtor industry admin has no Task Management brands
+    ia = admin(client, auth, "industry_admin", "inr@example.com", industry_id=homes)
+    assert client.get("/api/task-management", headers=ia).json()["brands"] == []
+    # a brand that has used Task Management cannot leave Restaurants, so its data stays there
+    r = client.put(f"/api/brands/{a['brand_id']}", headers=auth,
+                   json={"name": "Between the Buns", "industry_id": homes})
+    assert r.status_code == 409
+    assert client.get(f"/api/brands/{a['brand_id']}", headers=auth).json()["industry_id"] == rest
+    # one that never used it can move
+    r = client.put(f"/api/brands/{b['brand_id']}", headers=auth, json={"name": "Pho Lo", "industry_id": homes})
+    assert r.status_code == 200 and r.json()["industry_name"] == "Realtors"

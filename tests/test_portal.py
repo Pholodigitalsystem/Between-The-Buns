@@ -29,7 +29,7 @@ def add(client, auth, **changes):
 # ----- start-up and sign in -----
 
 def test_first_admin_is_made_from_settings(client):
-    assert client.get("/api/health").json() == {"ok": True, "platform": "Restaurant Digital System",
+    assert client.get("/api/health").json() == {"ok": True, "platform": "Digital System",
                                                 "admin_ready": True, "setup_problem": ""}
     h = login(client, "OWNER@example.com")  # email is not case sensitive
     me = client.get("/api/auth/me", headers=h).json()
@@ -57,7 +57,7 @@ def test_forgotten_password_reset_from_settings(client, monkeypatch):
 
 def test_pages_are_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "Restaurant Digital System" in r.text
+    assert r.status_code == 200 and "Digital System" in r.text
     assert client.get("/app.js").status_code == 200
     assert client.get("/styles.css").status_code == 200
 

@@ -1,4 +1,4 @@
-"""Restaurant Digital System: brands, their locations and people, and Phase 1 Task Management.
+"""Digital System: brands, their locations and people, and Phase 1 Task Management.
 
 Run locally:  uvicorn app.main:app --reload
 """
@@ -27,12 +27,13 @@ from . import cleaning as cleaning_rules
 from . import inspection as inspection_rules
 from . import marketing as marketing_rules
 from . import shiftlog as shiftlog_rules
-from .routers import (auth, branding, brands, cash_out, checklist, cleaning, compliance, emergency,
+from .routers import (auth, branding, brands, cash_out, checklist, cleaning, compliance, emergency, industries,
                       inspection,
                       locations, manuals, marketing, people, shift_log, storage, task_management,
                       vault)
 from .vault import VaultKeyError
 from .upgrade import upgrade_data
+from .routers.industries import ensure_industries
 from .security import hash_password, verify_password
 
 STATIC = BASE_DIR / "static"
@@ -113,6 +114,14 @@ def ensure_ready() -> bool:
                 time.sleep(1 + attempt)
         with SessionLocal() as db:
             upgrade_data(db)
+        for attempt in range(3):
+            try:
+                with SessionLocal() as db:
+                    ensure_industries(db)
+                break
+            except IntegrityError:  # another server copy added them at the same moment
+                if attempt == 2:
+                    raise
         try:
             create_first_admin()
             _startup["setup_problem"] = ""
@@ -135,7 +144,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
 app.add_api_route("/api/tick", checklist.tick, methods=["GET", "POST"], include_in_schema=False)
-for r in (auth.router, brands.router, locations.router, people.router, task_management.router,
+for r in (auth.router, industries.router, brands.router, locations.router, people.router, task_management.router,
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
           manuals.router, checklist.router, shift_log.router, branding.router, marketing.router,
           inspection.router, cleaning.router):

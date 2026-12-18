@@ -1,4 +1,4 @@
-"""Restaurant locations of each brand: city or town, address, phone, contact name and email."""
+"""Locations of each brand: city or town, address, phone, contact name and email."""
 import csv
 import io
 import re
@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import current_admin, current_user
+from ..deps import admin_brand_ids, admin_of_brand, current_admin, current_user
 from ..models import Brand, Location, User as Admin, utcnow
-from .brands import get_brand
+from .brands import my_brand
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 
@@ -141,9 +141,10 @@ def _snapshot(loc: Location) -> dict:  # brand_id never changes, so it is left o
     return {f: getattr(loc, f) for f in FIELDS} | {"archived": loc.archived}
 
 
-def _get(db: Session, location_id: str) -> Location:
+def _get(db: Session, location_id: str, admin: Admin) -> Location:
+    """A location of a brand this admin runs (404 for any other)."""
     loc = db.get(Location, location_id)
-    if not loc:
+    if not loc or not admin_of_brand(db, admin, loc.brand_id):
         raise HTTPException(404, "Location not found")
     return loc
 
@@ -168,6 +169,9 @@ def list_locations(q: str = "", status: str = "", archived: bool = False, brand_
                    admin: Admin = Depends(current_admin), db: Session = Depends(get_db)):
     query = select(Location).where(Location.archived == archived) \
         .order_by(Location.province, Location.city, Location.name)
+    scope = admin_brand_ids(db, admin)
+    if scope is not None:
+        query = query.where(Location.brand_id.in_(scope or {""}))
     if brand_id:
         query = query.where(Location.brand_id == brand_id)
     if status:
@@ -190,13 +194,16 @@ def export_csv(brand_id: str = "", admin: Admin = Depends(current_admin),
     w.writerow(["Brand", "Location", "City or town", "Province", "Address", "Postal code", "Phone",
                 "Contact name", "Contact email", "Status", "Notes"])
     q = select(Location).where(Location.archived.is_(False))
+    scope = admin_brand_ids(db, admin)
+    if scope is not None:
+        q = q.where(Location.brand_id.in_(scope or {""}))
     if brand_id:
         q = q.where(Location.brand_id == brand_id)
     rows = sorted(db.scalars(q), key=lambda r: (names.get(r.brand_id, ""), r.province, r.city, r.name))
     for r in rows:
         w.writerow([names.get(r.brand_id, ""), r.name, r.city, r.province, r.address, r.postal_code,
                     r.phone, r.contact_name, r.contact_email, STATUSES.get(r.status, r.status), r.notes])
-    which = names.get(brand_id, "") if brand_id else "all brands"
+    which = names.get(brand_id, "") if brand_id else "all my brands"
     audit(db, admin, "export", "location", "", f"Exported the location list ({which})")
     db.commit()
     slug = re.sub(r"[^a-z0-9]+", "-", (which or "locations").lower()).strip("-")
@@ -207,7 +214,7 @@ def export_csv(brand_id: str = "", admin: Admin = Depends(current_admin),
 @router.post("")
 def create_location(body: LocationIn, admin: Admin = Depends(current_admin),
                     db: Session = Depends(get_db)):
-    brand = get_brand(db, body.brand_id, open_only=True)
+    brand = my_brand(db, admin, body.brand_id, open_only=True)
     _check_duplicate(db, body)
     loc = Location(**body.model_dump(), created_by=admin.id, updated_by=admin.id)
     db.add(loc)
@@ -221,13 +228,13 @@ def create_location(body: LocationIn, admin: Admin = Depends(current_admin),
 @router.get("/{location_id}")
 def get_location(location_id: str, admin: Admin = Depends(current_admin),
                  db: Session = Depends(get_db)):
-    return out(_get(db, location_id))
+    return out(_get(db, location_id, admin))
 
 
 @router.put("/{location_id}")
 def update_location(location_id: str, body: LocationIn, admin: Admin = Depends(current_admin),
                     db: Session = Depends(get_db)):
-    loc = _get(db, location_id)
+    loc = _get(db, location_id, admin)
     if loc.archived:
         raise HTTPException(409, "Restore this location before changing it")
     if body.brand_id != loc.brand_id:
@@ -251,7 +258,7 @@ def update_location(location_id: str, body: LocationIn, admin: Admin = Depends(c
 def archive_location(location_id: str, admin: Admin = Depends(current_admin),
                      db: Session = Depends(get_db)):
     """Hide a location from the list. Nothing is deleted; it can be restored."""
-    loc = _get(db, location_id)
+    loc = _get(db, location_id, admin)
     loc.archived, loc.updated_at, loc.updated_by = True, utcnow(), admin.id
     audit(db, admin, "archive", "location", loc.id, f"Archived {loc.name}")
     db.commit()
@@ -261,7 +268,7 @@ def archive_location(location_id: str, admin: Admin = Depends(current_admin),
 @router.post("/{location_id}/restore")
 def restore_location(location_id: str, admin: Admin = Depends(current_admin),
                      db: Session = Depends(get_db)):
-    loc = _get(db, location_id)
+    loc = _get(db, location_id, admin)
     if db.scalar(select(Location).where(func.lower(Location.name) == loc.name.lower(),
                                         Location.brand_id == loc.brand_id,
                                         Location.archived.is_(False), Location.id != loc.id)):

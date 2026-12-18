@@ -30,7 +30,7 @@ from ..checklist import (DAY_NAMES, KINDS, LINKS, METHODS, REVIEW_NAMES, ROLE_NA
 from ..checklist_files import (ImportProblem, checklist_rows, COLUMNS, pdf_checklist, pdf_run,
                                pdf_table, read_import, template_csv, template_xlsx, to_csv, to_xlsx)
 from ..db import get_db
-from ..deps import current_user, is_admin
+from ..deps import admin_brand_ids, admin_of_brand, admins_of_brand, current_user, is_admin
 from ..models import (Brand, CkAlert, CkAnswer, CkAssignment, CkChecklist, CkOverride, CkRun,
                       CkSettings, CkVersion, Location, Photo, RepairItem, User, utcnow)
 from ..notify import email_ready, mobile, text_ready
@@ -371,6 +371,9 @@ def _alerts_for(db: Session, user: User, loc: Location | None, unread_only: bool
         q = q.where((CkAlert.user_id == user.id) | (CkAlert.user_id.is_(None)))
         if loc:
             q = q.where(CkAlert.brand_id == loc.brand_id)
+        scope = admin_brand_ids(db, user)
+        if scope is not None:
+            q = q.where(CkAlert.brand_id.in_(scope or {""}))
     else:
         q = q.where(CkAlert.user_id == user.id)
     if loc and not is_admin(user):
@@ -1178,7 +1181,7 @@ def _assignee(db: Session, loc: Location, user_id: str, c: CkChecklist) -> User:
     u = db.get(User, user_id)
     ok = u and u.active and u.role != "accountant" and (
         any(p.id == u.id for p in people_at(db, loc.id))
-        or (c.kind == "inspection" and is_admin(u)))
+        or (c.kind == "inspection" and admin_of_brand(db, u, loc.brand_id)))
     if not ok:
         raise HTTPException(422, "Choose someone from this location's staff list")
     return u
@@ -1219,8 +1222,7 @@ def people(location_id: str, checklist_id: str = "", user: User = Depends(curren
     rows = [p for p in people_at(db, loc.id) if p.role != "accountant"]
     c = db.get(CkChecklist, checklist_id) if checklist_id else None
     if c and c.kind == "inspection":
-        rows += list(db.scalars(select(User).where(User.role == "admin", User.active.is_(True))
-                                .order_by(User.name)))
+        rows += admins_of_brand(db, loc.brand_id)
     return [{"id": p.id, "name": p.name, "role": p.role or "admin",
              "role_name": ROLE_NAMES.get(p.role or "admin", p.role), "email": p.email,
              "phone": p.phone or "", "notify": p.notify} for p in rows]

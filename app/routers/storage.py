@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..cash import KEEP_YEARS
 from ..config import STORAGE_LIMIT_MB
 from ..db import engine, get_db
-from ..deps import current_admin
+from ..deps import require_master
 from ..models import (BoFile, ClFile, ComplianceFile, InFile, MkFile, MlBlob, Photo, Record, SlFile, User,
                       utcnow)
 
@@ -29,7 +29,7 @@ def database_bytes(db: Session) -> int:
 
 
 @router.get("/storage")
-def storage(admin: User = Depends(current_admin), db: Session = Depends(get_db)):
+def storage(admin: User = Depends(require_master), db: Session = Depends(get_db)):
     now = utcnow()
     since = now - timedelta(days=30)
     used = database_bytes(db)

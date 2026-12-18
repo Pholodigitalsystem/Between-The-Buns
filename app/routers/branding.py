@@ -28,7 +28,7 @@ from ..branding import (CATEGORIES, DONE, LINE_STATES, PART_STEPS, PERIODS, PROB
                         role_at, sent_qty, settings, stock_key, stock_state)
 from ..checklist import local_now
 from ..db import get_db
-from ..deps import current_user, is_admin
+from ..deps import admin_of_brand, current_user, is_admin
 from ..models import (Brand, BoBudget, BoFile, BoItem, BoLine, BoOrder, BoRecurring, Location,
                       User, uid, utcnow)
 from ..notify import email_ready
@@ -60,7 +60,7 @@ def _ctx(db: Session, user: User, location_id: str) -> tuple[Location, str]:
 def _corp(db: Session, user: User, brand_id: str) -> Brand:
     _need(is_admin(user), "Only Corporate can do this")
     b = db.get(Brand, brand_id or "")
-    if not b:
+    if not b or not admin_of_brand(db, user, b.id):
         raise HTTPException(404, "Brand not found")
     return b
 
@@ -512,7 +512,7 @@ def get_file(file_id: str, download: bool = False, user: User = Depends(current_
     elif f.created_by != user.id:
         item = db.scalar(select(BoItem).where(BoItem.photo_id == f.id))
         brands = {db.get(Location, i).brand_id for i in location_ids(db, user)}
-        if not item or (item.brand_id not in brands and not is_admin(user)):
+        if not item or (item.brand_id not in brands and not admin_of_brand(db, user, item.brand_id)):
             raise HTTPException(404, "File not found")
     safe = re.sub(r'[^A-Za-z0-9._ -]+', "", f.name).strip() or "file"
     return Response(f.content, media_type=f.content_type, headers={

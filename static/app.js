@@ -1,4 +1,4 @@
-/* Restaurant Digital System: the platform admin (brands, their locations and people) and
+/* Digital System: the platform admin (brands, their locations and people) and
    Phase 1 Task Management. Plain JavaScript, no build step. Module screens have their own
    files (cash-out.js). People of a brand see that brand's name, logo and colour. */
 "use strict";
@@ -8,7 +8,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const PLATFORM_COLOUR = "#1f4e79";
-const state = { me: null, options: null, platform: "Restaurant Digital System", filters: {} };
+const state = { me: null, options: null, platform: "Digital System", filters: {} };
 let token = localStorage.getItem("rds_token") || localStorage.getItem("btb_token") || "";
 
 /* ---------- API ---------- */
@@ -196,19 +196,26 @@ $("#logout").addEventListener("click", async () => {
 });
 
 /* ---------- Routing ---------- */
-const views = { brands: viewBrands, brand: viewBrand, people: viewPeople,
+const views = { industries: viewIndustries, brands: viewBrands, brand: viewBrand, people: viewPeople,
   "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount };
-const ADMIN_ONLY = new Set(["brands", "brand", "people", "activity"]);
+const ADMIN_ONLY = new Set(["industries", "brands", "brand", "people", "activity"]);
 const NAV = [
-  { view: "brands", label: "Brands", admin: true },
+  { view: "industries", label: "Industries", admin: true, show: () => state.me.role !== "brand_admin" },
+  { view: "brands", label: "Brands", admin: true, show: () => state.me.role !== "brand_admin" },
+  { view: "my-brand", label: "My brand", admin: true, show: () => state.me.role === "brand_admin" && state.me.brand,
+    href: () => `brand/${state.me.brand.id}` },
   { view: "people", label: "People", admin: true },
   { view: "task-management", label: "Task Management" },
   { view: "activity", label: "Activity", admin: true },
   { view: "account", label: "My account" },
 ];
 
+/** Master admin, industry admin or brand admin: who may add brands (the first two). */
+const canFound = () => state.me.is_master || state.me.role === "industry_admin";
+
 function homeView() {
-  return state.me.is_admin ? "brands" : state.me.role === "social_media" ? "marketing"
+  if (state.me.role === "brand_admin") return state.me.brand ? `brand/${state.me.brand.id}` : "account";
+  return state.me.is_master ? "industries" : state.me.is_admin ? "brands" : state.me.role === "social_media" ? "marketing"
     : state.me.role === "inspector" ? "inspection" : "task-management";
 }
 
@@ -220,7 +227,8 @@ async function route() {
     location.replace("#" + homeView());
     return;
   }
-  const navName = view.module ? "task-management" : name === "brand" ? "brands" : name;
+  const navName = view.module ? "task-management"
+    : name === "brand" ? (state.me.role === "brand_admin" ? "my-brand" : "brands") : name;
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === navName));
   const box = $("#content");
   try {
@@ -238,8 +246,8 @@ async function start() {
   fillSelect($("#loc-form [name=province]"), state.options.provinces, (k, v) => `${v} (${k})`);
   fillSelect($("#loc-form [name=status]"), state.options.statuses);
   setIdentity();
-  $("#nav").innerHTML = NAV.filter((n) => !n.admin || state.me.is_admin)
-    .map((n) => `<a href="#${n.view}" data-view="${n.view}">${esc(n.label)}</a>`).join("");
+  $("#nav").innerHTML = NAV.filter((n) => (!n.admin || state.me.is_admin) && (!n.show || n.show()))
+    .map((n) => `<a href="#${n.href ? n.href() : n.view}" data-view="${n.view}">${esc(n.label)}</a>`).join("");
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
   idle();
@@ -262,27 +270,107 @@ for (const ev of ["pointerdown", "keydown", "touchstart", "wheel"]) {
     { passive: true });
 }
 
-/* ---------- Brands ---------- */
-async function viewBrands(box) {
-  const f = state.filters.brands || (state.filters.brands = { archived: false });
-  const brands = await api(`/api/brands?archived=${f.archived}`);
+/* ---------- Industries ---------- */
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+async function viewIndustries(box) {
+  const f = state.filters.industries || (state.filters.industries = { archived: false });
+  const list = await api(`/api/industries?archived=${f.archived}`);
+  const master = state.me.is_master;
   box.innerHTML = `
-    <div class="page-head"><h1>${f.archived ? "Archived brands" : "Brands"}</h1><span class="grow"></span>
-      ${f.archived ? "" : '<button id="add-brand" class="btn primary" type="button">+ Add brand</button>'}</div>
-    <div class="toolbar"><p class="muted grow">Each brand has its own locations and people. Its people see
-      the brand's name, logo and colour when they sign in, and only their own locations.</p>
-      <label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label></div>
-    ${brands.length ? `<div class="brand-grid">${brands.map((b) => `
+    <div class="page-head"><h1>${f.archived ? "Archived industries" : "Industries"}</h1><span class="grow"></span>
+      ${master && !f.archived ? '<button id="add-industry" class="btn primary" type="button">+ Add industry</button>' : ""}</div>
+    <div class="toolbar"><p class="muted grow">${master
+      ? "The platform is split into industries. Each industry holds its brands, and each brand its locations. An <b>industry admin</b> runs one industry; a <b>brand admin</b> runs one brand. Add them under People."
+      : "The industry you run. Open it to see its brands."}</p>
+      ${master ? `<label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label>` : ""}</div>
+    ${list.length ? `<div class="brand-grid">${list.map((i) => `
+      <div class="brand-card card industry-card">
+        <a class="grow" href="#brands/${esc(i.id)}"><h3>${esc(i.name)}</h3>
+          <div class="muted small">${plural(i.brands, "brand", "brands")} · ${plural(i.locations, "location", "locations")}
+            · ${plural(i.admins, "industry admin", "industry admins")}</div>
+          ${i.notes ? `<div class="small">${esc(i.notes)}</div>` : ""}</a>
+        ${master ? `<button class="btn small ghost" type="button" data-edit="${esc(i.id)}">${i.archived ? "Restore" : "Edit"}</button>` : ""}
+      </div>`).join("")}</div>`
+      : `<div class="table-wrap"><div class="empty">${f.archived ? "No archived industries." : "No industries yet."}</div></div>`}`;
+  $("#add-industry", box)?.addEventListener("click", () => industryDialog(null, () => viewIndustries(box)));
+  $("#show-archived", box)?.addEventListener("change", (e) => { f.archived = e.target.checked; viewIndustries(box); });
+  box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", async () => {
+    const i = list.find((x) => x.id === b.dataset.edit);
+    if (!i.archived) return industryDialog(i, () => viewIndustries(box));
+    try { await api(`/api/industries/${i.id}/restore`, { method: "POST" }); toast(`${i.name} restored`); viewIndustries(box); }
+    catch (ex) { toast(ex.message, true); }
+  }));
+  if (master && !f.archived) showStorage(box);
+}
+
+function industryDialog(i, done) {
+  const d = modal(i ? `Edit ${i.name}` : "Add an industry", `
+    <form class="grid" novalidate>
+      <label class="span2">Industry name<input name="name" required maxlength="120" value="${esc(i?.name)}"
+        placeholder="e.g. Car Washes"></label>
+      <label class="span2">Notes <span class="opt">(optional)</span><textarea name="notes" rows="2" maxlength="5000">${esc(i?.notes)}</textarea></label>
+      <p class="error span2" hidden></p>
+      <div class="actions span2">
+        ${i ? '<button class="btn danger-ghost" type="button" data-archive>Archive industry</button>' : ""}
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" data-cancel>Cancel</button>
+        <button class="btn primary" type="submit">${i ? "Save" : "Add industry"}</button></div>
+    </form>`);
+  const f = d.querySelector("form"), err = f.querySelector(".error");
+  const fail = (m) => { err.textContent = m; err.hidden = false; };
+  f.querySelector("[data-cancel]").addEventListener("click", () => d.close());
+  f.querySelector("[data-archive]")?.addEventListener("click", async () => {
+    if (!confirm(`Archive ${i.name}? Its industry admins, brands and their people will not be able to sign in. Nothing is deleted; you can restore it.`)) return;
+    try { await api(`/api/industries/${i.id}/archive`, { method: "POST" }); d.close(); toast("Industry archived"); done(); }
+    catch (ex) { fail(ex.message); }
+  });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { name: f.querySelector("[name=name]").value, notes: f.notes.value };
+    try {
+      await api(i ? `/api/industries/${i.id}` : "/api/industries", { method: i ? "PUT" : "POST", body });
+      d.close();
+      toast(i ? "Industry saved" : "Industry added");
+      done();
+    } catch (ex) { fail(ex.message); }
+  });
+}
+
+/* ---------- Brands ---------- */
+async function viewBrands(box, industryId = "") {
+  const f = state.filters.brands || (state.filters.brands = { archived: false });
+  const [brands, industries] = await Promise.all([
+    api(`/api/brands?archived=${f.archived}${industryId ? `&industry_id=${industryId}` : ""}`),
+    api("/api/industries")]);
+  const ind = industries.find((i) => i.id === industryId);
+  const one = industries.length === 1;
+  const groups = industryId || one ? [[ind || industries[0] || null, brands]]
+    : industries.map((i) => [i, brands.filter((b) => b.industry_id === i.id)]).filter(([, bs]) => bs.length);
+  const card = (b) => `
       <a class="brand-card card" href="#brand/${esc(b.id)}">
         ${brandMark(b, "mark big")}
         <div><h3>${esc(b.name)}</h3>
-          <div class="muted small">${b.locations} location${b.locations === 1 ? "" : "s"} · ${b.people} ${b.people === 1 ? "person" : "people"}</div></div>
-      </a>`).join("")}</div>`
+          <div class="muted small">${plural(b.locations, "location", "locations")} · ${plural(b.people, "person", "people")}</div></div>
+      </a>`;
+  box.innerHTML = `
+    ${ind && !one ? `<div class="crumbs"><a href="#industries">Industries</a> › ${esc(ind.name)}</div>` : ""}
+    <div class="page-head"><h1>${f.archived ? "Archived brands" : ind ? `${esc(ind.name)}: brands` : "Brands"}</h1><span class="grow"></span>
+      ${industries.length > 1 ? `<select id="brand-industry" aria-label="Industry"><option value="">Every industry</option>
+        ${industries.map((i) => `<option value="${esc(i.id)}" ${i.id === industryId ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>` : ""}
+      ${f.archived || !canFound() ? "" : '<button id="add-brand" class="btn primary" type="button">+ Add brand</button>'}</div>
+    <div class="toolbar"><p class="muted grow">Each brand belongs to one industry and has its own locations and people.
+      Its people see the brand's name, logo and colour when they sign in, and only their own locations.</p>
+      <label class="check"><input id="show-archived" type="checkbox" ${f.archived ? "checked" : ""}> Show archived</label></div>
+    ${brands.length ? groups.map(([i, bs]) => `
+      ${groups.length > 1 && i ? `<h2 class="group-head"><a href="#brands/${esc(i.id)}">${esc(i.name)}</a></h2>` : ""}
+      <div class="brand-grid">${bs.map(card).join("")}</div>`).join("")
       : `<div class="table-wrap"><div class="empty">${f.archived ? "No archived brands."
-        : "No brands yet. Click <b>+ Add brand</b> to add your first brand, for example Between the Buns."}</div></div>`}`;
-  $("#add-brand", box)?.addEventListener("click", () => brandDialog(null, (b) => { location.hash = `#brand/${b.id}`; }));
-  $("#show-archived", box).addEventListener("change", (e) => { f.archived = e.target.checked; viewBrands(box); });
-  if (!f.archived) showStorage(box);
+        : canFound() ? "No brands yet. Click <b>+ Add brand</b> to add the first one." : "No brands yet."}</div></div>`}`;
+  $("#brand-industry", box)?.addEventListener("change", (e) => { location.hash = e.target.value ? `#brands/${e.target.value}` : "#brands"; });
+  $("#add-brand", box)?.addEventListener("click", () => brandDialog(null, (b) => { location.hash = `#brand/${b.id}`; },
+    industryId || (one ? industries[0]?.id : "")));
+  $("#show-archived", box).addEventListener("change", (e) => { f.archived = e.target.checked; viewBrands(box, industryId); });
 }
 
 /** How much room the saved data takes, and whether the database has room to keep it. */
@@ -314,14 +402,16 @@ async function viewBrand(box, brandId, tab = "locations") {
   const tabs = { locations: "Locations", people: "People", modules: "Modules" };
   if (!tabs[tab]) tab = "locations";
   box.innerHTML = `
-    <div class="crumbs"><a href="#brands">Brands</a> › ${esc(b.name)}</div>
+    ${state.me.role === "brand_admin" ? "" : `<div class="crumbs">${state.me.is_master
+      ? `<a href="#industries">Industries</a> › <a href="#brands/${esc(b.industry_id)}">${esc(b.industry_name)}</a>`
+      : `<a href="#brands">${esc(b.industry_name || "Brands")}</a>`} › ${esc(b.name)}</div>`}
     <div class="brand-head">${brandMark(b, "mark big")}
       <div class="grow"><h1>${esc(b.name)}</h1>
-        <div class="muted small">${b.locations} location${b.locations === 1 ? "" : "s"} · ${b.people} ${b.people === 1 ? "person" : "people"}
+        <div class="muted small">${b.industry_name ? `${esc(b.industry_name)} · ` : ""}${plural(b.locations, "location", "locations")} · ${plural(b.people, "person", "people")}
           ${b.archived ? ' · <span class="badge off">Archived</span>' : ""}</div></div>
       <button id="edit-brand" class="btn ghost" type="button">Edit brand</button></div>
     ${b.archived ? `<div class="note warn">This brand is archived: its people cannot sign in and its locations are
-      hidden. <button id="restore-brand" class="btn small primary" type="button">Restore</button></div>` : ""}
+      hidden. ${canFound() ? '<button id="restore-brand" class="btn small primary" type="button">Restore</button>' : ""}</div>` : ""}
     <div class="tabs" role="tablist">${Object.entries(tabs).map(([k, v]) =>
       `<a role="tab" href="#brand/${esc(b.id)}/${k}" class="${k === tab ? "active" : ""}">${esc(v)}</a>`).join("")}</div>
     <div id="brand-tab"></div>`;
@@ -336,11 +426,18 @@ async function viewBrand(box, brandId, tab = "locations") {
   else await renderModules(inner, b.id);
 }
 
-function brandDialog(b, done) {
+async function brandDialog(b, done, industryId = "") {
+  const pickIndustry = state.me.is_master;
+  const industries = pickIndustry ? await api("/api/industries") : [];
+  const startInd = b?.industry_id || industryId;
   const d = modal(b ? `Edit ${b.name}` : "Add a brand", `
     <form class="grid" novalidate>
       <label class="span2">Brand name<input name="name" required maxlength="120" value="${esc(b?.name)}"
         placeholder="e.g. Between the Buns"></label>
+      ${pickIndustry ? `<label class="span2">Industry<select name="industry_id" required>
+        <option value="">Choose the industry…</option>
+        ${industries.map((i) => `<option value="${esc(i.id)}" ${i.id === startInd ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select></label>`
+        : b ? `<p class="span2 muted small">Industry: <b>${esc(b.industry_name)}</b></p>` : ""}
       <div class="span2 logo-row">
         <div class="logo-preview">${b ? brandMark(b, "mark big") : '<span class="mark big empty-mark">Logo</span>'}</div>
         <div><b>Logo</b> <span class="opt">(optional)</span>
@@ -351,11 +448,11 @@ function brandDialog(b, done) {
       <label>Brand colour<input name="colour" type="color" value="${esc(b?.colour || "#e8a317")}"></label>
       <p class="muted small">Its people see this colour, and the logo, after they sign in.</p>
       <label class="span2">Notes <span class="opt">(optional)</span><textarea name="notes" rows="2" maxlength="5000">${esc(b?.notes)}</textarea></label>
-      <label class="check span2"><input type="checkbox" name="full_package" ${b?.full_package ? "checked" : ""}>
+      <label class="check span2" ${canFound() ? "" : "hidden"}><input type="checkbox" name="full_package" ${b?.full_package ? "checked" : ""}>
         Full package <span class="opt">(an outside accountant can be added, and given the Compliance Folder's Tax Filings)</span></label>
       <p class="error span2" hidden></p>
       <div class="actions span2">
-        ${b && !b.archived ? '<button class="btn danger-ghost" type="button" data-archive>Archive brand</button>' : ""}
+        ${b && !b.archived && canFound() ? '<button class="btn danger-ghost" type="button" data-archive>Archive brand</button>' : ""}
         <span class="grow"></span>
         <button class="btn ghost" type="button" data-cancel>Cancel</button>
         <button class="btn primary" type="submit">${b ? "Save" : "Add brand"}</button></div>
@@ -387,6 +484,10 @@ function brandDialog(b, done) {
     e.preventDefault();
     const body = { name: f.querySelector("[name=name]").value, colour: f.colour.value, notes: f.notes.value,
       full_package: f.full_package.checked };
+    if (pickIndustry) {
+      if (!f.industry_id.value) return fail("Choose the industry");
+      body.industry_id = f.industry_id.value;
+    }
     try {
       let saved = b ? await api(`/api/brands/${b.id}`, { method: "PUT", body })
         : await api("/api/brands", { method: "POST", body });
@@ -565,9 +666,14 @@ async function exportCsv(brand) {
 }
 
 /* ---------- People ---------- */
-const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "inspector", "admin"];
-const ROLE_NAMES = { admin: "Admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff",
+const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "inspector",
+  "brand_admin", "industry_admin", "admin"];
+const ROLE_NAMES = { admin: "Master admin", industry_admin: "Industry admin", brand_admin: "Brand admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff",
   accountant: "Accountant", social_media: "Social media team", inspector: "Corporate inspector" };
+const ADMIN_LEVELS = ["admin", "industry_admin", "brand_admin"];
+/** The roles the signed-in admin may give. */
+const givableRoles = () => ROLE_ORDER.filter((r) => state.me.is_master
+  || (r !== "admin" && (r !== "industry_admin" || state.me.role === "industry_admin")));
 const BRAND_WIDE = { social_media: "Every location (Marketing only)", inspector: "Every location (Inspection only)" };
 const ROLE_HELP = {
   staff: "Works at the chosen locations: does cash outs, purchases, wastage and staff meals.",
@@ -577,30 +683,39 @@ const ROLE_HELP = {
   accountant: "An outside accountant (full package brands only). Sees nothing but the Compliance Folder's Tax Filings, once the owner gives access.",
   social_media: "The outside social media agency: one login for each team member. Sees nothing but Marketing and Social Media, for every location of the brand. Turn the account off when they leave.",
   inspector: "A member of Corporate's inspection team: one login for each inspector. Does the surprise inspections of every location of the brand and enters the scores. Sees nothing else.",
-  admin: "Runs the whole platform: every brand, location, person and module. Not linked to one brand.",
+  brand_admin: "Runs one brand: its locations, people and modules, and acts as Corporate for it. Can add more brand admins for the same brand.",
+  industry_admin: "Runs one industry: adds its brands, their locations and people, and their brand admins. Sees nothing of other industries.",
+  admin: "Master admin: runs the whole platform, every industry, brand, location, person and module.",
 };
 
 async function viewPeople(box) {
-  const f = state.filters.people || (state.filters.people = { brand: "" });
-  const brands = await api("/api/brands");
+  const f = state.filters.people || (state.filters.people = { brand: "", industry: "" });
+  const [brands, industries] = await Promise.all([api("/api/brands"), api("/api/industries")]);
+  if (f.industry && !industries.some((i) => i.id === f.industry)) f.industry = "";
+  const shown = f.industry ? brands.filter((b) => b.industry_id === f.industry) : brands;
+  if (f.brand && !shown.some((b) => b.id === f.brand)) f.brand = "";
   box.innerHTML = `
     <div class="page-head"><h1>People</h1><span class="grow"></span>
-      <select id="people-brand" aria-label="Brand"><option value="">All brands and admins</option>
-        ${brands.map((b) => `<option value="${esc(b.id)}" ${f.brand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
+      ${industries.length > 1 ? `<select id="people-industry" aria-label="Industry"><option value="">Every industry</option>
+        ${industries.map((i) => `<option value="${esc(i.id)}" ${f.industry === i.id ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>` : ""}
+      ${brands.length > 1 ? `<select id="people-brand" aria-label="Brand"><option value="">${f.industry ? "Every brand and admin" : "All brands and admins"}</option>
+        ${shown.map((b) => `<option value="${esc(b.id)}" ${f.brand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>` : ""}</div>
     <div id="people-list"></div>`;
-  $("#people-brand", box).addEventListener("change", (e) => { f.brand = e.target.value; viewPeople(box); });
-  await renderPeople($("#people-list", box), brands.find((b) => b.id === f.brand) || null, brands);
+  $("#people-industry", box)?.addEventListener("change", (e) => { f.industry = e.target.value; f.brand = ""; viewPeople(box); });
+  $("#people-brand", box)?.addEventListener("change", (e) => { f.brand = e.target.value; viewPeople(box); });
+  await renderPeople($("#people-list", box), brands.find((b) => b.id === f.brand) || null, brands, f.industry, industries);
 }
 
 /** People of one brand (brand given), or everyone (brand null). */
-async function renderPeople(box, brand, brands = null) {
-  const people = await api(`/api/people${brand ? `?brand_id=${brand.id}` : ""}`);
+async function renderPeople(box, brand, brands = null, industryId = "", industries = null) {
+  const people = await api(`/api/people${brand ? `?brand_id=${brand.id}` : industryId ? `?industry_id=${industryId}` : ""}`);
   brands = brands || await api("/api/brands");
+  industries = industries || (state.me.is_master ? await api("/api/industries") : []);
   const locs = await api(`/api/locations${brand ? `?brand_id=${brand.id}` : ""}`);
   const locName = Object.fromEntries(locs.map((l) => [l.id, l.name]));
   box.innerHTML = `
     <div class="toolbar"><p class="muted grow">${brand ? `People of ${esc(brand.name)}. They only see their own locations
-      and the modules turned on there.` : "Admins run the platform. Everyone else belongs to one brand and sees only their own locations."}</p>
+      and the modules turned on there.` : "The master admin runs the whole platform, an industry admin one industry, a brand admin one brand. Everyone else belongs to one brand and sees only their own locations."}</p>
       <button class="btn primary" type="button" data-add>+ Add person</button></div>
     <div class="table-wrap">${people.length ? `<table class="cards"><thead><tr>
       <th>Name</th><th>Role</th>${brand ? "" : "<th>Brand</th>"}<th>Locations</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
@@ -608,8 +723,11 @@ async function renderPeople(box, brand, brands = null) {
         <td data-label="Name"><b>${esc(a.name)}</b>${a.id === state.me.id ? ' <span class="muted small">(you)</span>' : ""}
           <div class="sub"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div></td>
         <td data-label="Role"><span class="badge role-${esc(a.role)}">${esc(a.role_name)}</span></td>
-        ${brand ? "" : `<td data-label="Brand">${a.brand_name ? esc(a.brand_name) : '<span class="muted">Platform</span>'}</td>`}
-        <td data-label="Locations">${a.role === "admin" ? '<span class="muted">Every brand</span>'
+        ${brand ? "" : `<td data-label="Brand">${a.brand_name ? esc(a.brand_name) : a.industry_name ? esc(a.industry_name)
+          : '<span class="muted">Platform</span>'}</td>`}
+        <td data-label="Locations">${a.role === "admin" ? '<span class="muted">Every industry and brand</span>'
+          : a.role === "industry_admin" ? '<span class="muted">Every brand of the industry</span>'
+          : a.role === "brand_admin" ? '<span class="muted">Every location of the brand</span>'
           : BRAND_WIDE[a.role] ? `<span class="muted">${BRAND_WIDE[a.role]}</span>`
           : a.location_ids.map((id) => esc(locName[id] || "(archived)")).join(", ")}</td>
         <td data-label="Status"><span class="badge ${a.active ? "on" : "off"}">${a.active ? "Active" : "Turned off"}</span></td>
@@ -618,13 +736,17 @@ async function renderPeople(box, brand, brands = null) {
       </tr>`).join("")}</tbody></table>`
       : `<div class="empty">No people yet. Click <b>+ Add person</b>.</div>`}</div>`;
   const redraw = () => route(); // also refreshes the brand's people count
-  box.querySelector("[data-add]").addEventListener("click", () => personDialog(null, brands, brand, redraw));
+  box.querySelector("[data-add]").addEventListener("click", () => personDialog(null, brands, brand, redraw, industries));
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () =>
-    personDialog(people.find((p) => p.id === b.dataset.edit), brands, brand, redraw)));
+    personDialog(people.find((p) => p.id === b.dataset.edit), brands, brand, redraw, industries)));
 }
 
-function personDialog(p, brands, brand, done) {
+function personDialog(p, brands, brand, done, industries = []) {
   const self = p && p.id === state.me.id;
+  const roles = givableRoles();
+  if (p && !roles.includes(p.role)) roles.push(p.role);
+  const openInd = industries.filter((i) => !i.archived);
+  const startInd = p?.industry_id || (openInd.length === 1 ? openInd[0].id : "");
   const open = brands.filter((b) => !b.archived);
   const startBrand = p?.brand_id || brand?.id || (open.length === 1 ? open[0].id : "");
   const d = modal(p ? `Edit ${p.name}` : brand ? `Add a person to ${brand.name}` : "Add a person", `
@@ -633,8 +755,12 @@ function personDialog(p, brands, brand, done) {
       <label>Email<input name="email" type="email" required maxlength="200" value="${esc(p?.email)}"
         ${p ? "disabled" : ""}></label>
       <label class="span2">Role<select name="role" ${self ? "disabled" : ""}>
-        ${ROLE_ORDER.map((r) => `<option value="${r}" ${(p?.role || "staff") === r ? "selected" : ""}>${ROLE_NAMES[r]}</option>`).join("")}</select>
+        ${roles.map((r) => `<option value="${r}" ${(p?.role || "staff") === r ? "selected" : ""}>${ROLE_NAMES[r]}</option>`).join("")}</select>
         <span class="muted small role-help"></span></label>
+      ${state.me.is_master ? `<label class="span2 industry-pick">Industry they run<select name="industry_id">
+        <option value="">Choose the industry…</option>
+        ${openInd.map((i) => `<option value="${esc(i.id)}" ${startInd === i.id ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select></label>`
+        : state.me.industry ? `<p class="span2 muted small industry-pick">Industry they run: <b>${esc(state.me.industry.name)}</b></p>` : ""}
       <label class="span2 brand-pick">Brand<select name="brand_id">
         <option value="">Choose a brand…</option>
         ${open.map((b) => `<option value="${esc(b.id)}" ${startBrand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>
@@ -664,9 +790,11 @@ function personDialog(p, brands, brand, done) {
       list.querySelectorAll("[name=loc]").forEach((c) => { c.checked = e.target.checked; }));
   };
   const sync = () => {
-    const admin = roleSel.value === "admin";
-    f.querySelector(".brand-pick").hidden = admin;
-    f.querySelector(".locs").hidden = admin || !!BRAND_WIDE[roleSel.value];
+    const r = roleSel.value;
+    f.querySelector(".brand-pick").hidden = r === "admin" || r === "industry_admin";
+    const ip = f.querySelector(".industry-pick");
+    if (ip) ip.hidden = r !== "industry_admin";
+    f.querySelector(".locs").hidden = ADMIN_LEVELS.includes(r) || !!BRAND_WIDE[r];
     f.querySelector(".role-help").textContent = ROLE_HELP[roleSel.value];
   };
   roleSel.addEventListener("change", sync);
@@ -678,9 +806,13 @@ function personDialog(p, brands, brand, done) {
     e.preventDefault();
     const role = roleSel.value;
     const body = { name: f.querySelector("[name=name]").value, role };
-    if (role !== "admin") {
+    if (role === "industry_admin") {
+      body.industry_id = f.querySelector("[name=industry_id]")?.value || state.me.industry?.id || null;
+      body.location_ids = [];
+    } else if (role !== "admin") {
       body.brand_id = brandSel.value || null;
-      body.location_ids = BRAND_WIDE[role] ? [] : [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
+      body.location_ids = BRAND_WIDE[role] || role === "brand_admin" ? []
+        : [...f.querySelectorAll("[name=loc]:checked")].map((c) => c.value);
     }
     if (f.password.value) body.password = f.password.value;
     try {
@@ -716,8 +848,9 @@ async function viewTaskManagement(box, brandId = "") {
     <div id="tm-body"></div>`;
   $("#tm-brand", box)?.addEventListener("change", (e) => { location.hash = `#task-management/${e.target.value}`; });
   if (admin && !tm.brands.length) {
-    $("#tm-body", box).innerHTML = `<div class="table-wrap"><div class="empty">Add a brand and its locations first,
-      in <a href="#brands">Brands</a>.</div></div>`;
+    $("#tm-body", box).innerHTML = `<div class="table-wrap"><div class="empty">${state.me.is_master
+      ? `Add a ${esc(tm.industry)} brand and its locations first, in <a href="#brands">Brands</a>.`
+      : `Task Management (the 14 Phase 1 modules) is for ${esc(tm.industry)} brands. Modules for your industry will be built from its own SOPs.`}</div></div>`;
     return;
   }
   renderModuleCards($("#tm-body", box), tm);
@@ -725,7 +858,14 @@ async function viewTaskManagement(box, brandId = "") {
 
 /** The module cards of one brand (used in Task Management and on the brand's Modules tab). */
 async function renderModules(box, brandId) {
-  renderModuleCards(box, await api(`/api/task-management?brand_id=${brandId}`));
+  const tm = await api(`/api/task-management?brand_id=${brandId}`);
+  if (tm.brand_id !== brandId) {
+    box.innerHTML = `<div class="table-wrap"><div class="empty">Task Management (the 14 Phase 1 modules) is for
+      <b>${esc(tm.industry)}</b> brands, and all its data stays there. Modules for this brand's industry will be
+      built from its own SOPs.</div></div>`;
+    return;
+  }
+  renderModuleCards(box, tm);
 }
 
 function renderModuleCards(box, tm) {

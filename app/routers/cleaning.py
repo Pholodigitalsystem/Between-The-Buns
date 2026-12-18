@@ -20,7 +20,7 @@ from ..audit import audit
 from ..checklist import business_day, clock, device_time, local_now
 from ..checklist_files import pdf_table, to_csv, to_xlsx
 from ..db import get_db
-from ..deps import current_user, is_admin
+from ..deps import admin_brand_ids, admin_of_brand, current_user, is_admin
 from ..models import (Brand, ClEquipment, ClFile, ClJob, ClProblem, ClSupply, ClTask, Location,
                       MlManual, Photo, RepairItem, User, utcnow)
 from ..phase1 import is_on
@@ -63,8 +63,9 @@ def _brands(db: Session, user: User) -> list[Brand]:
     if not is_admin(user):
         return []
     out = []
+    scope = admin_brand_ids(db, user)
     for b in db.scalars(select(Brand).where(Brand.archived.is_(False)).order_by(Brand.name)):
-        if any(is_on(db, loc.id, cl.MODULE) for loc in db.scalars(
+        if (scope is None or b.id in scope) and any(is_on(db, loc.id, cl.MODULE) for loc in db.scalars(
                 select(Location).where(Location.brand_id == b.id, Location.archived.is_(False)))):
             out.append(b)
     return out
@@ -73,7 +74,7 @@ def _brands(db: Session, user: User) -> list[Brand]:
 def _corp(db: Session, user: User, brand_id: str) -> Brand:
     _need(is_admin(user), "Only Corporate keeps the franchise-wide task templates")
     b = db.get(Brand, brand_id)
-    _need(bool(b) and not b.archived, "Brand not found", 404)
+    _need(bool(b) and not b.archived and admin_of_brand(db, user, b.id), "Brand not found", 404)
     return b
 
 
@@ -238,7 +239,7 @@ async def upload(request: Request, kind: str, location_id: str = "", brand_id: s
 
 
 def _may_see_file(db: Session, user: User, f: ClFile) -> bool:
-    if is_admin(user):
+    if admin_of_brand(db, user, f.brand_id):
         return True
     if f.location_id:
         return bool(cl.role_at(db, user, f.location_id))

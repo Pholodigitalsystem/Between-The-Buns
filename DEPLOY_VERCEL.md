@@ -1,4 +1,4 @@
-# Put the Restaurant Digital System (Between the Buns) on Vercel
+# Put the Digital System (Between the Buns) on Vercel
 
 These are the same steps you followed for the Restaurant System, done as a **new, separate
 Vercel project** with **its own database**. The two systems never share data.
@@ -354,6 +354,26 @@ guests in the pictures). Inspection records are kept for 2 years.
 Reminders and overdue alerts go out when the scheduler from step 12 calls `/api/tick`. Use only
 made-up tasks and photos while you try it out. Cleaning records are kept for 30 days.
 
+## 18. Industries, and admins for each industry and brand
+
+The platform is set out as **Industry → Brand → Location**. Your own admin account is the
+**Master admin**: it runs everything.
+
+1. Sign in. The first page is **Industries**: Restaurants, Realtors, Convenience Stores, Barber
+   Shops and Tradespeople. Your existing brands, such as Between the Buns, are under **Restaurants**.
+   To add another industry, click **+ Add industry**.
+2. To add a brand, open **Brands**, click **+ Add brand**, and choose its **Industry**.
+3. To give someone an industry to run, open **People → + Add person**, choose the role
+   **Industry admin**, and choose the industry. They can then add that industry's brands,
+   locations, people and brand admins, and see nothing else.
+4. To give someone one brand to run, choose the role **Brand admin** and the brand. They see only
+   that brand: its locations, people and modules.
+5. Give each person their password in person or by phone, never by email or chat.
+6. **Task Management** (the 14 modules) is for **Restaurants** brands only, and all its data stays
+   under Restaurants. Brands in the other industries show a note in place of the modules for now.
+
+Test this with made-up names and emails first.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -363,7 +383,9 @@ made-up tasks and photos while you try it out. Cleaning records are kept for 30 
 | "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |
 | A manager or staff member sees "No modules are turned on" | In **Brands → the brand → Modules**, tick their location on the module card. |
 | Someone sees "Your brand's account is turned off" | Their brand is archived. Open **Brands**, tick **Show archived**, open the brand and click **Restore**. |
-| The admin pages show "Restaurant Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people. |
+| The admin pages show "Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people (and its brand admins). |
+| The pages still say "Restaurant Digital System" | In **Settings → Environment Variables**, change or delete `PLATFORM_NAME`, then redeploy (step 4). |
+| An industry admin, or the people of a brand in that industry, get "Wrong email or password" with the right password | Their industry may be archived. Open **Industries**, tick **Show archived**, and click **Restore**. |
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
 | The Login Vault says "the VAULT_KEY setting is missing" | Do step 8. |
 | The Login Vault says "VAULT_KEY is not the key the vault was locked with" | Put back the key you saved first (step 8) and redeploy. Never make a new one once passwords are saved. |

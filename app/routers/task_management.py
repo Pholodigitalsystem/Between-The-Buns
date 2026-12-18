@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import current_admin, current_user, is_admin, my_location_ids
+from ..deps import admin_brand_ids, current_admin, current_user, is_admin, my_location_ids
 from ..models import BRAND_WIDE_ROLES, Brand, Location, LocationModule, User, utcnow
+from .industries import task_management_brand_ids, task_management_industry
 from ..phase1 import BY_KEY, MODULES, PHASE, enabled_map, role_may_use
 
 router = APIRouter(prefix="/api/task-management", tags=["task management"])
@@ -23,8 +24,11 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
     Everyone else: only the modules on at their own locations."""
     brands = []
     if is_admin(user):
+        scope = admin_brand_ids(db, user)
+        tm = task_management_brand_ids(db)
         brands = [{"id": b.id, "name": b.name} for b in db.scalars(
-            select(Brand).where(Brand.archived.is_(False)).order_by(Brand.name))]
+            select(Brand).where(Brand.archived.is_(False)).order_by(Brand.name))
+            if (scope is None or b.id in scope) and b.id in tm]
         if brand_id not in {b["id"] for b in brands}:
             brand_id = brands[0]["id"] if brands else ""
         ids = my_location_ids(db, user, brand_id) if brand_id else []
@@ -44,7 +48,7 @@ def overview(brand_id: str = "", user: User = Depends(current_user), db: Session
         if not is_admin(user) and (not where or not role_may_use(user, m["key"])):
             continue
         mods.append({**m, "location_ids": where})
-    return {"phase": PHASE, "can_set_up": is_admin(user), "modules": mods, "brands": brands,
+    return {"phase": PHASE, "can_set_up": is_admin(user), "industry": task_management_industry(db), "modules": mods, "brands": brands,
             "brand_id": brand_id if is_admin(user) else user.brand_id,
             "locations": [{"id": l.id, "name": l.name, "city": l.city, "status": l.status}
                           for l in locs]}
@@ -62,6 +66,9 @@ def switch(module: str, location_id: str, body: Switch, admin: User = Depends(cu
     loc = db.get(Location, location_id)
     if not loc or location_id not in my_location_ids(db, admin):
         raise HTTPException(404, "Location not found")
+    if body.enabled and loc.brand_id not in task_management_brand_ids(db):
+        raise HTTPException(409, f"Task Management is for {task_management_industry(db)} brands only. "
+                                 "This industry's modules will be built from its own SOPs.")
     row = db.scalar(select(LocationModule).where(LocationModule.location_id == loc.id,
                                                  LocationModule.module == module))
     if row and row.enabled == body.enabled:

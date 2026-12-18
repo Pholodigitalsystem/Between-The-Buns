@@ -1,10 +1,12 @@
-# Restaurant Digital System: brands, locations, people and Task Management
+# Digital System: industries, brands, locations, people and Task Management
 
-One system for several restaurant **brands**. **Between the Buns** is the first brand. It is
+One system for several **industries** (Restaurants, Realtors, Convenience Stores, Barber Shops,
+Tradespeople, and any you add), each with its own **brands**, and each brand with its own
+**locations**. **Between the Buns** is the first brand, under Restaurants. It is
 built the same way as the Restaurant System (Python with FastAPI, and a PostgreSQL database on
 Vercel), but it is a separate app with its own data.
 
-The sign-in page and the admin pages show the platform (**Restaurant Digital System**, in blue).
+The sign-in page and the admin pages show the platform (**Digital System**, in blue).
 A brand's name, logo and colour only appear **after one of that brand's people signs in**, and
 they only see their own brand's locations.
 
@@ -12,11 +14,12 @@ they only see their own brand's locations.
 
 | Page | Who | What you can do |
 |---|---|---|
-| **Brands** | Admins | Add each brand: name, logo, colour and notes. Open a brand to manage its **Locations**, **People** and **Modules**. Archive a brand to turn it off. |
+| **Industries** | Master admin (industry admins see their own) | Add, rename, archive or restore industries. Open one to see its brands. |
+| **Brands** | Master and industry admins | Add each brand under its industry: name, logo, colour and notes. Open a brand to manage its **Locations**, **People** and **Modules**. Archive a brand to turn it off. |
 | **Brand → Locations** | Admins | Add the brand's restaurants: name, city or town, province, address, postal code, phone, contact name and email, status and notes. Search, edit, archive or restore, and export to CSV. |
 | **Brand → People** | Admins | Add the brand's owners, managers, supervisors and staff, give them a password, and choose the locations each one works at. Reset passwords and turn accounts off. |
 | **Brand → Modules** | Admins | Choose which of the **14 Phase 1 modules** is turned on at which location of the brand. |
-| **People** | Admins | Everyone on the platform, with a brand filter. Platform admins are added here. |
+| **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
@@ -34,10 +37,33 @@ they only see their own brand's locations.
 **Checklist, Cleaning Schedule, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far (11 of 14).** The other 3 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
+### Industries and the three admin levels
+
+The platform is set out as **Industry → Brand → Location**. The industries to start with are
+Restaurants, Realtors, Convenience Stores, Barber Shops and Tradespeople; the master admin can add
+more. Brands that were added before industries existed are put under **Restaurants**.
+
+There are three levels of admin, so each industry and each brand can be run by its own people:
+
+| Admin | Runs | Can |
+|---|---|---|
+| **Master admin** | The whole platform | Everything: industries, every brand and location, every person, the activity log and the saved data. The admin account from the Vercel settings is the master admin. Only a master admin can add another master admin or an industry admin for any industry. |
+| **Industry admin** | One industry | Add and archive that industry's brands, their locations and people, turn modules on, add brand admins and more industry admins for the same industry. Sees nothing of other industries. |
+| **Brand admin** | One brand | Edit the brand (name, logo, colour), add its locations and people, turn modules on, and add more brand admins for the same brand. Cannot add or archive brands. Signs in to the brand's own name, logo and colour. |
+
+In the modules, all three act as **Corporate** for the brands they run. If an industry is
+archived, its industry admins, brands and their people cannot sign in until it is restored.
+Nothing is deleted.
+
+**Task Management stays with Restaurants.** The 14 Phase 1 modules were built from restaurant
+SOPs, so they can only be turned on for brands in **Restaurants**, and all Task Management data
+stays there. A brand that has ever used a module cannot be moved out of Restaurants. Other
+industries get modules of their own later, built from their own SOPs.
+
 ### Roles
 | Role | Belongs to | Sees | Can |
 |---|---|---|---|
-| **Admin** | The platform | Every brand and location | Everything: brands, locations, people, which modules are on where, the activity log, and every module |
+| **Master admin, Industry admin, Brand admin** | The platform, one industry, or one brand | See above | See above |
 | **Owner** | One brand | Their locations | The same as a manager at their locations |
 | **Manager** | One brand | Their locations | Use the modules there, approve or send back cash outs, give the reason for a missing bill, change or delete entries |
 | **Supervisor** | One brand | Their locations | Runs shifts. In Cash Out, the same as staff until the brand's SOP says otherwise |
@@ -627,7 +653,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
 | `ANTHROPIC_API_KEY` | Optional. An AI service key from the Claude Console, for **Try to fix it with AI** in the Cleaning Schedule. Without it, problems go straight to the Repair List. See DEPLOY_VERCEL.md, step 17. Add it in Vercel only: never send it in a chat or email. |
 | `GOOGLE_TRANSLATE_KEY` | Optional. A Google Cloud Translation API key, so the Shift Log & Team Chat can show messages in another language. See DEPLOY_VERCEL.md, step 13. |
-| `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Restaurant Digital System". Optional. |
+| `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Digital System". Optional. If you set it in Vercel to the old name, change it or delete it. |
 
 ## For a developer: run it on a computer
 ```bash

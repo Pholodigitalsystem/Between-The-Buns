@@ -168,6 +168,8 @@ label.inline input { width: auto; }
 /* Badges for roles, cash colours and statuses */
 .badge.role-admin { background: #263238; color: #fff; }
 .badge.role-owner { background: var(--brown); color: #fff; }
+.badge.role-industry_admin { background: #37474f; color: #fff; }
+.badge.role-brand_admin { background: #546e7a; color: #fff; }
 .badge.role-manager { background: var(--bun); color: var(--on-bun); }
 .badge.role-supervisor { background: var(--tint-2); color: var(--brown); }
 .badge.role-staff { background: #ececec; color: #444; }
@@ -1146,3 +1148,11 @@ input.in-w { width: 86px; }
   .cl-ba { grid-template-columns: 1fr; }
   .cl-thumb { width: 84px; height: 84px; }
 }
+
+/* Industries */
+.industry-card { align-items: flex-start; }
+.industry-card > a { text-decoration: none; color: inherit; min-width: 0; }
+.group-head { margin: 22px 0 10px; font-size: 18px; }
+.group-head a { color: var(--brown); text-decoration: none; }
+.page-head select#brand-industry, .page-head select#people-industry, .page-head select#people-brand,
+.page-head select#tm-brand { width: auto; max-width: 100%; min-height: 36px; }

@@ -20,7 +20,7 @@ from ..audit import audit
 from ..checklist import clean_task
 from ..checklist import new_id as ck_new_id
 from ..db import get_db
-from ..deps import current_user, is_admin
+from ..deps import admins_of_brand, current_user, is_admin
 from ..inspection import (ACTION_STATUSES, ANSWERS, COLORS, LEVELS, NEEDS, PERIODS, PRIORITIES,
                           ROLE_NAMES, STATUSES, USES, VALUES, VIEWS, WHO, InError, nice)
 from ..models import (Brand, CkChecklist, InAction, InAnswer, InFile, InInspection, InRanking,
@@ -259,7 +259,7 @@ def home(location_id: str = "", brand_id: str = "", user: User = Depends(current
 
 def _corp_people(db: Session, brand_id: str) -> list[User]:
     """Who can do a surprise inspection: the brand's Corporate inspectors and the admins."""
-    admins = list(db.scalars(select(User).where(User.role == "admin", User.active.is_(True)).order_by(User.name)))
+    admins = admins_of_brand(db, brand_id)
     return ins.inspectors_of(db, brand_id) + admins
 
 

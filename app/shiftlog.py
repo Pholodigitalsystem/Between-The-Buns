@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from . import notices
 from .checklist import at_local, business_day, clock, local_now, parse_hhmm
-from .deps import is_admin, my_location_ids
+from .deps import admin_of_location, is_admin, my_location_ids
 from .models import (Location, LocationModule, SlAnnouncement, SlChannel, SlFile, SlMember,
                      SlMessage, SlPrefs, SlSettings, SlShift, SlTask, User, UserLocation, utcnow)
 from .phase1 import is_on, role_may_use
@@ -127,7 +127,7 @@ def person_role(db: Session, u: User, location_id: str) -> str | None:
     if not u or not u.active:
         return None
     if is_admin(u):
-        return "admin"
+        return "admin" if admin_of_location(db, u, location_id) else None
     if u.role not in ROLE_NAMES:
         return None
     here = db.scalar(select(UserLocation.user_id).where(UserLocation.user_id == u.id,

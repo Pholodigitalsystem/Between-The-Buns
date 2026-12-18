@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..audit import audit
 from ..db import get_db
-from ..deps import current_user, is_admin
+from ..deps import admin_of_brand, current_user, is_admin
 from ..emergency import (FIELD_KINDS, MAX_CONTACTS, METHODS, OUTCOMES, OVERDUE_DAYS, ROLE_NAMES,
                          after_attempt, alert, alert_visible, assigned_ids, categories_for,
                          category_name, contact_list, default_changed, edits, location_ids,
@@ -939,9 +939,9 @@ def set_viewers(location_id: str, body: ViewersIn, user: User = Depends(current_
 # ----------------------------------------------------------------------------- locations table
 
 def _field_rights(db: Session, user: User, f: EcField) -> bool:
-    """Admins change every column; an owner changes the ones for their own locations."""
+    """Admins change every column of their brands; an owner the ones for their own locations."""
     if is_admin(user):
-        return True
+        return admin_of_brand(db, user, f.brand_id)
     if f.location_ids is None or user.role != "owner":
         return False
     mine = set(location_ids(db, user))
@@ -1006,7 +1006,7 @@ def add_field(body: FieldIn, user: User = Depends(current_user), db: Session = D
     if body.location_ids is None:
         _need(is_admin(user), "Only Corporate (an admin) adds a column for every location")
         brand = db.get(Brand, body.brand_id)
-        if not brand:
+        if not brand or not admin_of_brand(db, user, brand.id):
             raise HTTPException(404, "Brand not found")
         brand_id = brand.id
     else:

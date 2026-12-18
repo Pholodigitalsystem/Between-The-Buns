@@ -158,6 +158,61 @@ Use only made-up companies and numbers while you try it out.
 Each file can be up to 4 MB. For a long video, put it on YouTube or Google Drive and add the link.
 Use only made-up manuals while you try it out.
 
+## 12. Turn on the Checklist
+1. Open **Brands → the brand → Modules**. On the **Checklist** card, tick the locations. Open
+   **Task Management → Checklist**.
+2. As the admin (Corporate), make the franchise templates every location uses: **Checklists →
+   + New franchise template**. Tick **Critical** on the items no one may skip; they are locked.
+   Click **Publish**.
+3. As the owner or manager, pick the location, open **Checklists** and click **Copy to this
+   location** on a template, or **+ New checklist**, or **Import a checklist** from Excel, CSV or
+   PDF (download the blank Excel template from the same page). Add your own tasks, then
+   **Publish**.
+4. Open the checklist and click **+ Give it to someone**: the person, the days, the start time and
+   the due time. They see it under **My checklists** on those days.
+5. Staff complete it on their phone, task by task, and submit with their initials or a
+   signature. The manager checks it under **Today**, then **Sign off** or **Send back**.
+6. Everyone adds their mobile number under **Alerts → How I am told** if they want text messages.
+
+Alerts always show in the app. Email and text messages are optional extras:
+
+**Email (optional).** Use an email service that offers SMTP (for example your email provider, or
+a sending service such as Brevo or SendGrid). In Vercel, open **Settings → Environment
+Variables** and add:
+
+| Name | Value |
+|---|---|
+| `SMTP_HOST` | The service's SMTP server, for example `smtp-relay.brevo.com` |
+| `SMTP_PORT` | `587` (unless the service says otherwise) |
+| `SMTP_USER` | The SMTP user name the service gives you |
+| `SMTP_PASSWORD` | The SMTP password or key the service gives you |
+| `EMAIL_FROM` | The address emails come from, for example `checklists@yourdomain.ca` |
+
+**Text messages (optional, each text costs a little).** Make a Twilio account, buy a Canadian
+phone number, and add:
+
+| Name | Value |
+|---|---|
+| `TWILIO_ACCOUNT_SID` | The Account SID on Twilio's console page |
+| `TWILIO_AUTH_TOKEN` | The Auth Token on the same page |
+| `TWILIO_FROM` | The Twilio number, for example `+14035550123` |
+
+Add `APP_URL` too, with your app's address (for example `https://between-the-buns-ruddy.vercel.app`),
+so emails and texts link to it. Then **Redeploy** (step 4). The Checklist's **Settings** page
+shows whether email and text are ready.
+
+These are passwords: type them only into Vercel, never into a chat, an email or GitHub.
+
+**Reminders when nobody has the app open (optional).** Reminders, overdue alerts and "Missed" are
+checked whenever someone uses the app. To check them every few minutes even at quiet times, use a
+free scheduler such as **cron-job.org**:
+1. In Vercel, add `CRON_SECRET` with a long password you make up, and redeploy.
+2. In cron-job.org, make a job for `https://your-app-address/api/checklists/tick?key=` followed
+   by that password, every **5 minutes**.
+
+Use only made-up names and tasks while you try it out. Checklist records, photos and comments are
+kept for 30 days, then removed by themselves.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -184,6 +239,12 @@ Use only made-up manuals while you try it out.
 | "The file is larger than 4 MB" in the Manuals Library | Save the PDF smaller, or put a video on YouTube or Google Drive and add the link (step 11). |
 | A Word file is not accepted | Only Word files saved as **.docx** can be read. Open the old `.doc` file in Word and save it as `.docx`, or save it as PDF. |
 | A saved manual is not there offline | Open it while online and signed in, and click **Save for offline**. Signing out removes it (step 11). |
+| Staff do not see a checklist | It must be **published** and given to them (**+ Give it to someone**) for that day of the week, and the module must be on at their location (step 12). |
+| A checklist will not submit | Every task needs **Done** or **Not done**. Not done, and a number outside its range, need a comment; some tasks need a photo. The message at the bottom says which. |
+| "Write a reason" when saving a checklist | A locked item from Corporate was changed or removed. Write why; the admin sees it under **Locked items**. |
+| Alerts are not arriving by email or text | They show in the app until the settings are added (step 12). Check the Checklist's **Settings** page: it says what is ready. For texts, the person needs a mobile number under **Alerts → How I am told**. |
+| A checklist done without internet is not in the records | Open the app on that phone once it has internet. The checklist page shows what is still waiting to be sent. |
+| A checklist shows **Missed** | It was not submitted by 4 AM after its day. Records are kept for 30 days. |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years
@@ -195,7 +256,7 @@ Use only made-up manuals while you try it out.
   **Storage** in Vercel, then the database, and move to a paid plan. Then set
   `STORAGE_LIMIT_MB` to the new size (for example `10240` for 10 GB) and redeploy.
 - Compliance documents and Emergency Contacts invoice photos count toward the same room, and are
-  never erased either.
+  never erased either. Checklist photos count too, but are removed after 30 days.
 - **Never delete the Neon database or the Vercel project.** On the free plan, Neon can only undo
   mistakes from the last 6 hours.
 

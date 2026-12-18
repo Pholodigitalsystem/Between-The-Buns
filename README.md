@@ -18,6 +18,7 @@ they only see their own brand's locations.
 | **Brand → Modules** | Admins | Choose which of the **14 Phase 1 modules** is turned on at which location of the brand. |
 | **People** | Admins | Everyone on the platform, with a brand filter. Platform admins are added here. |
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
+| **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
@@ -26,7 +27,7 @@ they only see their own brand's locations.
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Cash Out, Compliance Folder, Emergency Contact List, Login Vault and Manuals Library are built so far.** The other 9 modules show *Waiting for SOP* and
+**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault and Manuals Library are built so far.** The other 8 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -43,6 +44,65 @@ The **full package** is a tick box on the brand (**Brands → the brand → Edit
 Accountant role cannot be given.
 
 If a brand is **archived**, its people cannot sign in until it is restored. Nothing is deleted.
+
+### Checklist
+This follows the Between the Buns **Checklist Module SOP** (Opening, Closing and Mid-Shift).
+
+- **Who does what.** Staff and supervisors see the checklists given to them and complete them.
+  Managers also build, import, export and publish their location's checklists, give them to
+  people, review and sign them off, and correct an entry (with a reason). Owners do everything a
+  manager does at all their locations, and see the **Dashboard**. Admins are **Corporate**: they
+  make **franchise templates** with **locked** critical items, which each location copies.
+  Accountants have no access.
+- **Checklists:** Opening, Closing, Mid-shift, Inspection or Other, in sections (Kitchen, Front
+  counter, ...). Each task is a tick, a number (for example a temperature with a lowest and
+  highest value), Yes or No, or a choice from a list. A task can be **critical**, need a
+  **photo** or a **comment**, have instructions, open a manual from the Manuals Library, or open
+  Cash Out or the Wastage Sheet. Build it on the screen, or **import** it from Excel, CSV or a PDF
+  (a preview comes first; the blank Excel and CSV templates are on the import page). Drag tasks
+  to change the order. Checklists are saved as a **draft** and **published**; each publish is a
+  new version, with the list of what changed.
+- **Franchise templates:** a location copies a template with **Copy to this location**, then adds
+  its own tasks. A manager can change or remove a locked item only by writing a reason; the admin
+  sees every one under **Locked items**. When Corporate updates a template, the location's copy
+  shows **Bring in the changes** (its own tasks stay).
+- **Giving it to people:** **+ Give it to someone**: the whole checklist or some sections, the
+  days it repeats, the start time and the due time. Times are the location's own (from its
+  province), and a **business day ends at 4 AM**, so a closing checklist finished after midnight
+  counts for its night. **Cover a day** gives one day's checklist to someone else.
+- **Completing it:** each task is **Done** or **Not done** (there is no "not applicable").
+  Not done needs a comment, and so does a number out of range. Photos (up to 6 a task) are made
+  smaller on the phone first. **Repair needed** puts the task on the **Repairs** list and tells
+  the managers. Critical items are at the top. To submit, the person adds their **initials or a
+  signature**. Every change keeps the time and the name.
+- **Without internet:** a checklist opened on the phone keeps working with no internet: answers,
+  photos and the submit are kept on the device and sent, in order, when the internet comes back.
+  The page says what is still waiting. Signing out with unsent work asks first, and removes it.
+- **Statuses:** Not started, In progress, Complete, Complete with issues, Overdue, Missed (not
+  submitted by 4 AM) and Sent back. Managers see **Today** for the location, then **Sign off** or
+  **Send back** (with a reason) each submitted checklist. Not done, out-of-range and repair items
+  are shown at the top.
+- **Reminders and alerts:** a reminder before the due time (30 minutes unless changed) and, if
+  chosen, again while it is not started; **Overdue** to the person and the managers; to the
+  owner if it is still not done an hour after the due time (both can be changed per checklist);
+  and **Missed**, **Not done critical item**, **Complete with issues** and **Repair needed** to the
+  managers. People are also told when a checklist is given to them or taken off them, or sent
+  back; locations when a template they copied is updated; and Corporate when a locked item is
+  changed. Alerts always show in the app under **Alerts**. They go by **email** and **text
+  message** too once those are set up (DEPLOY_VERCEL.md, step 12). Each person can choose how
+  they are told; a manager sets the location's choice under **Settings**.
+- **Inspections:** an inspection task can have **points**; Done earns them, and the record and
+  the Dashboard show the score.
+- **Records:** kept for **30 days**, with photos and comments, then removed by themselves (a photo
+  on a repair that is still open stays until it is fixed). Managers download records as Excel,
+  CSV or PDF, and any checklist or completed checklist as a PDF. Checklist photos count in the
+  **Photos and files** total of the Saved data card.
+- **Activity:** every publish, assignment, submit, sign-off, correction and locked-item change is
+  in the Activity log.
+
+**Not included yet:** the links to the **Temperature Log** and the **previous shift's handover
+note** (they come with those modules; they show once the module is on). The **Repairs** list
+lives in the Checklist for now.
 
 ### Cash Out
 This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
@@ -256,8 +316,8 @@ This follows the Between the Buns **Manuals Library SOP**.
   to read with no internet. Signing out removes it from the device.
 - **Saved data:** manual files count in the **Photos and files** total of the Saved data card.
 
-**Not included yet:** links from the Checklist and Training modules (they come with those
-modules; the link is ready), and reading text in pictures or scanned PDFs.
+**Not included yet:** links from the Training module (it comes with that module; the link is
+ready), and reading text in pictures or scanned PDFs. A Checklist task can already open a manual.
 
 ### Rules for locations and sign-in
 - **Location names** must be unique within a brand. Two brands can both have a "Downtown".
@@ -287,6 +347,10 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `VAULT_KEY` | The Login Vault's secret key: 32 random bytes in base64. The vault shows the admin a new key to copy the first time it is opened. **Never change or delete it** once passwords are saved, or they cannot be opened. On a computer, a `.vault_key` file is made instead. |
 | `IDLE_MINUTES` | Sign everyone out after this many minutes without use. The default is 30. |
 | `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist alerts by email, from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
+| `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
+| `CRON_SECRET` | Optional. A password for `/api/checklists/tick`, which a scheduler such as cron-job.org can call every few minutes so reminders go out even when nobody has the app open. |
 | `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Restaurant Digital System". Optional. |
 
 ## For a developer: run it on a computer
@@ -328,9 +392,13 @@ app/emergency.py               Emergency Contacts: categories, who sees what, ca
 app/routers/emergency.py       the Emergency Contact List module
 app/manuals.py                 Manuals Library: folders, who sees what, versions, reading PDF and Word files
 app/routers/manuals.py         the Manuals Library module
+app/checklist.py               Checklist: who does what, times and the 4 AM business day, statuses, reminders, alerts
+app/checklist_files.py         Checklist: importing from Excel, CSV and PDF; exports to Excel, CSV and PDF
+app/notify.py                  email and text messages (sent only once their settings are added)
+app/routers/checklist.py       the Checklist module
 app/routers/auth.py            sign in, sign out, change password
-static/                        the screens (app.js, and cash-out.js, compliance.js, emergency.js, login-vault.js and
-                               manuals.js for the modules; sw.js keeps the app's files on the device for offline use)
+static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
+                               login-vault.js and manuals.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

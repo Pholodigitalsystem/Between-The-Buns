@@ -21,8 +21,9 @@ from .config import (ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_RESET_PASSWO
 from .db import SessionLocal, SetupError, init_db
 from .errors import friendly
 from .models import User as Admin
-from .routers import (auth, brands, cash_out, compliance, emergency, locations, manuals,
-                      people, storage, task_management, vault)
+from . import checklist as checklist_rules
+from .routers import (auth, brands, cash_out, checklist, compliance, emergency, locations,
+                      manuals, people, storage, task_management, vault)
 from .vault import VaultKeyError
 from .upgrade import upgrade_data
 from .security import hash_password, verify_password
@@ -119,7 +120,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title=PLATFORM_NAME, version="2.0.0", lifespan=lifespan)
 for r in (auth.router, brands.router, locations.router, people.router, task_management.router,
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
-          manuals.router):
+          manuals.router, checklist.router):
     app.include_router(r)
 
 
@@ -149,6 +150,9 @@ async def need_database(request: Request, call_next):
     if path.startswith("/api/") and path != "/api/health" and \
             not await run_in_threadpool(ensure_ready):
         return JSONResponse(status_code=503, content={"detail": _startup["problem"]})
+    if path.startswith("/api/") and path not in ("/api/health", "/api/checklists/tick"):
+        # Checklist reminders, overdue alerts and Missed (at most once a minute).
+        await run_in_threadpool(checklist_rules.maybe_sweep)
     response = await call_next(request)
     if path.endswith((".js", ".css", ".html")) or path == "/":
         response.headers["Cache-Control"] = "no-cache"  # phones pick up new screens after an update

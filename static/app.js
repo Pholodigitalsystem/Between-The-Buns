@@ -149,7 +149,12 @@ function signedOut() {
   localStorage.removeItem("btb_token");
   localStorage.removeItem("rds_ec_offline"); // the Emergency Contacts offline copy goes with the sign-in
   localStorage.removeItem("rds_ml_offline"); // and so do manuals saved for offline reading
-  if ("caches" in window) caches.delete("rds-manuals").catch(() => {});
+  // and today's checklists kept for no internet, with anything done on them not sent yet
+  ["rds_ck_offline", "rds_ck_queue", "rds_ck_problems"].forEach((k) => localStorage.removeItem(k));
+  if ("caches" in window) {
+    caches.delete("rds-manuals").catch(() => {});
+    caches.delete("rds-ck-photos").catch(() => {});
+  }
   state.me = null;
   showLogin();
 }
@@ -177,6 +182,9 @@ $("#login-form").addEventListener("submit", async (e) => {
 });
 
 $("#logout").addEventListener("click", async () => {
+  const unsent = typeof ckUnsent === "function" ? ckUnsent() : 0; // checklist answers made with no internet
+  if (unsent && !confirm(`${unsent} checklist change${unsent === 1 ? " was" : "s were"} made with no internet and not sent yet. ` +
+    "Signing out deletes them from this device. Sign out anyway?")) return;
   try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
   signedOut();
 });

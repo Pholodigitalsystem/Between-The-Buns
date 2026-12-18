@@ -66,6 +66,10 @@ class User(Base):
     totp_last_step: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     vault_fails: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     vault_locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # Checklist notifications (SOP 9): the mobile number for text messages, and how this person
+    # wants to be told (None: the location's choice; else a list of "email", "text").
+    phone: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    notify: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
 
 class UserLocation(Base):
@@ -854,3 +858,208 @@ class MlPrint(Base):
     user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     user_name: Mapped[str] = mapped_column(String(200), default="")
     printed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+# ----------------------------------------------------------------------------- Checklist
+# Module 1, following SOP - Checklist Module (Opening, Closing and Mid-Shift).
+
+class CkChecklist(Base):
+    """A checklist of a location, or a franchise template of Corporate (location_id empty).
+    draft is the working copy: {"sections": [{"id", "name", "tasks": [...]}], "pending": {...}};
+    staff get the last published version (CkVersion)."""
+    __tablename__ = "ck_checklists"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(20), default="opening")
+    status: Mapped[str] = mapped_column(String(12), default="draft")  # draft / active / archived
+    draft: Mapped[dict] = mapped_column(JSON, default=dict)
+    version: Mapped[int] = mapped_column(Integer, default=0)  # 0: never published
+    days: Mapped[list] = mapped_column(JSON, default=list)    # 0 = Monday
+    start_time: Mapped[str] = mapped_column(String(5), default="")
+    due_time: Mapped[str] = mapped_column(String(5), default="")
+    remind_before: Mapped[int] = mapped_column(Integer, default=30)   # minutes before the due time
+    remind_again: Mapped[int] = mapped_column(Integer, default=0)     # minutes, while not started
+    owner_after: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=60)
+    owner_repeat: Mapped[int] = mapped_column(Integer, default=0)     # 0: once
+    links: Mapped[list] = mapped_column(JSON, default=list)
+    template_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    template_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    published_by_name: Mapped[str] = mapped_column(String(200), default="")
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class CkVersion(Base):
+    """A published version of a checklist. Every version is kept (SOP 14)."""
+    __tablename__ = "ck_versions"
+    __table_args__ = (UniqueConstraint("checklist_id", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    checklist_id: Mapped[str] = mapped_column(String(36), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    content: Mapped[dict] = mapped_column(JSON, default=dict)
+    changes: Mapped[list] = mapped_column(JSON, default=list)
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    published_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    published_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class CkOverride(Base):
+    """A manager changed or removed a critical item locked by Corporate, with a reason (SOP 7.4).
+    Shown to Corporate."""
+    __tablename__ = "ck_overrides"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    checklist_id: Mapped[str] = mapped_column(String(36), index=True)
+    checklist_name: Mapped[str] = mapped_column(String(160), default="")
+    task_id: Mapped[str] = mapped_column(String(20), default="")
+    task_text: Mapped[str] = mapped_column(String(300), default="")
+    what: Mapped[str] = mapped_column(String(300), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    old: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    new: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class CkAssignment(Base):
+    """A checklist given to a person on some days, with the time to start and the due time.
+    sections None: the whole checklist; else only these sections (a split by section)."""
+    __tablename__ = "ck_assignments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    checklist_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    sections: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    days: Mapped[list] = mapped_column(JSON, default=list)
+    start_time: Mapped[str] = mapped_column(String(5), default="")
+    due_time: Mapped[str] = mapped_column(String(5), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CkRun(Base):
+    """One checklist to do on one business day by one person (from an assignment). content is
+    the sections and tasks as they were published. Kept for 30 days (SOP 13.4)."""
+    __tablename__ = "ck_runs"
+    __table_args__ = (UniqueConstraint("assignment_id", "day"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    checklist_id: Mapped[str] = mapped_column(String(36), index=True)
+    assignment_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="")
+    day: Mapped[date] = mapped_column(Date, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    content: Mapped[dict] = mapped_column(JSON, default=dict)
+    links: Mapped[list] = mapped_column(JSON, default=list)
+    start_at: Mapped[datetime] = mapped_column(DateTime)
+    due_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    missed_at: Mapped[datetime] = mapped_column(DateTime)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    submitted_by_name: Mapped[str] = mapped_column(String(200), default="")
+    submit_device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    initials: Mapped[str] = mapped_column(String(10), default="")
+    signature_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    review: Mapped[str] = mapped_column(String(12), default="")  # "" / approved / sent_back
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reviewed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    counts: Mapped[dict] = mapped_column(JSON, default=dict)
+    issues: Mapped[int] = mapped_column(Integer, default=0)
+    reminders: Mapped[int] = mapped_column(Integer, default=0)
+    reminded_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    overdue_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    owner_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    missed_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reassigned_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CkAnswer(Base):
+    """A task of a run: Done or Not done, the answer (a number, Yes or No, a choice), the
+    comment and photos, stamped by the system. history: the manager's corrections."""
+    __tablename__ = "ck_answers"
+    __table_args__ = (UniqueConstraint("run_id", "task_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(36), index=True)
+    task_id: Mapped[str] = mapped_column(String(20))
+    result: Mapped[str] = mapped_column(String(10), default="")  # "" / done / not_done
+    value: Mapped[str] = mapped_column(String(200), default="")
+    comment: Mapped[str] = mapped_column(Text, default="")
+    repair: Mapped[bool] = mapped_column(Boolean, default=False)
+    out_of_range: Mapped[bool] = mapped_column(Boolean, default=False)
+    photos: Mapped[list] = mapped_column(JSON, default=list)
+    answered_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    device_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    history: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class CkAlert(Base):
+    """A checklist notification for one person (user_id), or for Corporate (user_id empty: every
+    admin sees it). Always in the app; also by email and text when those are set up."""
+    __tablename__ = "ck_alerts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str] = mapped_column(String(500))
+    run_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    checklist_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    key: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, unique=True)
+    read_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    read_by: Mapped[list] = mapped_column(JSON, default=list)
+    email_state: Mapped[str] = mapped_column(String(20), default="")
+    text_state: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class CkSettings(Base):
+    """A location's checklist settings: how staff are told, unless they chose themselves."""
+    __tablename__ = "ck_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    methods: Mapped[list] = mapped_column(JSON, default=lambda: ["email", "text"])
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class RepairItem(Base):
+    """The Repair List: something to fix, added from a checklist comment tagged Repair needed
+    (SOP 16.4). Other modules (the Temperature Log) can add to it later."""
+    __tablename__ = "repair_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    source: Mapped[str] = mapped_column(String(30), default="checklist")
+    source_id: Mapped[str] = mapped_column(String(36), default="")
+    source_key: Mapped[Optional[str]] = mapped_column(String(80), nullable=True, unique=True)
+    source_name: Mapped[str] = mapped_column(String(200), default="")
+    what: Mapped[str] = mapped_column(String(300), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    photos: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open / fixed
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    fixed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    fixed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    fixed_note: Mapped[str] = mapped_column(Text, default="")

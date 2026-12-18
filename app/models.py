@@ -2313,3 +2313,342 @@ class TlReport(Base):
     date_to: Mapped[date] = mapped_column(Date)
     items: Mapped[int] = mapped_column(Integer, default=0)
     readings: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ----------------------------------------------------------------------------- Prep Count Sheet
+
+class PcSettings(Base):
+    """A location's Prep Count Sheet settings: status notifications (how often, when, how, to
+    whom, what), event alerts, escalation, the On hand typo check and closed days."""
+    __tablename__ = "pc_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    frequency: Mapped[str] = mapped_column(String(10), default="60")   # 15 / 30 / 60 / 120 / end / off
+    hours: Mapped[list] = mapped_column(JSON, default=list)            # 7 x ["08:00", "22:00"] or None (closed)
+    channels: Mapped[list] = mapped_column(JSON, default=list)         # app / email / text
+    recipients: Mapped[list] = mapped_column(JSON, default=list)       # user ids; empty: every manager
+    content: Mapped[str] = mapped_column(String(10), default="full")   # full / urgent / overdue
+    event_alerts: Mapped[bool] = mapped_column(Boolean, default=False)
+    event_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    escalate: Mapped[bool] = mapped_column(Boolean, default=False)
+    escalate_minutes: Mapped[int] = mapped_column(Integer, default=120)
+    escalate_to: Mapped[str] = mapped_column(String(36), default="owners")  # a user id, or owners
+    expiry_alerts: Mapped[bool] = mapped_column(Boolean, default=True)
+    warn_multiple: Mapped[float] = mapped_column(Float, default=2.0)
+    skip_days: Mapped[list] = mapped_column(JSON, default=list)        # ISO dates with no sheet
+    last_status_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PcItem(Base):
+    """A prep item or a freezer pull item. Never deleted: deactivated, so past sheets keep it."""
+    __tablename__ = "pc_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(6), default="prep")        # prep / pull
+    category: Mapped[str] = mapped_column(String(80), default="")
+    station: Mapped[str] = mapped_column(String(80), default="")
+    unit: Mapped[str] = mapped_column(String(40), default="")
+    alt_unit: Mapped[str] = mapped_column(String(40), default="")      # e.g. pans, counted instead
+    alt_factor: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # 1 alt_unit = this many units
+    batch: Mapped[Optional[float]] = mapped_column(Float, nullable=True)       # round Make up to this
+    shelf_hours: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pars: Mapped[list] = mapped_column(JSON, default=list)              # Mon..Sun
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    recipe: Mapped[dict] = mapped_column(JSON, default=dict)            # ingredients, method, yield, storage
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PcDuty(Base):
+    """A prep category given to a staff member for one day."""
+    __tablename__ = "pc_duties"
+    __table_args__ = (UniqueConstraint("location_id", "day", "category"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    category: Mapped[str] = mapped_column(String(80))
+    user_id: Mapped[str] = mapped_column(String(36))
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PcAuthority(Base):
+    """Staff a manager allowed to count On hand. Removing it keeps the row."""
+    __tablename__ = "pc_authority"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    removed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    removed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class PcSheet(Base):
+    """One day's prep count sheet at a location."""
+    __tablename__ = "pc_sheets"
+    __table_args__ = (UniqueConstraint("location_id", "day"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")     # open / signed
+    signed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reopened: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[list] = mapped_column(JSON, default=list)             # the comment thread
+    alerts: Mapped[dict] = mapped_column(JSON, default=dict)            # event alerts already sent
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PcLine(Base):
+    """An item on a day's sheet. The par is copied when the sheet is made."""
+    __tablename__ = "pc_lines"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    sheet_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(6), default="prep")
+    category: Mapped[str] = mapped_column(String(80), default="")
+    station: Mapped[str] = mapped_column(String(80), default="")
+    unit: Mapped[str] = mapped_column(String(40), default="")
+    batch: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    shelf_hours: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    par: Mapped[float] = mapped_column(Float, default=0)
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    previous: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # last closing count
+    on_hand: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    on_hand_by: Mapped[str] = mapped_column(String(200), default="")
+    on_hand_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    not_counted: Mapped[str] = mapped_column(String(300), default="")  # the manager's reason
+    final_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    final_reason: Mapped[str] = mapped_column(String(300), default="")
+    prepped_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    assigned_to: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    assigned_name: Mapped[str] = mapped_column(String(200), default="")
+    signed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    signed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    prepared_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    expiry_alerted: Mapped[str] = mapped_column(String(8), default="")  # "" / soon / expired
+    expiry_cleared_by: Mapped[str] = mapped_column(String(200), default="")
+    expiry_cleared_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    close_count: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    notes: Mapped[list] = mapped_column(JSON, default=list)
+    history: Mapped[list] = mapped_column(JSON, default=list)          # reopenings, par edits
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PcWaste(Base):
+    """Discarded prepped product."""
+    __tablename__ = "pc_waste"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    line_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)               # the day it was thrown out
+    item_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    unit: Mapped[str] = mapped_column(String(40), default="")
+    qty: Mapped[float] = mapped_column(Float, default=0)
+    reason: Mapped[str] = mapped_column(String(12), default="other")
+    note: Mapped[str] = mapped_column(String(300), default="")
+    by_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PcStatus(Base):
+    """A status update sent to the managers: the counts at that moment, by staff member."""
+    __tablename__ = "pc_status"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    channels: Mapped[list] = mapped_column(JSON, default=list)
+    counts: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+# ----------------------------------------------------------------------------- Digital Order Sheet
+
+class OsSettings(Base):
+    """A location's order sheet settings: the price alert threshold, who counts which
+    categories, and whether the owner hears about each order sent."""
+    __tablename__ = "os_settings"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    threshold: Mapped[float] = mapped_column(Float, default=5.0)
+    counters: Mapped[dict] = mapped_column(JSON, default=dict)          # category -> [user ids]
+    tell_owner: Mapped[bool] = mapped_column(Boolean, default=False)
+    special_days: Mapped[int] = mapped_column(Integer, default=14)
+    channels: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)   # app / email / text
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class OsProduct(Base):
+    """A product on the master list. Only the owner or Corporate adds, renames or removes one;
+    removing deactivates it, so past orders keep it."""
+    __tablename__ = "os_products"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(80), default="")
+    code: Mapped[str] = mapped_column(String(40), default="", index=True)   # the supplier's item code
+    supplier: Mapped[str] = mapped_column(String(80), default="GFS")
+    unit: Mapped[str] = mapped_column(String(40), default="case")      # what is counted
+    case_size: Mapped[float] = mapped_column(Float, default=1)         # units in one case
+    split_ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    special: Mapped[str] = mapped_column(String(10), default="")       # "" / special / drop_ship
+    par: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_order_day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    last_order_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # cases (or units, split)
+    last_received_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    last_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)       # last paid
+    prev_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)       # the invoice before
+    price_day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class OsRequest(Base):
+    """A manager's request to add, rename or remove a product (SOP 4.3)."""
+    __tablename__ = "os_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    text: Mapped[str] = mapped_column(String(600))
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    state: Mapped[str] = mapped_column(String(10), default="open")     # open / done / declined
+    answer: Mapped[str] = mapped_column(String(300), default="")
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class OsOrder(Base):
+    """One order: counted, reviewed, sent (placed by hand on the supplier's website), received.
+    Never deleted: after 3 months it is archived."""
+    __tablename__ = "os_orders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    number: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="counting")  # counting / submitted / received
+    started_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    submitted_by_name: Mapped[str] = mapped_column(String(200), default="")
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    supplier_order_no: Mapped[str] = mapped_column(String(60), default="")
+    placed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    delivery_day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    received_by_name: Mapped[str] = mapped_column(String(200), default="")
+    received_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reopened: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[list] = mapped_column(JSON, default=list)
+    alerts: Mapped[dict] = mapped_column(JSON, default=dict)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class OsLine(Base):
+    """A product on an order. The product's details are copied, so the order stays as sent."""
+    __tablename__ = "os_lines"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    order_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    product_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(80), default="")
+    code: Mapped[str] = mapped_column(String(40), default="")
+    supplier: Mapped[str] = mapped_column(String(80), default="")
+    unit: Mapped[str] = mapped_column(String(40), default="")
+    case_size: Mapped[float] = mapped_column(Float, default=1)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    par: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    on_hand: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    counted_by: Mapped[str] = mapped_column(String(200), default="")
+    counted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    split: Mapped[bool] = mapped_column(Boolean, default=False)
+    split_reason: Mapped[str] = mapped_column(String(300), default="")
+    qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # the manager's change (cases, or units if split)
+    qty_reason: Mapped[str] = mapped_column(String(300), default="")
+    special: Mapped[str] = mapped_column(String(10), default="")
+    expected_day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    final: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # what was sent
+    received: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    received_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    corrections: Mapped[list] = mapped_column(JSON, default=list)
+    short_before: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # short on the last order
+    last: Mapped[dict] = mapped_column(JSON, default=dict)             # last order date, qty, received, price
+    history: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class OsInvoice(Base):
+    """A supplier invoice uploaded on the day of delivery, its lines (read from the file or
+    typed in) and how they matched the order."""
+    __tablename__ = "os_invoices"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    order_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    number: Mapped[str] = mapped_column(String(60), default="")
+    day: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    files: Mapped[list] = mapped_column(JSON, default=list)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    read_from: Mapped[str] = mapped_column(String(10), default="")      # csv / excel / pdf / typed
+    status: Mapped[str] = mapped_column(String(10), default="uploaded")  # uploaded / matched
+    review: Mapped[bool] = mapped_column(Boolean, default=False)       # flagged for review
+    exceptions: Mapped[list] = mapped_column(JSON, default=list)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    matched_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class OsPriceAlert(Base):
+    """A price that moved more than the threshold between two invoices."""
+    __tablename__ = "os_price_alerts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    product_id: Mapped[str] = mapped_column(String(36), index=True)
+    invoice_id: Mapped[str] = mapped_column(String(36), default="")
+    name: Mapped[str] = mapped_column(String(200))
+    code: Mapped[str] = mapped_column(String(40), default="")
+    old: Mapped[float] = mapped_column(Float)
+    new: Mapped[float] = mapped_column(Float)
+    pct: Mapped[float] = mapped_column(Float)
+    impact: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # $ a week at usual use
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    state: Mapped[str] = mapped_column(String(10), default="open")      # open / approved
+    done_by_name: Mapped[str] = mapped_column(String(200), default="")
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+
+class OsFile(Base):
+    """An invoice (PDF or photo) or a photo with a correction. Kept with the order."""
+    __tablename__ = "os_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="photo")      # photo / invoice
+    name: Mapped[str] = mapped_column(String(200), default="")
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

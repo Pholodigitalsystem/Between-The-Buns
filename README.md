@@ -22,8 +22,10 @@ they only see their own brand's locations.
 | **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
 | **Task Management** | Everyone | Phase 1. Admins pick a brand and switch modules on or off per location. Everyone else sees only the modules turned on at their locations. |
 | **Checklist** (module 1) | People at locations where it is on | Opening, closing, mid-shift and inspection checklists given to people by name, with times, photos, comments, initials or a signature, reminders and alerts, manager sign-off, a repair list and 30 days of records. Works without internet. See below. |
+| **Prep Count Sheet** (module 3) | Kitchen managers, cooks given prep categories, owners and Corporate | Today's prep sheet with the par for that day of the week: On hand counts, Make and Pull worked out, urgent items first, cooks' and manager's sign-off, waste, shelf life and expiry alerts, recipes, status updates, 60 days of history and reports. Prep items can be uploaded from CSV, Excel or PDF. See below. |
 | **Temperature Log** (module 4) | People at locations where it is on | Cooler, freezer and sanitizer readings typed in by hand at set times, colours (Safe, Warning, Danger), re-checks, missed and late readings, manager corrections, the Repair List, 90 days of records and a PDF for the inspector. See below. |
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
+| **Digital Order Sheet** (module 6) | Managers, staff given categories to count, owners and Corporate | Count on hand, order quantities from the pars in full cases, split cases and special orders, send, then place the order by hand with the supplier and enter their order number. Receiving with corrections, shortages and claims, invoice upload and checking, price alerts. Products and invoice lines can be uploaded from CSV, Excel or PDF. No supplier website is connected. See below. |
 | **Inspection** (module 7) | Managers and supervisors (in-house), owners, Corporate and its inspectors (staff see the actions given to them) | Monthly in-house inspections on a phone (Pass, Needs attention or Fail, photos, no score), Corporate's unannounced surprise inspections scored by area with grade bands, ready-made templates, corrective actions with before and after photos, rankings, trend charts and reports. Works without internet. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
@@ -35,8 +37,7 @@ they only see their own brand's locations.
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cleaning Schedule, Temperature Log, Cash Out, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat are built so far (12 of 14).** The other 2 modules (Prep Count Sheet and Digital Order Sheet) show *Waiting for SOP* and
-cannot be turned on. Each one will be built from the brand's SOP.
+**All 14 modules are built (14 of 14):** Checklist, Cleaning Schedule, Prep Count Sheet, Temperature Log, Cash Out, Digital Order Sheet, Inspection, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders, Marketing and Social Media, and Shift Log & Team Chat.
 
 ### Industries and the three admin levels
 
@@ -226,6 +227,90 @@ left out on purpose.
   today and over 7 days, open repairs, and units that keep showing yellow or red.
 - The Checklist's **Temperature Log** link opens this page for its location.
 - Photos need the internet: there is no offline mode for readings.
+
+### Prep Count Sheet
+This follows the Between the Buns **Prep Count Sheet SOP and Developer Specification** (version
+1.1). There is **no link to a POS**: the SOP leaves which POS, and what it would exchange, as an
+open question.
+
+- **Items (kitchen managers).** Each prep item or freezer pull has a category (Sauces, Vegetables,
+  Freezer pull…), a station or storage place, a unit (quarts, pans, lbs), an optional second unit to
+  count in (for example pans of 4 quarts), a batch size to round up to, a **shelf life** (every prep
+  item needs one, like 3 days or 48 hours), an Urgent flag and a **par for each day of the week**.
+  An optional recipe chart (ingredients, method, yield) opens from the sheet. A removed item is made
+  inactive: past sheets keep it. **Upload a list** reads the items from a **CSV, Excel (.xlsx) or
+  PDF** file (titles like Item, Category, Type, Station, Unit, Shelf life, Batch size, Urgent, Mon …
+  Sun, or one Par column); the manager checks every row on a preview before anything is saved, and
+  items with the same name are updated. A scan or a photo cannot be read. A template (with three
+  made-up examples) can be downloaded.
+- **Duties.** Each category is given to a cook for the day; the next day starts with the same people.
+  A change shows on the sheet at once and the cook is told. **Move their work** hands everything
+  open from someone away or leaving to someone else. Managers always count **On hand**; a cook needs
+  the manager's OK (recorded with who and when).
+- **Today's sheet** is made automatically 2 hours before prep starts (none on a closed day). Cooks
+  see only their own categories, never the par. They type **On hand**, and the app shows **Make** (or
+  **Pull** for the freezer): par minus on hand, never below zero, rounded up to the batch. A different
+  quantity needs a reason (a large event). After prepping, the cook enters what was made and **signs
+  off** their own task; a prep item's **expiry** is then worked out from its shelf life. A count far
+  above the par, or a prepped quantity far from the plan, shows a warning.
+- **Managers** see every line with the par, a dashboard (done, pending, urgent, not started,
+  overdue, below par, by person), change today's par or the Urgent flag or who does an item (today
+  only), mark an item **Not counted** with a reason, reopen a task or the sheet with a reason, and
+  **sign off the sheet** once everything is counted and done. Notes under the sheet keep the author
+  and time. **Print** gives a PDF (pars only on the managers' copy).
+- **Waste and expiry.** Waste is recorded with a quantity and reason (expired, spoiled, dropped,
+  over-prepped, other). Items expiring within 24 hours and expired items show at the top and are
+  sent as alerts; an expired batch is cleared only by recording it as waste.
+- **Alerts and status updates (settings per location).** Status updates every 15, 30, 60 or 120
+  minutes or once at the end, during the prep hours of each day, with the full summary, urgent items
+  or overdue tasks only, to the chosen managers; in the app, by email and by text message once those
+  are set up. Optional alerts for urgent items not started, overdue tasks and a sheet not signed off
+  at closing, with escalation to the owners or a chosen person.
+- **History and reports.** 60 days of sheets with filters, completion and on-time sign-off, prep by
+  day, waste by item, reason and cook, and **pars to review** (items often at or above par, or at
+  zero). CSV export. Sheets older than 60 days are removed.
+
+### Digital Order Sheet
+This follows the Between the Buns **Digital Order Sheet SOP**. **No supplier website is connected**
+(not GFS or any other): the order is counted and reviewed here, the manager places it **by hand** with
+the supplier (on their website or by phone), then types the **supplier's order number** in. A link
+to the supplier can be added later, once there is a process for it. There is no POS link either.
+
+- **Products (the owner and Corporate).** Name, category, the supplier's item code, the supplier,
+  what it is counted in, how many in a case, whether it may be ordered as a **split case**, and
+  whether it is a **special order** or **drop-ship**. Only the owner or Corporate adds, renames or
+  removes a product (removed products stay on past orders). **Upload a list** reads the products from
+  a **CSV, Excel (.xlsx) or PDF** file (for example a printed order guide); every row is checked on a
+  preview first, and products with the same item code or name are updated. Managers ask for changes
+  with **Ask the owner**. **Pars** are set by managers, owners and Corporate; staff never see them.
+- **Counting.** A manager starts an order (one at a time). Staff count the categories given to them
+  under **Settings**; managers count everything. The order quantity is **par minus on hand in full
+  cases, rounded up** (single units when a split case is chosen, with a reason). The last order, what
+  was received and the last price show beside each product, and a product short on the last order is
+  flagged. A manager can change a quantity with a reason.
+- **Sending.** **Send the order** locks it (the managers are told, and the owner too if chosen). Then
+  place it with the supplier yourself and **enter the supplier order number** and the delivery day.
+  **Print the order** or download it (CSV), sorted by item code, to place it. A sent order can be
+  **reopened** by a manager, the owner or Corporate, with a reason, until it is received.
+- **Receiving.** Enter what came for each product, with what was wrong (missing, short, damaged,
+  substituted), a note and photos; **Delivery received** closes it (everything not changed counts as
+  received in full). A delivery after the delivery day is marked **late**. **Shortages** go to the
+  owner and Corporate and onto the **Claims** list until the credit is received. **Special and
+  drop-ship** items stay open until they arrive; if not received within 14 days (a setting), the
+  manager and owner are told.
+- **Invoices.** Upload the invoice on the day of delivery (a PDF or a photo of each page); it is kept
+  with the order. Its lines are **read from the invoice PDF**, from a **CSV or Excel** file from the
+  supplier, or **typed in**. A photo cannot be read: its lines are typed in and the invoice is
+  **flagged for review**. Saving checks the invoice against the order by item code: quantities that
+  differ, products not ordered, and products ordered but not invoiced. If the invoice is not uploaded
+  and checked within **48 hours** of the delivery, the manager is reminded.
+- **Price alerts.** A price that moves more than **5%** (the owner's setting) from one invoice to the
+  next goes to the owner and Corporate, with about how much it adds to an order; the owner accepts it.
+- **Records.** Orders and invoices of the last **3 months** show by default, with filters and CSV
+  export; older ones are **archived, never deleted**, and shown with **Include the archive**. **All
+  locations** (owners and Corporate) compares each location's orders, late deliveries, shortages,
+  claims, missing invoices and price alerts.
+- Low supplies noted in the **Cleaning Schedule** show on the managers' page as a reminder.
 
 ### Cash Out
 This currently follows the Restaurant System's Cash Out SOP. It will be changed when the
@@ -553,8 +638,7 @@ This follows the Between the Buns **Branding and Corporate Supply Orders Module 
   **Settings**, to the person who placed it, and to the location's contact email.
 - **Records:** orders, photos and proofs are kept for **7 years**, then removed by themselves.
 
-**Not included:** payment and invoices (Corporate bills through its own system), and the link
-from the Order Sheet, which waits for that module.
+**Not included:** payment and invoices (Corporate bills through its own system).
 
 ### Marketing and Social Media
 This follows the Between the Buns **Marketing and Social Media Module SOP**.
@@ -664,7 +748,7 @@ This follows the Between the Buns **Shift Log & Team Chat Module SOP**.
   day's **Manager log** with a link to it.
 
 **Not included yet:** phone push notifications (alerts show in the app, and by email and text
-once set up), links from the Order Sheet (not built yet), the Cleaning Schedule and the
+once set up), links from the Order Sheet, the Cleaning Schedule and the
 Temperature Log, and a checklist task that opens the handover note.
 
 ### Rules for locations and sign-in
@@ -761,9 +845,14 @@ app/cleaning_ai.py             Cleaning Schedule: AI help, one safe step at a ti
 app/routers/cleaning.py        the Cleaning Schedule module
 app/temperature.py             Temperature Log: units, stations, ranges, colours, reading times, alerts, repairs, keeping 90 days
 app/routers/temperature.py     the Temperature Log module
+app/prep_count.py              Prep Count Sheet: sheets, Make and Pull, duties, expiry, status updates, keeping 60 days
+app/routers/prep_count.py      the Prep Count Sheet module
+app/order_sheet.py             Digital Order Sheet: suggested quantities, sending, receiving, claims, invoice checking, price alerts, archiving
+app/routers/order_sheet.py     the Digital Order Sheet module (no supplier website connected)
+app/sheet_import.py            reading lists from CSV, Excel and PDF files (prep items, products, invoice lines)
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js and temperature.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js, branding-orders.js, marketing.js, inspection.js, cleaning.js, temperature.js, prep-count.js and order-sheet.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

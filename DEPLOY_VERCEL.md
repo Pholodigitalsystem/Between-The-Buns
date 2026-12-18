@@ -397,6 +397,41 @@ label printers.
 Missed readings, re-check reminders and repair alerts go out when the scheduler from step 12 calls
 `/api/tick`. Use only made-up units and readings while you try it out. Records are kept for 90 days.
 
+## 20. Turn on the Prep Count Sheet
+
+There is nothing to connect (no POS).
+
+1. Open **Brands → the brand → Modules**. On the **Prep Count Sheet** card, tick the locations.
+2. The kitchen manager opens **Task Management → Prep Count Sheet → Items and pars** and adds the
+   prep items and freezer pulls, or clicks **Upload a list** and chooses a CSV, Excel or PDF file
+   (download the template first to see the columns). Check the rows on the preview, then
+   **Save the ticked rows**. Every prep item needs a shelf life.
+3. Under **Duties**, give each category to a cook, and tick who may change On hand counts.
+4. Under **Settings**, choose how often status updates go out, the prep hours of each day, and who
+   receives them.
+
+The sheet is made each morning and the status updates and expiry alerts go out when the scheduler
+from step 12 calls `/api/tick`. Use only made-up items while you try it out. Sheets are kept 60 days.
+
+## 21. Turn on the Digital Order Sheet
+
+**No supplier website is connected** (GFS or any other). Orders are placed by hand with the
+supplier, and their order number is typed in afterwards.
+
+1. Open **Brands → the brand → Modules**. On the **Digital Order Sheet** card, tick the locations.
+2. The owner opens **Task Management → Digital Order Sheet → Products** and adds the products, or
+   clicks **Upload a list (CSV, Excel or PDF)**, checks the rows and saves them. Enter each
+   product's item code, case size and par.
+3. The manager opens **Settings** and ticks who counts each category. The owner sets the price alert
+   threshold (5% to start).
+4. To order: **Start an order**, count, check the quantities, **Send the order**, place it with the
+   supplier yourself, then **Enter the supplier order number**. When it arrives, **Receive** each
+   product that was wrong, then **Delivery received**, then **Upload the invoice**.
+
+Reminders (invoice not uploaded after 48 hours, special orders not received) go out when the
+scheduler from step 12 calls `/api/tick`. Use only made-up products and prices while you try it out.
+Orders are archived after 3 months, never deleted.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|

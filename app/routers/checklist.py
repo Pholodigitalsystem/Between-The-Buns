@@ -1824,4 +1824,10 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     from .. import temperature
     temperature.sweep(db)
     temperature.purge(db)
+    from .. import prep_count
+    prep_count.sweep(db)
+    prep_count.purge(db)
+    from .. import order_sheet
+    order_sheet.sweep(db)
+    order_sheet.archive(db)
     return {"ok": True}

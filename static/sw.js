@@ -4,9 +4,9 @@
    their own cache ("rds-manuals", see manuals.js), and so are checklist photos taken with no
    internet ("rds-ck-photos", see checklist.js); this file leaves them alone. */
 "use strict";
-const CACHE = "rds-shell-v11";
+const CACHE = "rds-shell-v12";
 const SHELL = ["/", "/app.js", "/cash-out.js", "/login-vault.js", "/compliance.js", "/emergency.js",
-  "/manuals.js", "/checklist.js", "/shift-log.js", "/branding-orders.js", "/marketing.js", "/inspection.js", "/cleaning.js", "/temperature.js", "/styles.css", "/icon.svg"];
+  "/manuals.js", "/checklist.js", "/shift-log.js", "/branding-orders.js", "/marketing.js", "/inspection.js", "/cleaning.js", "/temperature.js", "/prep-count.js", "/order-sheet.js", "/styles.css", "/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));

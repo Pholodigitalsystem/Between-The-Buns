@@ -20,7 +20,11 @@ MODULES = [
               "schedule, with before and after photos. Reminders and overdue alerts, manager "
               "review, problem reports with AI help to try a safe basic fix, the Repair List "
               "with the recommended company, and links to checklists."},
-    {"key": "prep_count", "name": "Prep Count Sheet", "ready": False},
+    {"key": "prep_count", "name": "Prep Count Sheet", "ready": True,
+     "about": "Today's prep sheet made every morning with the pars for that day of the week: On hand "
+              "counts, Make and Pull quantities, prep categories given to cooks, urgent items first, "
+              "sign-off by the cook and the manager, waste, shelf life and expiry alerts, recipe "
+              "charts, status updates to managers, 60 days of history and reports."},
     {"key": "temperature_log", "name": "Temperature Log", "ready": True,
      "about": "Coolers, freezers and sanitizer stations checked at three set times a day by the "
               "person on duty, with Safe, Warning and Danger colours, re-checks, comments, "
@@ -29,7 +33,12 @@ MODULES = [
     {"key": "cash_out", "name": "Cash Out", "ready": True,
      "about": "Count the till, cash sales and payouts, see over/short, local purchases, "
               "wastage and staff meals. Managers approve."},
-    {"key": "order_sheet", "name": "Digital Order Sheet", "ready": False},
+    {"key": "order_sheet", "name": "Digital Order Sheet", "ready": True,
+     "about": "Count on hand by category, order quantities worked out from the pars in full cases, "
+              "split cases and special orders, then place the order by hand with the supplier and "
+              "enter their order number (no supplier website is connected). Receiving with "
+              "corrections, shortages and claims, invoice upload and checking, price alerts, and "
+              "3 months of orders before they are archived."},
     {"key": "inspection", "name": "Inspection", "ready": True,
      "about": "In-house inspections by managers or supervisors (Pass, Needs attention or Fail, "
               "with photos and no score) every month, and Corporate's unannounced surprise "

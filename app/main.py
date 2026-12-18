@@ -25,10 +25,14 @@ from . import branding as branding_rules
 from . import checklist as checklist_rules
 from . import cleaning as cleaning_rules
 from . import temperature as temperature_rules
+from . import prep_count as prep_rules
+from . import order_sheet as order_rules
 from . import inspection as inspection_rules
 from . import marketing as marketing_rules
 from . import shiftlog as shiftlog_rules
 from .routers import temperature as temperature_router
+from .routers import prep_count as prep_router
+from .routers import order_sheet as order_router
 from .routers import (auth, branding, brands, cash_out, checklist, cleaning, compliance, emergency, industries,
                       inspection,
                       locations, manuals, marketing, people, shift_log, storage, task_management,
@@ -149,7 +153,8 @@ app.add_api_route("/api/tick", checklist.tick, methods=["GET", "POST"], include_
 for r in (auth.router, industries.router, brands.router, locations.router, people.router, task_management.router,
           cash_out.router, storage.router, vault.router, compliance.router, emergency.router,
           manuals.router, checklist.router, shift_log.router, branding.router, marketing.router,
-          inspection.router, cleaning.router, temperature_router.router):
+          inspection.router, cleaning.router, temperature_router.router,
+          prep_router.router, order_router.router):
     app.include_router(r)
 
 
@@ -188,6 +193,8 @@ async def need_database(request: Request, call_next):
         await run_in_threadpool(inspection_rules.maybe_sweep)
         await run_in_threadpool(cleaning_rules.maybe_sweep)
         await run_in_threadpool(temperature_rules.maybe_sweep)
+        await run_in_threadpool(prep_rules.maybe_sweep)
+        await run_in_threadpool(order_rules.maybe_sweep)
     response = await call_next(request)
     if path.endswith((".js", ".css", ".html")) or path == "/":
         response.headers["Cache-Control"] = "no-cache"  # phones pick up new screens after an update

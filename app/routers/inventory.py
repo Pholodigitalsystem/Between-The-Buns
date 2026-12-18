@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import inventory as iv
 from .. import inventory_connectors as connectors
 from .. import notices
+from .. import recipe_import as ri
 from .. import sheet_import as si
 from ..audit import audit
 from ..checklist import business_day, local_now
@@ -1003,6 +1004,14 @@ def recipes(location_id: str, kind: str = "", all: bool = False, user: User = De
                 .order_by(PcItem.name))]}
 
 
+@router.get("/recipes/template")
+def recipe_template(location_id: str, format: str = "xlsx", user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """A blank recipe list (one row per ingredient) with made-up examples."""
+    _mgr(db, user, location_id)
+    return sheet_response("Recipes", ri.TEMPLATE, ri.SAMPLES, "recipes-template", format)
+
+
 @router.get("/recipes/{rid}")
 def get_recipe(rid: str, location_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     loc, role = _ctx(db, user, location_id)
@@ -1117,6 +1126,141 @@ def edit_recipe(rid: str, body: RecipeIn, user: User = Depends(current_user), db
           old={"lines": len(before["lines"]), "yield": before["yield_qty"]}, location_id=loc.id)
     db.commit()
     return recipe_out(iv.Ctx(db, loc), r, True, detail=True)
+
+
+# ----------------------------------------------------------------------------- recipes from a file
+
+def _recipe_choices(db: Session, loc: Location) -> tuple[list[IvProduct], list[IvRecipe]]:
+    return iv.products_for(db, loc), iv.recipes_for(db, loc, "prep")
+
+
+def _line_problem(products: dict, preps: dict, ln: dict, match: dict | None) -> str:
+    if ln.get("qty") is None:
+        return "No quantity"
+    if not ln.get("qty"):
+        return "The quantity is zero"
+    if not match:
+        return ""
+    try:
+        if match["kind"] == "recipe":
+            r = preps[match["id"]]
+            iv.recipe_fraction(r.yield_qty, r.yield_unit, ln["qty"], ln.get("unit", ""), r.name)
+        else:
+            iv.product_base(products[match["id"]], ln["qty"], ln.get("unit", ""))
+    except iv.IvError as e:
+        return str(e)
+    return ""
+
+
+@router.post("/recipes/import/preview")
+async def recipe_import_preview(request: Request, location_id: str, kind: str = "prep", filename: str = "",
+                                user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read prep or menu recipes from a PDF, Excel or CSV file. Nothing is saved: the person checks
+    each recipe, and which product or prep recipe each ingredient is, first."""
+    loc, _ = await run_in_threadpool(_mgr, db, user, location_id)
+    _need(kind in ("prep", "menu"), "Choose prep recipes or menu recipes", 422)
+    data = await request.body()
+    try:
+        recipes, source, warnings = await run_in_threadpool(ri.read, filename, data)
+    except si.ImportProblem as e:
+        _fail(e)
+    products, preps = _recipe_choices(db, loc)
+    pmap, rmap = {p.id: p for p in products}, {r.id: r for r in preps}
+    choices = [("product", p.id, p.name) for p in products] + [("recipe", r.id, r.name) for r in preps]
+    have = {r.name.lower(): r for r in iv.recipes_for(db, loc, kind, active_only=False)}
+    for r in recipes:
+        if r["yield_qty"] is None:
+            if kind == "menu":
+                r["yield_qty"], r["yield_unit"] = 1, r["yield_unit"] or "portion"
+            else:
+                r["problems"].append("How much it makes was not found: fill it in")
+        r["yield_unit"] = r["yield_unit"] or ("portion" if kind == "menu" else "")
+        if kind == "prep":
+            r["price"], r["code"] = None, ""
+        old = have.get(r["name"].lower())
+        r["exists"] = bool(old)
+        r["exists_brand"] = bool(old) and old.location_id is None
+        for ln in r["lines"]:
+            own = [c for c in choices if not (c[0] == "recipe" and c[2].lower() == r["name"].lower())]
+            ln["match"] = ri.best_match(ln["name"], own)
+            ln["problem"] = _line_problem(pmap, rmap, ln, ln["match"])
+    return {"source": source, "kind": kind, "recipes": recipes, "warnings": warnings,
+            "products": [{"id": p.id, "name": p.name, "units": iv.units_for(p)} for p in products],
+            "preps": [{"id": r.id, "name": r.name, "unit": r.yield_unit} for r in preps]}
+
+
+class RecipeImportIn(In):
+    location_id: str
+    kind: str = "prep"
+    brand_wide: bool = False
+    update_existing: bool = True
+    recipes: list[dict]
+
+
+@router.post("/recipes/import")
+def recipe_import(body: RecipeImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Save the checked recipes. All are saved, or none (the problems are listed)."""
+    loc, role = _mgr(db, user, body.location_id)
+    wide = _brand_wide(role, body.brand_wide)
+    _need(wide or iv.settings(db, loc)["local_recipes"] or role == "corporate",
+          "Corporate has not allowed locations to add their own recipes")
+    _need(body.kind in ("prep", "menu"), "Choose prep recipes or menu recipes", 422)
+    _need(0 < len(body.recipes) <= ri.MAX_RECIPES, f"Send between 1 and {ri.MAX_RECIPES} recipes", 422)
+    names = [str(x.get("name") or "").strip().lower() for x in body.recipes]
+    _need(all(names), "Every recipe needs a name", 422)
+    _need(len(names) == len(set(names)), "The same recipe name is there twice", 422)
+    have = {r.name.lower(): r for r in iv.recipes_for(db, loc, body.kind, active_only=False)}
+    bad, added, updated, skipped = [], 0, 0, 0
+    note = "Uploaded from a file"
+    for x in body.recipes:
+        name = str(x.get("name") or "").strip()
+        try:
+            data = RecipeIn(location_id=loc.id, kind=body.kind, brand_wide=wide, note=note,
+                            **{k: x[k] for k in ("name", "category", "code", "price", "yield_qty", "yield_unit",
+                                                 "lines", "notes") if k in x and x[k] is not None})
+        except Exception as e:  # noqa: BLE001 - a field out of range: say which recipe
+            msg = "; ".join(str(er.get("msg", "")) for er in getattr(e, "errors", lambda: [])()) or str(e)
+            bad.append(f"{name}: {msg[:200]}")
+            continue
+        old = have.get(name.lower())
+        if old and not body.update_existing:
+            skipped += 1
+            continue
+        try:
+            if old:
+                if (old.location_id is None and role != "corporate") or (old.location_id not in (None, loc.id)):
+                    raise iv.IvError("a brand recipe with this name exists: only Corporate changes it")
+                before = iv.snapshot(old)
+                data.active = True
+                _recipe_fields(db, loc, old, data)
+                if iv.snapshot(old) != before:
+                    old.version += 1
+                    iv.save_version(db, old, user, note)
+                    old.updated_by_name, old.updated_at = iv.name_of(user), utcnow()
+                    updated += 1
+                else:
+                    skipped += 1
+            else:
+                r = IvRecipe(id=uid(), brand_id=loc.brand_id, location_id=None if wide else loc.id, version=1,
+                             updated_by_name=iv.name_of(user), created_at=utcnow(), updated_at=utcnow())
+                _recipe_fields(db, loc, r, data)
+                db.add(r)
+                db.flush()
+                iv.save_version(db, r, user, note)
+                have[name.lower()] = r
+                added += 1
+        except HTTPException as e:
+            bad.append(f"{name}: {e.detail}")
+        except iv.IvError as e:
+            bad.append(f"{name}: {e}")
+    if bad:
+        db.rollback()
+        raise HTTPException(422, "Nothing was saved. Fix these first: " + "; ".join(bad[:6])
+                            + (f" (and {len(bad) - 6} more)" if len(bad) > 6 else ""))
+    audit(db, user, "create", "inventory_recipe", loc.id,
+          f"{body.kind.title()} recipes uploaded: {added} added, {updated} updated", location_id=loc.id)
+    db.commit()
+    return {"added": added, "updated": updated, "skipped": skipped}
 
 
 @router.post("/recipes/{rid}/variant")

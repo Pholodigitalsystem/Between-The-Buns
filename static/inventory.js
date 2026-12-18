@@ -137,7 +137,7 @@ async function viewInventory(box, loc = "", page = "", id = "") {
   }
   if (h.sees_costs) Object.assign(pages, { recipes: ivRecipes, recipe: ivRecipe });
   if (h.manages) {
-    Object.assign(pages, { "food-cost": ivFoodCost, products: ivProducts, import: ivImport, vendors: ivVendors,
+    Object.assign(pages, { "food-cost": ivFoodCost, products: ivProducts, import: ivImport, "recipe-upload": ivRecipeUpload, vendors: ivVendors,
       sales: ivSales, items: ivItems, local: ivLocal, waste: ivWaste, prep: ivPrep, reports: ivReports,
       issues: ivAlerts, settings: ivSettings, certs: ivCerts, suggest: ivSuggest, overview: ivOverview });
     tabs.push(["food-cost", "Food cost"], ["products", "Products"], ["recipes", "Recipes"], ["sales", "Sales" + ivN(h.unmapped)],
@@ -146,7 +146,7 @@ async function viewInventory(box, loc = "", page = "", id = "") {
   if (!h.manages && h.supervises) tabs.push(["extras", "Extras and yields"]);
   tabs.push(["alerts", "Notices" + ivN(h.unread)]);
   const key = page in pages ? page : "";
-  const active = { "": "home", count: "counts", invoice: "invoices", recipe: "recipes", import: "products", vendors: "products",
+  const active = { "": "home", count: "counts", invoice: "invoices", recipe: "recipes", "recipe-upload": "recipes", import: "products", vendors: "products",
     certs: "products", items: "sales", waste: "local", prep: "food-cost", suggest: "products", overview: "home", extras: h.manages ? "food-cost" : "extras" }[key] ?? key;
   const picker = st.locations.length > 1 ? `<select id="iv-pick" aria-label="Location">${st.locations.map((l) =>
     `<option value="${esc(l.id)}" ${l.id === IV.loc ? "selected" : ""}>${esc(boLocName(l))}</option>`).join("")}</select>` : `<span class="muted">${esc(boLocName(h.location))}</span>`;
@@ -486,6 +486,118 @@ async function ivImport(body) {
   });
 }
 
+/* ---------- Recipes from a file ---------- */
+async function ivRecipeUpload(body, kind) {
+  const h = IV.home, m = IV.home.meta;
+  kind = kind === "menu" ? "menu" : "prep";
+  const what = kind === "menu" ? "menu recipes" : "prep recipes";
+  body.innerHTML = `<p><a href="${ivHref("recipes")}">‹ Recipes</a></p>
+    <div class="card iv-box"><h2>Upload ${what}</h2>
+      <p class="small">A <b>PDF</b> of recipe cards or a recipe book: each recipe's name, then lines like <b>Yield: 4 L</b>${kind === "menu" ? ", <b>Menu price: $12.99</b>" : ""},
+        <b>Category: ${kind === "menu" ? "Burgers" : "Sauces"}</b>, the ingredients with their quantities (<b>Mayonnaise 2 L</b> or <b>150 g ground beef</b>), then the method.
+        Several recipes in one file are fine. An <b>Excel</b> or <b>CSV</b> list with one row per ingredient (see the template) works too.</p>
+      <p class="small">Nothing is saved until you check each recipe and choose which product${kind === "menu" ? " or prep recipe" : ""} each ingredient is.
+        Add the products first (and the prep recipes before the menu recipes that use them). A photo or a scanned PDF has no text and cannot be read.</p>
+      <div class="actions"><button class="btn small ghost" id="iv-t-x">Template (Excel)</button><button class="btn small ghost" id="iv-t-c">Template (CSV)</button></div>
+      <label class="btn primary">Choose a file<input type="file" id="iv-file" accept=".pdf,.xlsx,.csv" hidden></label></div>
+    <div id="iv-prev"></div>`;
+  $("#iv-t-x", body).addEventListener("click", () => ivDownload("recipes/template", { format: "xlsx" }));
+  $("#iv-t-c", body).addEventListener("click", () => ivDownload("recipes/template", { format: "csv" }));
+  $("#iv-file", body).addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try { ivRecipeCheck($("#iv-prev", body), await ivReadFile("recipes/import/preview", file, { kind }), kind, what); }
+    catch (ex) { ivFail(ex); }
+  });
+}
+
+function ivRecipeCheck(box, p, kind, what) {
+  const h = IV.home, m = IV.home.meta;
+  const units = (id) => p.products.find((x) => x.id === id)?.units || [];
+  const opts = (ln) => {
+    const cur = ln.match ? `${ln.match.kind}:${ln.match.id}` : "";
+    return `<option value="">— leave this line out —</option><optgroup label="Products">${p.products.map((x) =>
+      `<option value="product:${esc(x.id)}" ${cur === `product:${x.id}` ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>
+      ${p.preps.length ? `<optgroup label="Prep recipes">${p.preps.map((x) => `<option value="recipe:${esc(x.id)}" ${cur === `recipe:${x.id}` ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>` : ""}`;
+  };
+  const card = (r, i) => `<div class="card iv-box iv-rup" data-r="${i}">
+    <label class="check"><input type="checkbox" class="iv-keep" ${r.lines.length ? "checked" : ""}> <b>Save this recipe</b>
+      ${r.exists ? `<span class="badge iv-warn">${r.exists_brand && !h.corporate ? "A brand recipe has this name: only Corporate can change it" : "Already here: saved as a new version"}</span>` : '<span class="badge">New</span>'}</label>
+    ${r.problems.map((x) => `<p class="small bad-text">${esc(x)}</p>`).join("")}
+    <div class="grid">
+      <label>Name<input class="iv-rn" maxlength="200" value="${esc(r.name)}"></label>
+      <label>Category<input class="iv-rc" maxlength="80" value="${esc(r.category)}" list="iv-rcats"></label>
+      <label>Makes<input class="iv-ry" inputmode="decimal" value="${esc(ivNum(r.yield_qty))}"></label>
+      <label>Unit made<input class="iv-ru" maxlength="30" list="iv-units" value="${esc(r.yield_unit)}"></label>
+      ${kind === "menu" ? `<label>Menu price ($)<input class="iv-rp" inputmode="decimal" value="${esc(ivNum(r.price))}"></label>
+        <label>Code in the sales report<input class="iv-rk" maxlength="40" value="${esc(r.code)}"></label>` : ""}
+    </div>
+    <table class="mk-list iv-lines"><thead><tr><th>In the file</th><th>Is this</th><th>Qty</th><th>Unit</th><th>Trim %</th></tr></thead><tbody>
+      ${r.lines.map((ln) => `<tr data-line class="${ln.problem || !ln.match ? "iv-badrow" : ""}">
+        <td class="small">${esc(ln.text)}</td>
+        <td><select class="iv-item">${opts(ln)}</select>
+          ${!ln.match ? '<div class="small bad-text">Not found: choose it, or leave it out</div>' : !ln.match.sure ? '<div class="small muted">Best guess: check it</div>' : ""}
+          ${ln.problem ? `<div class="small bad-text">${esc(ln.problem)}</div>` : ""}</td>
+        <td><input class="iv-lq" inputmode="decimal" value="${esc(ivNum(ln.qty))}" aria-label="Quantity"></td>
+        <td><input class="iv-lu" maxlength="30" list="iv-units" value="${esc(ln.unit)}" aria-label="Unit"></td>
+        <td><input class="iv-lt" inputmode="decimal" value="${esc(ln.trim ? ivNum(ln.trim) : "")}" aria-label="Trim loss %"></td></tr>`).join("")
+        || '<tr><td colspan="5" class="muted small">No ingredients were found for this recipe.</td></tr>'}
+    </tbody></table>
+    <details><summary class="small">Method and notes</summary><textarea class="iv-rnote" rows="4" maxlength="4000">${esc(r.notes)}</textarea></details>
+  </div>`;
+  box.innerHTML = `<h2>Check the ${esc(what)}</h2>
+    <p class="small">${p.recipes.length} recipe(s) found. Check each name, how much it makes, and which product each ingredient is.
+      Lines in red need you. Untick a recipe to leave it out.</p>
+    ${p.warnings.map((w) => `<p class="small note warn">${esc(w)}</p>`).join("")}
+    <datalist id="iv-units">${m.units.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>
+    <datalist id="iv-rcats">${(kind === "prep" ? m.prep_categories : ["Burgers", "Sides", "Drinks", "Desserts", "Combos"]).map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
+    ${p.recipes.map(card).join("")}
+    <div class="card iv-box">
+      ${h.corporate ? '<label class="check"><input type="checkbox" id="iv-wide" checked> For the whole brand</label>' : ""}
+      <label class="check"><input type="checkbox" id="iv-upd" checked> Recipes already here: save the file's version as a new version</label>
+      <p class="error" hidden></p>
+      <div class="actions"><button class="btn primary" id="iv-save">Save the ticked recipes</button></div></div>`;
+  box.querySelectorAll(".iv-item").forEach((sel) => sel.addEventListener("change", () => {
+    const tr = sel.closest("tr"), [k, id] = sel.value.split(":");
+    tr.classList.toggle("iv-badrow", !sel.value);
+    const u = tr.querySelector(".iv-lu");
+    if (k === "product" && u.value && !units(id).some((x) => x.toLowerCase() === u.value.toLowerCase()) && units(id).length) u.title = `Units: ${units(id).join(", ")}`;
+  }));
+  const err = $(".error", box);
+  $("#iv-save", box).addEventListener("click", async () => {
+    err.hidden = true;
+    const num = (v) => Number(String(v).replace(",", ".").trim());
+    const out = [], miss = [];
+    box.querySelectorAll(".iv-rup").forEach((c) => {
+      if (!c.querySelector(".iv-keep").checked) return;
+      const name = c.querySelector(".iv-rn").value.trim();
+      const lines = [];
+      c.querySelectorAll("[data-line]").forEach((tr) => {
+        const v = tr.querySelector(".iv-item").value;
+        if (!v) return;
+        const [k, id] = v.split(":"), q = num(tr.querySelector(".iv-lq").value || 0);
+        if (!(q > 0)) miss.push(`${name || "A recipe"}: a quantity is missing`);
+        lines.push({ kind: k, id, qty: q, unit: tr.querySelector(".iv-lu").value.trim(), trim: num(tr.querySelector(".iv-lt").value || 0) });
+      });
+      const y = num(c.querySelector(".iv-ry").value || 0);
+      if (!name) miss.push("A recipe has no name");
+      if (!(y > 0)) miss.push(`${name || "A recipe"}: how much it makes is missing`);
+      if (!lines.length) miss.push(`${name || "A recipe"}: no ingredient is chosen`);
+      const price = c.querySelector(".iv-rp")?.value.trim();
+      out.push({ name, category: c.querySelector(".iv-rc").value.trim(), yield_qty: y, yield_unit: c.querySelector(".iv-ru").value.trim() || "portion",
+        price: price ? num(price) : null, code: c.querySelector(".iv-rk")?.value.trim() || "", notes: c.querySelector(".iv-rnote").value, lines });
+    });
+    if (!out.length) miss.push("Tick at least one recipe");
+    if (miss.length) { err.textContent = [...new Set(miss)].slice(0, 6).join(". "); err.hidden = false; return; }
+    try {
+      const r = await ivPost("recipes/import", { kind, recipes: out, brand_wide: !!$("#iv-wide", box)?.checked, update_existing: $("#iv-upd", box).checked });
+      toast(`${r.added} added, ${r.updated} updated${r.skipped ? `, ${r.skipped} unchanged or skipped` : ""}`);
+      location.hash = ivHref("recipes");
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  });
+}
+
 /* ---------- Vendors ---------- */
 async function ivVendors(body) {
   const h = IV.home, m = h.meta;
@@ -584,7 +696,9 @@ async function ivRecipes(body) {
       <td><a class="btn small ghost" href="${ivHref("recipe", r.id)}">Open</a></td></tr>`), "None yet.")}`;
   };
   body.innerHTML = `<div class="actions">${h.manages ? `<a class="btn primary small" href="${ivHref("recipe", "new-menu")}">Add a menu recipe</a>
-      <a class="btn small" href="${ivHref("recipe", "new-prep")}">Add a prep recipe</a><button class="btn small ghost" id="iv-swap">Replace a product in every recipe</button>` : ""}</div>
+      <a class="btn small" href="${ivHref("recipe", "new-prep")}">Add a prep recipe</a>
+      <a class="btn small ghost" href="${ivHref("recipe-upload", "prep")}">Upload prep recipes (PDF, Excel, CSV)</a>
+      <a class="btn small ghost" href="${ivHref("recipe-upload", "menu")}">Upload menu recipes (PDF, Excel, CSV)</a><button class="btn small ghost" id="iv-swap">Replace a product in every recipe</button>` : ""}</div>
     <p class="small muted">Each change to a recipe makes a new version from that moment: past sales keep the recipe of their day.</p>
     ${sect("menu", "Menu items")}${sect("prep", "Prep recipes")}`;
   $("#iv-swap", body)?.addEventListener("click", async () => {

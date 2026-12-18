@@ -415,3 +415,75 @@ def test_settings_brand_and_location(client, shop):
     call(client, "PUT", shop["corp"], "settings", {"location_id": a, "scope": "brand",
                                                    "values": {"weekly_day": 9}}, ok=422)
     call(client, "GET", shop["cook"], f"settings?location_id={a}", ok=403)
+
+
+def _recipe_pdf(blocks: list[list[str]]) -> bytes:
+    from fpdf import FPDF
+    pdf = FPDF()
+    for lines in blocks:
+        pdf.add_page()
+        pdf.set_font("helvetica", size=11)
+        for ln in lines:
+            pdf.cell(0, 7, ln, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def test_prep_and_menu_recipes_uploaded_from_a_pdf(client, shop):
+    c = catalogue(client, shop)
+    a, h = shop["a"], shop["corp"]
+    mayo = product(client, shop, "Mayonnaise", category="Dry Storage", count_unit="L", count_per_purchase=4, price=40)
+    onion = product(client, shop, "Yellow onions", category="Produce", count_unit="kg", count_per_purchase=20, price=30)
+    pdf = _recipe_pdf([
+        ["Between the Buns recipe book", "Smash Sauce", "Yield: 2 L", "Category: Sauces", "Ingredients",
+         "Mayonnaise    1.5    L", "Ketchup 500 mL", "Salt to taste", "Method", "Whisk together. Label and date."],
+        ["Diced Onions", "Makes: 1.6 kg", "Ingredient     Qty     Unit     Trim %", "Yellow onions     2     kg     20%"],
+    ])
+    up = lambda kind, data, who=h: client.post(f"{P}/recipes/import/preview?location_id={a}&kind={kind}&filename=r.pdf",
+                                               headers={**who, "Content-Type": "application/octet-stream"}, content=data)
+    assert up("prep", pdf, shop["cook"]).status_code == 403
+    r = up("prep", pdf)
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["source"] == "pdf" and [x["name"] for x in p["recipes"]] == ["Smash Sauce", "Diced Onions"]
+    sauce, diced = p["recipes"]
+    assert sauce["yield_qty"] == 2 and sauce["yield_unit"] == "L" and sauce["category"] == "Sauces"
+    assert "Whisk together" in sauce["notes"]
+    lines = {ln["name"]: ln for ln in sauce["lines"]}
+    assert lines["Mayonnaise"]["match"]["id"] == mayo["id"] and lines["Mayonnaise"]["qty"] == 1.5
+    assert lines["Ketchup"]["match"]["id"] == c["ketchup"]["id"] and lines["Ketchup"]["unit"] == "mL"
+    assert lines["Salt to taste"]["problem"] == "No quantity" and lines["Salt to taste"]["match"] is None
+    assert diced["lines"][0]["match"]["id"] == onion["id"] and diced["lines"][0]["trim"] == 20
+    # Save what was checked: the salt line is left out.
+    keep = lambda rec: [{"kind": ln["match"]["kind"], "id": ln["match"]["id"], "qty": ln["qty"], "unit": ln["unit"],
+                         "trim": ln["trim"]} for ln in rec["lines"] if ln["match"]]
+    body = {"location_id": a, "kind": "prep", "brand_wide": True,
+            "recipes": [{**{k: x[k] for k in ("name", "category", "yield_qty", "yield_unit", "notes")}, "lines": keep(x)}
+                        for x in (sauce, diced)]}
+    bad = {**body, "recipes": [{**body["recipes"][0], "lines": [{**keep(sauce)[0], "unit": "kg"}]}]}
+    assert "Nothing was saved" in client.post(f"{P}/recipes/import", headers=h, json=bad).json()["detail"]
+    out = call(client, "POST", h, "recipes/import", body)
+    assert out == {"added": 2, "updated": 0, "skipped": 0}
+    got = {x["name"]: x for x in call(client, "GET", h, f"recipes?location_id={a}&kind=prep")["recipes"]}
+    assert got["Smash Sauce"]["cost"] == 17.5      # 1.5 L of mayo at $10/L + 0.5 L of ketchup at $5/L
+    # Menu recipes: the new prep recipe is found by name; a second upload makes a new version.
+    menu = _recipe_pdf([["Smash Burger", "Menu price: $13.50", "PLU: 201", "- 150 g Beef", "- 1 each Buns",
+                         "- 40 mL Smash sauce"]])
+    m = up("menu", menu).json()["recipes"][0]
+    assert m["price"] == 13.5 and m["code"] == "201" and m["yield_qty"] == 1 and m["yield_unit"] == "portion"
+    assert [ln["match"]["name"] for ln in m["lines"]] == ["Beef", "Buns", "Smash Sauce"]
+    assert all(not ln["problem"] for ln in m["lines"])
+    mb = {"location_id": a, "kind": "menu", "brand_wide": True,
+          "recipes": [{"name": m["name"], "price": m["price"], "code": m["code"], "yield_qty": 1, "yield_unit": "portion",
+                       "lines": keep(m)}]}
+    assert call(client, "POST", h, "recipes/import", mb)["added"] == 1
+    mb["recipes"][0]["price"] = 14
+    assert call(client, "POST", h, "recipes/import", mb)["updated"] == 1
+    assert up("menu", menu).json()["recipes"][0]["exists"] is True
+    # A manager cannot overwrite Corporate's brand recipe from a file.
+    mgr = {**mb, "brand_wide": False}
+    assert "only Corporate" in client.post(f"{P}/recipes/import", headers=shop["mgr"], json=mgr).json()["detail"]
+    # The Excel / CSV template shape, and a scan.
+    tpl = call(client, "GET", h, f"recipes/template?location_id={a}&format=csv")
+    t = up("prep", tpl.content).json()["recipes"]
+    assert [x["name"] for x in t] == ["Sample burger sauce", "Sample cheeseburger"] and len(t[1]["lines"]) == 3
+    assert up("prep", b"\x89PNG\r\n\x1a\n" + b"\x00" * 50).status_code == 422

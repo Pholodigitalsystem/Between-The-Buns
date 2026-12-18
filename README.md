@@ -375,6 +375,16 @@ is refused with "not set up yet".
 - **Recipes.** Prep recipes (a sauce) and menu recipes (a cheeseburger) with their cost, cost % and
   margin from today's prices. A change makes a new version; the food cost uses the version of the
   day sold. Vendor certificates with expiry dates.
+- **Upload recipes from a PDF.** On **Recipes**, **Upload prep recipes** or **Upload menu recipes**
+  reads a PDF of recipe cards or a recipe book (several recipes in one file): each recipe's name,
+  lines like "Yield: 4 L", "Category: Sauces", "Menu price: $12.99", "PLU: 101", the ingredients
+  with their quantities ("Mayonnaise 2 L", "150 g ground beef", a table with Ingredient, Qty, Unit and
+  Trim %), and the method, which goes into the recipe's notes. An Excel or CSV list with one row per
+  ingredient (the template) works too. Each ingredient is matched to a product or a prep recipe by
+  its name; the manager checks every recipe, fixes the matches, the quantities and how much it makes,
+  and leaves lines out ("Salt to taste"), then saves. All the ticked recipes are saved, or none. A
+  recipe that is already there gets a new version. A scan or a photo has no text and cannot be read.
+  Add the products first, and the prep recipes before the menu recipes that use them.
 - **Deliveries.** An invoice is typed in, or read from a CSV, Excel or text PDF file (a photo is kept
   and its lines typed in). Each line is checked against the delivery (received, short, wrong,
   damaged, substitute). A manager posts it: the quantities received go to Purchases, price changes
@@ -939,6 +949,7 @@ app/routers/order_sheet.py     the Digital Order Sheet module (no supplier websi
 app/inventory.py               Inventory Management: units, prices, recipe costs, counts, food cost, alerts, suggested orders
 app/inventory_connectors.py    the place for vendor and POS connections later (only "manual" today)
 app/routers/inventory.py       the Inventory Management module (Phase 2)
+app/recipe_import.py           reading prep and menu recipes from a PDF, Excel or CSV file
 app/routers/duties.py          the Duty Board: giving the day's duties from every module to people
 app/sheet_import.py            reading lists from CSV, Excel and PDF files (prep items, products, invoice lines)
 app/routers/auth.py            sign in, sign out, change password

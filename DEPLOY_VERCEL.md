@@ -455,7 +455,8 @@ made by themselves when the app starts.
 
 1. Open **Industries → Restaurants → the brand → Inventory Management** tab and tick the locations.
 2. Corporate opens **Inventory Management → Products** at a location and adds the brand's vendors and
-   products (or **Upload a list**, or copies the Digital Order Sheet's products), then **Recipes**.
+   products (or **Upload a list**, or copies the Digital Order Sheet's products), then **Recipes**
+   (typed in, or **Upload prep recipes** / **Upload menu recipes** from a PDF, Excel or CSV file).
 3. Corporate sets the food cost target and the alert limits under **Settings**.
 4. At each location: do a first count (the opening stock), enter invoices under **Deliveries**, and
    sales under **Sales** each day. After the next count, **Food cost** shows the period.

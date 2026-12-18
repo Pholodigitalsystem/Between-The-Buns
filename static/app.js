@@ -148,6 +148,8 @@ function signedOut() {
   localStorage.removeItem("rds_token");
   localStorage.removeItem("btb_token");
   localStorage.removeItem("rds_ec_offline"); // the Emergency Contacts offline copy goes with the sign-in
+  localStorage.removeItem("rds_ml_offline"); // and so do manuals saved for offline reading
+  if ("caches" in window) caches.delete("rds-manuals").catch(() => {});
   state.me = null;
   showLogin();
 }
@@ -164,7 +166,7 @@ $("#login-form").addEventListener("submit", async (e) => {
     localStorage.setItem("rds_token", token);
     localStorage.removeItem("btb_token");
     f.reset();
-    location.hash = "";
+    if (!/^#manuals\//.test(location.hash)) location.hash = ""; // a poster's QR code opens its manual after sign-in
     await start();
   } catch (ex) {
     err.textContent = ex.message;
@@ -278,7 +280,7 @@ async function showStorage(box) {
   el.innerHTML = `
     <h2>Saved data</h2>
     <div class="meter" role="img" aria-label="${pct}% used"><span style="width:${pct}%"></span></div>
-    <p><b>${size(s.used_mb)}</b> used of <b>${size(s.limit_mb)}</b> (${pct}%). Bill photos: ${s.photos} (${size(s.photos_mb)}).
+    <p><b>${size(s.used_mb)}</b> used of <b>${size(s.limit_mb)}</b> (${pct}%). Photos and files: ${s.photos} (${size(s.photos_mb)}).
       Entries: ${s.entries}.</p>
     <p class="small">Cash Out is kept for at least ${s.keep_years} years. Nothing is cleared to make room.
       ${s.per_month_mb == null ? "Once the system has been used for a week, this shows how long the room will last."
@@ -808,10 +810,35 @@ async function viewAccount(box) {
   });
 }
 
+/* ---------- No internet ---------- */
+/* Screens that still work with no internet, from what is saved on this device (emergency.js,
+   manuals.js add theirs): { view, label, has(), brand(), show(box) }. */
+const OFFLINE = [];
+
+function offlineStart(view = "") {
+  const ready = OFFLINE.filter((o) => o.has());
+  const list = ready.length ? ready : OFFLINE.slice(0, 1); // the emergency steps work with nothing saved
+  const cur = list.find((o) => o.view === view) || list[0];
+  if (!cur) return signedOut();
+  const b = list.map((o) => o.brand?.()).find(Boolean);
+  if (b) {
+    applyTheme(b.colour);
+    $("#identity").innerHTML = `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`;
+  }
+  $("#login-view").hidden = true;
+  $("#app-view").hidden = false;
+  $("#nav").innerHTML = list.map((o) => `<a href="#${o.view}" data-off="${o.view}" class="${o === cur ? "active" : ""}">${esc(o.label)}</a>`).join("");
+  $("#nav").querySelectorAll("[data-off]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();
+    offlineStart(a.dataset.off);
+  }));
+  cur.show($("#content"));
+}
+
 /* ---------- Start ---------- */
 window.addEventListener("DOMContentLoaded", () => {
-  // No internet but still signed in on this device: show the Emergency Contacts offline copy.
-  if (token) start().catch((ex) => (ex.offline && window.offlineStart ? offlineStart() : signedOut()));
+  // No internet but still signed in on this device: show what is saved on it.
+  if (token) start().catch((ex) => (ex.offline ? offlineStart(location.hash.slice(1).split("/")[0]) : signedOut()));
   else showLogin();
   // Keeps the app's own files on the device, so the page opens without internet.
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {

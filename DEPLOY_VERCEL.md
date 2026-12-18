@@ -142,6 +142,22 @@ page by page. Use only made-up details while you try it out.
 
 Use only made-up companies and numbers while you try it out.
 
+## 11. Turn on the Manuals Library
+1. Open **Brands → the brand → Modules**. On the **Manuals Library** card, tick the locations.
+   Open **Task Management → Manuals Library**.
+2. As the admin (Corporate), add the manuals every location uses: **+ Add manual**, choose the
+   folder, upload the PDF, Word file, picture or short video (or add a link), and choose
+   **Every location of the brand**, the roles, and **Print allowed** or **Read only**.
+3. Managers and owners add their own location's manuals the same way. They wait under
+   **Manage → Waiting for your approval** until the admin approves them.
+4. To change a manual, open it and click **Upload new version**. Write a **Notice to staff** if
+   everyone should read it.
+5. To read a manual without internet, open it while signed in and click **Save for offline**.
+   It stays on that device until someone signs out.
+
+Each file can be up to 4 MB. For a long video, put it on YouTube or Google Drive and add the link.
+Use only made-up manuals while you try it out.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -163,6 +179,11 @@ Use only made-up companies and numbers while you try it out.
 | A staff member sees only the Emergency steps | That is the SOP. The manager ticks them under **Emergency Contacts → Settings → Assigned supervisors** to let them see the contact list (step 10). |
 | "already has 3 contacts" | Each category holds 3. Mark one **No longer works**, or **Hide here** a franchise-wide one, first. |
 | The offline copy is not there | Open Emergency Contacts once while online and signed in on that device. Signing out removes it (step 10). |
+| Staff cannot see a manual | It waits for the admin's approval (**Manage** tab), or it is not for their location or role: open it and check **Who can see it** (step 11). |
+| There is no **Print** button on a manual | The manual is **Read only**. The admin can change it under **Edit details → Printing**. |
+| "The file is larger than 4 MB" in the Manuals Library | Save the PDF smaller, or put a video on YouTube or Google Drive and add the link (step 11). |
+| A Word file is not accepted | Only Word files saved as **.docx** can be read. Open the old `.doc` file in Word and save it as `.docx`, or save it as PDF. |
+| A saved manual is not there offline | Open it while online and signed in, and click **Save for offline**. Signing out removes it (step 11). |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 
 ## Keep Cash Out for 2 years

@@ -1,9 +1,9 @@
 """Database tables."""
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import (JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
+from sqlalchemy import (JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -708,3 +708,149 @@ class EcAlert(Base):
     key: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, unique=True)
     read_by: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+# ----------------------------------------------------------------------------- Manuals Library
+# Module 11, following SOP - Manuals and Training Library Module.
+
+class MlFolder(Base):
+    """A folder added by an admin (Corporate) for every location of the brand (location_ids
+    empty), or by an owner for their own locations. The SOP's eight folders are built in.
+    parent: "" (top level), a built-in folder's key or another folder's id."""
+    __tablename__ = "ml_folders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    parent: Mapped[str] = mapped_column(String(36), default="")
+    name: Mapped[str] = mapped_column(String(80))
+    location_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class MlManual(Base):
+    """A manual. corporate: added by an admin; only admins change it. Otherwise it was added at
+    a location by a manager or owner and staff see it only once Corporate approves it
+    (status pending -> live, or declined)."""
+    __tablename__ = "ml_manuals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
+    folder: Mapped[str] = mapped_column(String(36))
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    all_locations: Mapped[bool] = mapped_column(Boolean, default=False)
+    location_ids: Mapped[list] = mapped_column(JSON, default=list)
+    roles: Mapped[list] = mapped_column(JSON, default=list)
+    print_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    corporate: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="live")
+    decline_reason: Mapped[str] = mapped_column(String(400), default="")
+    live_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    version_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    approved_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class MlVersion(Base):
+    """A version of a manual. state: current (what staff open), previous (the one before; only
+    one is kept), pending (sent to Corporate) or declined."""
+    __tablename__ = "ml_versions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    manual_id: Mapped[str] = mapped_column(ForeignKey("ml_manuals.id"), index=True)
+    number: Mapped[str] = mapped_column(String(30))
+    effective_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    state: Mapped[str] = mapped_column(String(12))
+    note: Mapped[str] = mapped_column(String(400), default="")
+    notice: Mapped[str] = mapped_column(String(400), default="")  # sent to staff when it goes live
+    decline_reason: Mapped[str] = mapped_column(String(400), default="")
+    live_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class MlBlob(Base):
+    """The bytes of an uploaded file. Two versions can share one (a file kept in a new version)."""
+    __tablename__ = "ml_blobs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MlFile(Base):
+    """One part of a version: an uploaded file (pdf, image, word, video) or a link. version_id
+    empty: uploaded but not saved with a manual yet (cleared after a day). text: the words, for
+    search (PDF pages separated by a form feed). doc: a Word file's paragraphs, for reading."""
+    __tablename__ = "ml_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    version_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    label: Mapped[str] = mapped_column(String(120), default="")
+    language: Mapped[str] = mapped_column(String(40), default="English")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(80), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    url: Mapped[str] = mapped_column(String(500), default="")
+    blob_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(Text, default="", deferred=True)
+    doc: Mapped[Optional[list]] = mapped_column(JSON, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class MlPin(Base):
+    """A favourite: a manual someone pinned to the top of their library."""
+    __tablename__ = "ml_pins"
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    manual_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MlOpen(Base):
+    """When someone last opened a manual (recently opened manuals show at the top)."""
+    __tablename__ = "ml_opens"
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    manual_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MlNotice(Base):
+    """A short notice to the staff a manual applies to, when it is added or updated."""
+    __tablename__ = "ml_notices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    manual_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # new, updated
+    message: Mapped[str] = mapped_column(String(400), default="")
+    version: Mapped[str] = mapped_column(String(30), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class MlNoticeRead(Base):
+    __tablename__ = "ml_notice_reads"
+    notice_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class MlPrint(Base):
+    """The print log (SOP 7): who printed what, and when. The printed pages carry no name."""
+    __tablename__ = "ml_prints"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    manual_id: Mapped[str] = mapped_column(String(36), index=True)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    version: Mapped[str] = mapped_column(String(30), default="")
+    what: Mapped[str] = mapped_column(String(160), default="")
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    printed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

@@ -31,7 +31,10 @@ MODULES = [
      "about": "Every login, code and service contact of the location in one place, encrypted. "
               "Each location has its own vault; the owner chooses who can open it, and every "
               "reveal is logged."},
-    {"key": "manuals", "name": "Manuals Library", "ready": False},
+    {"key": "manuals", "name": "Manuals Library", "ready": True,
+     "about": "Every manual, chart and guide in folders: read on phones and location devices, "
+              "search the words inside, pin favourites, print (when allowed) with a footer and "
+              "a poster QR code, and save manuals for offline reading."},
     {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": False},
     {"key": "marketing", "name": "Marketing and Social Media", "ready": False},
     {"key": "shift_log", "name": "Shift Log and Team Chat", "ready": False},

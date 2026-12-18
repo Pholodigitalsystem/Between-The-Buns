@@ -21,11 +21,12 @@ they only see their own brand's locations.
 | **Cash Out** (module 5) | People at locations where it is on | Cash outs, local purchases, wastage and staff meals. See below. |
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
+| **Manuals Library** (module 11) | People at locations where it is on | Every manual, chart and guide in folders: read on phones and location devices, search the words inside, pin favourites, print (when allowed) with a footer and a poster QR code, and save manuals for offline reading. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Cash Out, Compliance Folder, Emergency Contact List and Login Vault are built so far.** The other 10 modules show *Waiting for SOP* and
+**Cash Out, Compliance Folder, Emergency Contact List, Login Vault and Manuals Library are built so far.** The other 9 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -223,6 +224,41 @@ This follows the Between the Buns **Emergency Contact List SOP**.
 with those modules), a link to the lease document (the Compliance Folder has no lease folder yet),
 and alerts by email or text (they are shown in the app, under **Alerts**).
 
+### Manuals Library
+This follows the Between the Buns **Manuals Library SOP**.
+
+- **Who does what.** Staff and supervisors read and search the manuals for their location and
+  role, and print the ones that allow it. Managers also add manuals for their location and update
+  the ones they added; owners do the same for all their locations. Admins are **Corporate**:
+  franchise-wide manuals, the locations and roles each manual is for, **Print allowed** or
+  **Read only**, and approving what managers and owners add. A manager's or owner's manual, and
+  each new version of it, waits for Corporate before staff can see it. Accountants have no access.
+- **Folders:** Prep, Plating, Recipes, Menu information, Customer programs, Gift cards, Employee
+  and Other, each with sub-folders. Corporate and owners can add more (an owner's folders are for
+  their own locations).
+- **Files:** PDF, Word (.docx), pictures (JPEG, PNG, WebP, GIF) and short videos (MP4, MOV, WebM),
+  up to **4 MB each**, or links (for a long video, put it on YouTube or Google Drive). A manual can
+  have several files, for example the same manual in another **language**. Each manual has a
+  title, description, version number and effective date. Word files are shown as text (pictures
+  and page layout are not); the Word file itself can be downloaded where printing is allowed.
+- **Search** finds titles, descriptions and the words inside PDFs and Word files, and shows the
+  page. **Recently opened** manuals are at the top, and anyone can **pin** favourites.
+- **Versions:** a new version replaces the old one; only the **previous** version is kept, and it
+  can be restored. Manuals show **New** or **Updated** for 30 days. A **notice to staff** can be
+  sent with a new manual or version, or later; staff see it at the top until they tap *Got it*.
+- **Printing:** a **Print** button only on **Print allowed** manuals: the whole manual, a page
+  range, a Word section, or a one-page **poster** with a QR code that opens the latest version in
+  the app. Pages are letter size, with a footer on each page: the manual's name, version, the
+  print date and *Check the app for the latest version*. No staff name is printed. Every print is
+  in the **Print log** (who, when, what), which managers, owners and Corporate see and download
+  as CSV.
+- **Offline:** *Save for offline* keeps a manual on the phone or tablet of the person signed in,
+  to read with no internet. Signing out removes it from the device.
+- **Saved data:** manual files count in the **Photos and files** total of the Saved data card.
+
+**Not included yet:** links from the Checklist and Training modules (they come with those
+modules; the link is ready), and reading text in pictures or scanned PDFs.
+
 ### Rules for locations and sign-in
 - **Location names** must be unique within a brand. Two brands can both have a "Downtown".
 - **Logos** can be PNG, JPEG or WebP. They are made smaller (512 pixels at most) before saving.
@@ -290,9 +326,12 @@ app/policy_reader.py           reads insurance policy PDFs and suggests coverage
 app/routers/compliance.py      the Compliance Folder module
 app/emergency.py               Emergency Contacts: categories, who sees what, call order, flags and alerts
 app/routers/emergency.py       the Emergency Contact List module
+app/manuals.py                 Manuals Library: folders, who sees what, versions, reading PDF and Word files
+app/routers/manuals.py         the Manuals Library module
 app/routers/auth.py            sign in, sign out, change password
-static/                        the screens (app.js, and cash-out.js, compliance.js, emergency.js and login-vault.js
-                               for the modules; sw.js keeps the app's files on the device for offline use)
+static/                        the screens (app.js, and cash-out.js, compliance.js, emergency.js, login-vault.js and
+                               manuals.js for the modules; sw.js keeps the app's files on the device for offline use)
+static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```
 A new module gets its own `app/routers/<module>.py` and `static/<module>.js`. It stores its

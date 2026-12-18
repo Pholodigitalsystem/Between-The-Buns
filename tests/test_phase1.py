@@ -58,7 +58,9 @@ def test_phase_lists_all_14_modules_built_ones_ready(client, auth):
     assert r["phase"]["name"] == "Task Management" and r["can_set_up"] is True
     assert len(r["modules"]) == 14
     assert [m["key"] for m in r["modules"] if m["ready"]] == ["cash_out", "compliance",
-                                                              "emergency_contacts", "login_vault"]
+                                                              "emergency_contacts", "login_vault",
+                                                              "manuals"]
+    assert r["modules"][10]["name"] == "Manuals Library" and r["modules"][10]["number"] == 11
     assert r["modules"][8]["name"] == "Emergency Contact List" and r["modules"][8]["number"] == 9
     assert r["modules"][9]["name"] == "Login Vault" and r["modules"][9]["number"] == 10
     assert r["modules"][7]["name"] == "Compliance Folder" and r["modules"][7]["number"] == 8

@@ -100,18 +100,9 @@ async function ecSaveSnap(force = false) {
   } catch (_) {}
 }
 
-/** The app was opened with no internet: show the offline copy (app.js calls this). */
-function offlineStart() {
-  const b = ecSnap()?.brand;
-  if (b) {
-    applyTheme(b.colour);
-    $("#identity").innerHTML = `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`;
-  }
-  $("#login-view").hidden = true;
-  $("#app-view").hidden = false;
-  $("#nav").innerHTML = `<a class="active" href="#emergency-contacts">Emergency Contacts</a>`;
-  ecOffline($("#content"));
-}
+/* The app was opened with no internet: app.js shows this offline copy (and saved manuals). */
+OFFLINE.unshift({ view: "emergency-contacts", label: "Emergency Contacts", has: () => !!ecSnap(),
+  brand: () => ecSnap()?.brand, show: (box) => ecOffline(box) });
 
 function ecOffline(box) {
   const snap = ecSnap(), locs = snap?.locations || [];
@@ -131,7 +122,7 @@ function ecOffline(box) {
       `<a role="tab" href="#" data-offtab="${k}" class="${k === EC.offTab ? "active" : ""}">${esc(EC_TABS[k])}</a>`).join("")}</div>` : ""}
     <div id="ec-body"></div>`;
   $("#ec-offloc", box)?.addEventListener("change", (e) => { EC.offLoc = e.target.value; ecOffline(box); });
-  $("#ec-retry", box).addEventListener("click", () => (state.me ? route() : start().catch((ex) => ex.offline ? ecOffline(box) : signedOut())));
+  $("#ec-retry", box).addEventListener("click", () => (state.me ? route() : start().catch((ex) => ex.offline ? offlineStart("emergency-contacts") : signedOut())));
   box.querySelectorAll("[data-offtab]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); EC.offTab = a.dataset.offtab; ecOffline(box);
   }));

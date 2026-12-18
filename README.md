@@ -23,12 +23,13 @@ they only see their own brand's locations.
 | **Compliance Folder** (module 8) | People at locations where it is on | Certificates, licenses, safety services, insurance, GST/PST and year-end filings, and the corporate registry, each with its expiry or due date, status and reminders. See below. |
 | **Emergency Contact List** (module 9) | People at locations where it is on | 2 to 3 ranked contacts for every service, one-tap Call, Text and Email, the service call log, and step-by-step emergency instructions for all staff, also offline. See below. |
 | **Manuals Library** (module 11) | People at locations where it is on | Every manual, chart and guide in folders: read on phones and location devices, search the words inside, pin favourites, print (when allowed) with a footer and a poster QR code, and save manuals for offline reading. See below. |
+| **Branding Orders** (module 12) | People at locations where it is on, and Corporate | Order branded and corporate-only supplies (packaging, equipment, gift cards, uniforms, printed marketing) from head office: sizes and colours, GST and PST, pickup or delivery, Corporate's approval, every step to the door, receipt with a signature, problems with photos, repeat orders and spending reports. See below. |
 | **Shift Log & Team Chat** (module 14) | People at locations where it is on | Each shift's log with handover notes and manager sign-off, team chat channels, private chats, announcements with acknowledgement, tasks, flags, search and alerts. Messages can be written without internet. See below. |
 | **Login Vault** (module 10) | People at locations where it is on | The location's logins and passwords, encrypted. Each location has its own vault; its owner chooses who can open it. See below. |
 | **Activity** | Admins | Every sign-in and every change: who made it, when, and the value before and after. |
 | **My account** | Everyone | Change your own password. |
 
-**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library and Shift Log & Team Chat are built so far.** The other 7 modules show *Waiting for SOP* and
+**Checklist, Cash Out, Compliance Folder, Emergency Contact List, Login Vault, Manuals Library, Branding Orders and Shift Log & Team Chat are built so far.** The other 6 modules show *Waiting for SOP* and
 cannot be turned on. Each one will be built from the brand's SOP.
 
 ### Roles
@@ -320,6 +321,58 @@ This follows the Between the Buns **Manuals Library SOP**.
 **Not included yet:** links from the Training module (it comes with that module; the link is
 ready), and reading text in pictures or scanned PDFs. A Checklist task can already open a manual.
 
+### Branding Orders
+This follows the Between the Buns **Branding and Corporate Supply Orders Module SOP**.
+
+- **Who does what.** Managers and owners order for their location. Staff and supervisors order
+  only when the manager ticks them under **Setup**; the others can look at the catalog and prices.
+  Managers and owners see every order of their location; staff see their own. Admins are
+  **Corporate**: they keep the catalog, stock, settings and budgets, and approve and send the
+  orders. Corporate does not place orders.
+- **Catalog:** only what Corporate adds can be ordered, in its categories (Packaging, Equipment,
+  Gift cards, Uniforms, Printed marketing, Other), with photo, code, description, how it is sold
+  (each, pack of 100, case of 500), price, lead time, smallest and largest order, and stock
+  (In stock, Low stock, Out of stock, Made to order). Search, favourites and categories.
+- **Sizes and options:** an item can have a size grid (a quantity for each size) and a choice
+  (Colour, Style). A **size list** (names and sizes of a team) fills the grid in one tap.
+- **Custom flyers:** the location fills in the details (location name, offer, dates). Corporate
+  sends a **proof** (PDF or picture), the location checks it or asks for a change, and Corporate
+  approves it before it is printed and sent.
+- **The order:** the review shows every line, the item total, **GST and PST** for the
+  location's province, stock and budget warnings. Pickup from head office (no charge) or delivery;
+  Corporate sets the delivery price and the location sees it before the order ships. **PST is
+  not charged on delivery** where the province does not charge it. Order numbers run per brand
+  (BTB-00001). The order being built stays on the phone until it is sent.
+- **Steps:** Submitted → Approved (or **Changed by Corporate**, which the location accepts or
+  cancels, or Rejected with a reason) → Preparing → Ready for pickup, or Shipped → Out for
+  delivery → Delivered → Closed. Corporate can send **part** of an order now and the rest later
+  (Backordered), or not send the rest. Prices are kept as they were when the order was sent.
+- **Cancelling:** the location cancels while it is Submitted. After approval it **requests**
+  cancellation and Corporate accepts or declines. Corporate cancels before anything ships.
+- **Receipt:** the person receiving or picking up checks against the **packing slip** (printed
+  from the order) and signs on the screen. Missing, wrong or damaged items and returns are
+  reported with photos; Corporate answers on the order. Each order has messages with Corporate.
+  The manager is reminded when a delivery is not confirmed after 3 days (Corporate changes it).
+- **Order again, starter kit and repeat orders:** any order can be put in a new one with today's
+  prices; Corporate sets a **new location starter kit**; and an order can repeat on its own every
+  month, quarter, 6 months or year.
+- **Budgets:** Corporate sets spending limits per location (or all) and category (or all), by
+  month, quarter or year. The location is warned before it goes over; it can still send the order
+  and Corporate sees it marked **Over budget**.
+- **Stock:** Corporate counts stock per size and colour, or sets the status by hand. Counted stock
+  goes down when an order is ready for pickup or shipped, and Corporate is told when an item is
+  low or out.
+- **Reports:** spend by location, item and category, delivery and taxes, between two dates, and
+  an export of every order line (CSV) for Corporate's billing system. Owners see all their
+  locations together and can ask to be told about every step (**Setup → Copy me**).
+- **Alerts:** in the app (the **Alerts** tab), and by email once the email settings are added
+  (DEPLOY_VERCEL.md, step 12). Every new order is emailed to the Corporate addresses under
+  **Settings**, to the person who placed it, and to the location's contact email.
+- **Records:** orders, photos and proofs are kept for **7 years**, then removed by themselves.
+
+**Not included:** payment and invoices (Corporate bills through its own system), and the link
+from the Order Sheet, which waits for that module.
+
 ### Shift Log & Team Chat
 This follows the Between the Buns **Shift Log & Team Chat Module SOP**.
 
@@ -398,7 +451,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `VAULT_KEY` | The Login Vault's secret key: 32 random bytes in base64. The vault shows the admin a new key to copy the first time it is opened. **Never change or delete it** once passwords are saved, or they cannot be opened. On a computer, a `.vault_key` file is made instead. |
 | `IDLE_MINUTES` | Sign everyone out after this many minutes without use. The default is 30. |
 | `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist and Shift Log alerts by email, from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist, Shift Log and Branding Orders alerts by email (and every new order to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist and Shift Log alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
 | `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
@@ -451,9 +504,11 @@ app/routers/checklist.py       the Checklist module
 app/notices.py                 alerts shared by the newer modules: in the app, then by email and text
 app/shiftlog.py                Shift Log & Team Chat: who sees and writes what, shifts, channels, late-shift alerts
 app/routers/shift_log.py       the Shift Log & Team Chat module
+app/branding.py                Branding Orders: who orders, prices, GST and PST, steps, parts, stock, budgets, repeat orders
+app/routers/branding.py        the Branding and Corporate Supply Orders module
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,
-                               login-vault.js, manuals.js and shift-log.js for the modules; sw.js keeps the app's files on the device for offline use)
+                               login-vault.js, manuals.js, shift-log.js and branding-orders.js for the modules; sw.js keeps the app's files on the device for offline use)
 static/vendor/pdfjs/           PDF.js (Apache-2.0), shows PDF manuals on the screen
 tests/                         automatic tests
 ```

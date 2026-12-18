@@ -1255,3 +1255,187 @@ class SlPrefs(Base):
     urgent_text: Mapped[bool] = mapped_column(Boolean, default=True)
     announce_email: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ----------------------------------------------------------------------------- Branding Orders
+# Phase 1 module: Branding and Corporate Supply Orders. Money is kept in cents.
+
+class BoSettings(Base):
+    """Corporate's settings for one brand: who gets the order emails, the head office pickup
+    address, GST and PST by province, the starter kit and the next order number."""
+    __tablename__ = "bo_settings"
+    brand_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    emails: Mapped[list] = mapped_column(JSON, default=list)
+    pickup_address: Mapped[str] = mapped_column(Text, default="")
+    taxes: Mapped[dict] = mapped_column(JSON, default=dict)      # province -> [{name, rate, on_delivery}]
+    confirm_days: Mapped[int] = mapped_column(Integer, default=3)
+    starter_kit: Mapped[list] = mapped_column(JSON, default=list)  # [{item_id, choice, size, qty}]
+    next_number: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class BoItem(Base):
+    """A catalog item only Corporate supplies. sizes: the size grid (a quantity for each);
+    choices: one colour or style to pick. stock: the count for each "choice|size" when Corporate
+    counts stock. fields: what a location fills in on a custom flyer (then a proof is needed)."""
+    __tablename__ = "bo_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    category: Mapped[str] = mapped_column(String(20), default="other")
+    name: Mapped[str] = mapped_column(String(200))
+    code: Mapped[str] = mapped_column(String(60), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    sell_by: Mapped[str] = mapped_column(String(80), default="each")
+    pack_size: Mapped[int] = mapped_column(Integer, default=1)
+    price_cents: Mapped[int] = mapped_column(Integer, default=0)
+    sizes: Mapped[list] = mapped_column(JSON, default=list)
+    choice_label: Mapped[str] = mapped_column(String(40), default="")
+    choices: Mapped[list] = mapped_column(JSON, default=list)
+    min_qty: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    max_qty: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    stock_mode: Mapped[str] = mapped_column(String(10), default="status")   # status | count
+    stock_status: Mapped[str] = mapped_column(String(20), default="in_stock")
+    stock: Mapped[dict] = mapped_column(JSON, default=dict)
+    low_at: Mapped[int] = mapped_column(Integer, default=0)
+    lead_time: Mapped[str] = mapped_column(String(80), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    photo_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    fields: Mapped[list] = mapped_column(JSON, default=list)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+
+class BoFile(Base):
+    """An item photo, a flyer proof, a problem photo or a receiving signature."""
+    __tablename__ = "bo_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    order_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="photo")
+    name: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class BoOrder(Base):
+    """An order from a location to Corporate. Prices and taxes are copied in when it is
+    submitted, so a later price change does not touch it. timeline: every status with its date
+    and time. parts: each shipment or pickup with its own status (an order can ship in parts)."""
+    __tablename__ = "bo_orders"
+    __table_args__ = (UniqueConstraint("brand_id", "number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    number: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), default="submitted", index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="order")  # order | starter | repeat
+    placed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    placed_by_name: Mapped[str] = mapped_column(String(200), default="")
+    placed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    method: Mapped[str] = mapped_column(String(10), default="delivery")  # pickup | delivery
+    address: Mapped[str] = mapped_column(Text, default="")
+    needed_by: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    province: Mapped[str] = mapped_column(String(2), default="AB")
+    taxes: Mapped[list] = mapped_column(JSON, default=list)
+    delivery_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    delivery_shared_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    subtotal_cents: Mapped[int] = mapped_column(Integer, default=0)
+    tax_lines: Mapped[list] = mapped_column(JSON, default=list)
+    total_cents: Mapped[int] = mapped_column(Integer, default=0)
+    over_budget: Mapped[str] = mapped_column(Text, default="")
+    change_note: Mapped[str] = mapped_column(Text, default="")
+    reason: Mapped[str] = mapped_column(Text, default="")  # why it was rejected or cancelled
+    cancel_request: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    timeline: Mapped[list] = mapped_column(JSON, default=list)
+    parts: Mapped[list] = mapped_column(JSON, default=list)
+    problems: Mapped[list] = mapped_column(JSON, default=list)
+    messages: Mapped[list] = mapped_column(JSON, default=list)
+    recurring_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    unconfirmed_alerted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BoLine(Base):
+    """One line of an order: an item with its colour or style and size. qty_ok is what Corporate
+    approved; state: ok, backordered, out (not available) or cancelled."""
+    __tablename__ = "bo_lines"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    order_id: Mapped[str] = mapped_column(String(36), index=True)
+    item_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    category: Mapped[str] = mapped_column(String(20), default="other")
+    name: Mapped[str] = mapped_column(String(200))
+    code: Mapped[str] = mapped_column(String(60), default="")
+    sell_by: Mapped[str] = mapped_column(String(80), default="each")
+    pack_size: Mapped[int] = mapped_column(Integer, default=1)
+    choice: Mapped[str] = mapped_column(String(60), default="")
+    size: Mapped[str] = mapped_column(String(20), default="")
+    qty: Mapped[int] = mapped_column(Integer, default=1)
+    qty_ok: Mapped[int] = mapped_column(Integer, default=1)
+    state: Mapped[str] = mapped_column(String(20), default="ok")
+    price_cents: Mapped[int] = mapped_column(Integer, default=0)
+    fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    proof_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    proof_state: Mapped[str] = mapped_column(String(20), default="")  # "", sent, changes, approved
+    proof_note: Mapped[str] = mapped_column(Text, default="")
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class BoLocation(Base):
+    """A location's own setup: the staff the manager lets order, and saved size lists."""
+    __tablename__ = "bo_locations"
+    location_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    staff_ids: Mapped[list] = mapped_column(JSON, default=list)
+    size_lists: Mapped[list] = mapped_column(JSON, default=list)  # [{id, name, people: [{name, size}]}]
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class BoPrefs(Base):
+    """A person's favourite items, and whether an owner is copied on status changes."""
+    __tablename__ = "bo_prefs"
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    favourites: Mapped[list] = mapped_column(JSON, default=list)
+    copy_me: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class BoBudget(Base):
+    """A spending limit Corporate sets: for one location or all, one category or all."""
+    __tablename__ = "bo_budgets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    category: Mapped[str] = mapped_column(String(20), default="")
+    period: Mapped[str] = mapped_column(String(10), default="month")  # month | quarter | year
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BoRecurring(Base):
+    """An order that repeats, for example gift card envelopes every quarter. On next_date it is
+    placed again with the prices of that day."""
+    __tablename__ = "bo_recurring"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    lines: Mapped[list] = mapped_column(JSON, default=list)  # [{item_id, choice, size, qty}]
+    method: Mapped[str] = mapped_column(String(10), default="delivery")
+    address: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    every_months: Mapped[int] = mapped_column(Integer, default=3)
+    next_date: Mapped[date] = mapped_column(Date)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    paused_reason: Mapped[str] = mapped_column(Text, default="")
+    last_order_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

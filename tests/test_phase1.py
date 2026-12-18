@@ -60,7 +60,7 @@ def test_phase_lists_all_14_modules_built_ones_ready(client, auth):
     assert [m["key"] for m in r["modules"] if m["ready"]] == ["checklist", "cash_out",
                                                               "compliance", "emergency_contacts",
                                                               "login_vault", "manuals",
-                                                              "shift_log"]
+                                                              "branding_orders", "shift_log"]
     assert r["modules"][0]["name"] == "Checklist" and r["modules"][0]["number"] == 1
     assert r["modules"][10]["name"] == "Manuals Library" and r["modules"][10]["number"] == 11
     assert r["modules"][8]["name"] == "Emergency Contact List" and r["modules"][8]["number"] == 9

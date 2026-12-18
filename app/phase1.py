@@ -38,7 +38,11 @@ MODULES = [
      "about": "Every manual, chart and guide in folders: read on phones and location devices, "
               "search the words inside, pin favourites, print (when allowed) with a footer and "
               "a poster QR code, and save manuals for offline reading."},
-    {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": False},
+    {"key": "branding_orders", "name": "Branding and Corporate Supply Orders", "ready": True,
+     "about": "Order branded and corporate-only supplies from head office: the catalog with "
+              "sizes and options, the cart with GST and PST, pickup or delivery, Corporate's "
+              "approval and every step to the door, receipt with a signature, problems with "
+              "photos, reorder, repeat orders and the starter kit."},
     {"key": "marketing", "name": "Marketing and Social Media", "ready": False},
     {"key": "shift_log", "name": "Shift Log and Team Chat", "ready": True,
      "about": "One shift log per location (shift notes, handover note, manager log, tags, photos, "

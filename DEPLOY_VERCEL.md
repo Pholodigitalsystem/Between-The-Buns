@@ -248,6 +248,31 @@ a password: type it only into Vercel, never into a chat, an email or GitHub.
 Use only made-up names and messages while you try it out. The shift log, chat, photos and files
 are kept for 1 year, then removed by themselves.
 
+## 14. Turn on Branding Orders
+1. Open **Brands → the brand → Modules**. On the **Branding and Corporate Supply Orders** card,
+   tick the locations. As the admin, open **Task Management → Branding Orders**: you see the
+   **Corporate** side (all orders of the brand).
+2. **Settings:** add the Corporate email addresses that receive every new order (one per line),
+   the head office **pickup address**, and the number of days before a location is reminded to
+   confirm a delivery (3 to start with). Check the **GST and PST** of each province against the
+   Canada Revenue Agency and the province (they are a starting point: for example Nova Scotia HST
+   is set to 14%), and untick **on delivery** for a tax that is not charged on delivery. Save.
+3. **Catalog → + New item:** add each item with its photo, code, how it is sold, price, lead time
+   and stock. For uniforms tick the sizes and type the colours; for a custom flyer type what the
+   location fills in (for example "Location name, Offer, Dates").
+4. **Stock:** for items you count, choose **Count it** on the item and type the counts here.
+5. Back in **Settings**, add the **new location starter kit**, then add any spending limits
+   under **Budgets**.
+6. The location's manager opens **Setup**, ticks the staff who may order and adds size lists
+   for uniforms. Owners can tick **Copy me**.
+
+New orders are emailed once the email settings are added (step 12); until then they show under
+**Orders** and **Alerts**. The scheduler from step 12 (or `/api/tick`) also places repeat orders
+and sends the receipt reminders. There are no payments in the app: Corporate bills through its own
+system, and **Reports → Export orders (CSV)** gives every order line for it.
+
+Use only made-up items and orders while you try it out. Orders are kept for 7 years.
+
 ## Troubleshooting
 | What you see | What to do |
 |---|---|
@@ -286,6 +311,14 @@ are kept for 1 year, then removed by themselves.
 | There is no **+ Private chat** with a colleague | Private chats are between managers and owners, or with a manager or owner. Staff cannot chat privately with other staff. |
 | A message cannot be changed | People can change their own message for 15 minutes. After that, a manager changes it with a reason. |
 | A message written with no internet is not there | Open the Shift Log on that phone once it has internet: the page shows what is still waiting and sends it. Photos need the internet. |
+| A staff member cannot order supplies | The manager ticks them under **Branding Orders → Setup** (step 14). Managers and owners can always order. |
+| "Add the Corporate email addresses" on the Branding Orders page | Add them under **Settings** (step 14). New orders show under **Orders** either way. |
+| An item is not in the catalog | Only items Corporate adds can be ordered. Ask Corporate to add it, or to tick **Shown to locations** on it. |
+| "Send it anyway" when submitting an order | The order goes over a spending limit. Tick the box to send it; Corporate sees it marked **Over budget**. |
+| A flyer order does not ship | The flyer needs its proof checked by the location and approved by Corporate first. |
+| "Set the delivery price" | Corporate sets the delivery price on a delivery order before it ships; the location sees it on the order. |
+| "After approval only Corporate can cancel" | Click **Request cancellation** on the order. Corporate accepts it if nothing was packed or shipped. |
+| A repeat order was paused | The person who set it up can no longer order. Someone who can order starts it again under **Repeat orders**. |
 | There is no **Show in my language** | Translation is not set up yet (step 13), or no language is chosen under **Settings**. |
 | You are signed out after a while | The app signs out after 30 minutes without use. To change it, add `IDLE_MINUTES` (for example `60`) and redeploy. |
 

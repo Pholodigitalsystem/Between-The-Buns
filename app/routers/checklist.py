@@ -1796,4 +1796,7 @@ def tick(key: str = "", authorization: str | None = Header(None), db: Session = 
     from .. import shiftlog  # the other modules' reminders and alerts run on the same call
     shiftlog.sweep(db)
     shiftlog.purge(db)
+    from .. import branding
+    branding.sweep(db)
+    branding.purge(db)
     return {"ok": True}

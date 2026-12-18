@@ -14,6 +14,7 @@ os.environ.pop("VAULT_KEY", None)
 os.environ["VAULT_KEY_FILE"] = f"{_tmp}/vault_key"  # Login Vault test key
 os.environ["CK_AUTO_SWEEP"] = "0"  # Checklist tests run the reminders with their own clock
 os.environ["SL_AUTO_SWEEP"] = "0"  # and so do the Shift Log tests
+os.environ["BO_AUTO_SWEEP"] = "0"  # and the Branding Orders tests
 os.environ["ADMIN_EMAIL"] = "Owner@Example.com"
 os.environ["ADMIN_PASSWORD"] = "first-password-123"
 os.environ["ADMIN_NAME"] = "Owner"

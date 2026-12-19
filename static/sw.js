@@ -4,7 +4,7 @@
    their own cache ("rds-manuals", see manuals.js), and so are checklist photos taken with no
    internet ("rds-ck-photos", see checklist.js); this file leaves them alone. */
 "use strict";
-const CACHE = "rds-shell-v28";
+const CACHE = "rds-shell-v29";
 const SHELL = ["/", "/app.js", "/cash-out.js", "/login-vault.js", "/compliance.js", "/emergency.js",
   "/manuals.js", "/checklist.js", "/shift-log.js", "/branding-orders.js", "/marketing.js", "/inspection.js", "/cleaning.js", "/temperature.js", "/prep-count.js", "/order-sheet.js", "/inventory.js", "/duties.js", "/styles.css", "/icon.svg", "/logo.svg", "/logo-white.svg"];
 
@@ -19,7 +19,7 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/site")) return;
   e.respondWith(fetch(req).then((res) => {
     if (res.ok && res.type === "basic") {
       const copy = res.clone();

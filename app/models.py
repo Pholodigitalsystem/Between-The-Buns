@@ -3113,3 +3113,23 @@ class CoSettings(Base):
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_by_name: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ----------------------------------------------------------------------------- Website enquiries
+
+class Enquiry(Base):
+    """A "Book a demo" request sent from the public website. Only the master admin sees them."""
+    __tablename__ = "enquiries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    business: Mapped[str] = mapped_column(String(160), default="")
+    email: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    industry: Mapped[str] = mapped_column(String(120), default="")
+    locations: Mapped[str] = mapped_column(String(20), default="")
+    plan: Mapped[str] = mapped_column(String(40), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="new")
+    # A one-way code of the sender's internet address, only to stop floods of requests.
+    sender: Mapped[str] = mapped_column(String(64), default="", index=True)

@@ -113,6 +113,21 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
   signed in on it (on a computer the photo fills the left half),
   with "Another brand?" to go back to the plain sign-in.
 
+### The public website (/site)
+A marketing page for anyone to see: `/site/` (for example https://between-the-buns-ruddy.vercel.app/site/).
+It shows what the platform does (the 14 Task Management modules and Inventory Management), how it
+works (industry, brand, location), every industry on the platform (read live, so an industry the
+master admin adds shows up; Restaurants is marked "Ready today"), the price plans, questions and
+answers, and a **Book a demo** form.
+
+- **Prices** are in one place at the top of `static/site/site.js` (`PLANS` and `PLAN_NOTE`): per
+  location per month in Canadian dollars, with a yearly price. They are example prices to change.
+- **Book a demo** requests are kept and shown only to the master admin, on **Enquiries** in the
+  menu, with a status (New, Contacted, Signed up, Closed). A hidden box catches robots, and one
+  internet address can send 5 requests an hour.
+- When www.onenetsolution.com is connected, the website can be made the domain's home page and the
+  sign-in moved to its own address (for example app.onenetsolution.com).
+
 ### Example files for every upload
 Every screen that takes an upload offers an **Example file** to download, with made-up rows to
 replace: **Excel and CSV** everywhere, and **PDF** wherever a PDF can be uploaded. Keep the column

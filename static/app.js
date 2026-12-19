@@ -186,6 +186,7 @@ const ICONS = {
   star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.9-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.6c2 .7 3.5 2.4 3.5 5.4"/>',
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
   palette: '<path d="M12 3a9 9 0 100 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0021 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>',
@@ -215,7 +216,7 @@ const icon = (name, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria
   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.grid}</svg>`;
 
 /** The icon beside each page's title (module pages use their module's icon). */
-const PAGE_ICONS = { industries: "building", brands: "star", people: "people", activity: "pulse", account: "user",
+const PAGE_ICONS = { enquiries: "inbox", industries: "building", brands: "star", people: "people", activity: "pulse", account: "user",
   "brand-look": "palette", duties: "board" };
 const pageIcon = (name) => PAGE_ICONS[name] || (ICONS[name.replace(/-/g, "_")] ? name.replace(/-/g, "_") : "");
 
@@ -373,8 +374,9 @@ $("#logout").addEventListener("click", async () => {
 
 /* ---------- Routing ---------- */
 const views = { industries: viewIndustries, brands: viewBrands, brand: viewBrand, people: viewPeople,
-  "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount, "brand-look": viewBrandLook };
-const ADMIN_ONLY = new Set(["industries", "brands", "brand", "people", "activity"]);  // brand-look checks its own
+  "task-management": viewTaskManagement, activity: viewActivity, account: viewAccount, "brand-look": viewBrandLook,
+  enquiries: viewEnquiries };
+const ADMIN_ONLY = new Set(["industries", "brands", "brand", "people", "activity", "enquiries"]);  // brand-look checks its own
 const NAV = [
   { view: "industries", label: "Industries", icon: "building", admin: true, show: () => state.me.role !== "brand_admin" },
   { view: "brands", label: "Brands", icon: "star", admin: true, show: () => state.me.role !== "brand_admin" },
@@ -386,6 +388,7 @@ const NAV = [
   { view: "task-management", label: "My modules", icon: "grid", show: () => !state.me.is_admin },
   { view: "brand-look", label: "Brand look", icon: "palette", show: () => ["owner", "brand_admin"].includes(state.me.role) && !!state.me.brand },
   { view: "activity", label: "Activity", icon: "pulse", admin: true },
+  { view: "enquiries", label: "Enquiries", icon: "inbox", admin: true, show: () => state.me.is_master },
   { view: "account", label: "My account", icon: "user" },
 ];
 
@@ -1573,6 +1576,38 @@ async function viewActivity(box) {
     <p class="muted">Every sign-in and every change, newest first.</p>
     <div class="table-wrap">${rows.length ? `<ul class="log log-v2">${items}</ul>`
       : `<div class="empty">Nothing yet.</div>`}</div>`;
+}
+
+/* ---------- Website enquiries (master admin) ---------- */
+async function viewEnquiries(box) {
+  const { statuses, enquiries } = await api("/api/enquiries");
+  const site = `${location.origin}/site/`;
+  const fresh = enquiries.filter((e) => e.status === "new").length;
+  box.innerHTML = `
+    <div class="page-head"><h1>Enquiries</h1></div>
+    <div class="toolbar"><p class="muted grow">"Book a demo" requests from the website,
+      <a href="${esc(site)}" target="_blank" rel="noopener">${esc(site)}</a>, newest first.${fresh ? ` <b>${fresh} new.</b>` : ""}</p>
+      <a class="btn ghost" href="/site/" target="_blank" rel="noopener">Open the website</a></div>
+    <div class="table-wrap">${enquiries.length ? `<table class="cards"><thead><tr>
+      <th>From</th><th>Business</th><th>Interested in</th><th>Message</th><th>Received</th><th>Status</th></tr></thead><tbody>
+      ${enquiries.map((e) => `<tr>
+        <td data-label="From" class="who-cell"><div class="who"><span class="avatar sm">${esc(initials(e.name))}</span>
+          <div><b>${esc(e.name)}</b><div class="sub"><a href="mailto:${esc(e.email)}">${esc(e.email)}</a>
+          ${e.phone ? `<br><a href="tel:${esc(e.phone)}">${esc(e.phone)}</a>` : ""}</div></div></div></td>
+        <td data-label="Business">${esc(e.business || "-")}<div class="sub muted">${esc(e.industry)}</div></td>
+        <td data-label="Interested in">${esc(e.plan || "-")}${e.locations ? `<div class="sub muted">${esc(e.locations)} location(s)</div>` : ""}</td>
+        <td data-label="Message" class="small">${esc(e.message || "")}</td>
+        <td data-label="Received"><span title="${esc(when(e.at))}">${esc(new Date(e.at).toLocaleDateString())}</span></td>
+        <td data-label="Status"><select data-enq="${esc(e.id)}">${Object.entries(statuses).map(([k, v]) =>
+          `<option value="${k}" ${k === e.status ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td>
+      </tr>`).join("")}</tbody></table>`
+      : `<div class="empty">No enquiries yet. When someone sends "Book a demo" on the website, it shows here.</div>`}</div>`;
+  box.querySelectorAll("[data-enq]").forEach((sel) => sel.addEventListener("change", async () => {
+    try {
+      await api(`/api/enquiries/${sel.dataset.enq}`, { method: "PUT", body: { status: sel.value } });
+      toast("Saved");
+    } catch (ex) { toast(ex.message, true); }
+  }));
 }
 
 /* ---------- My account ---------- */

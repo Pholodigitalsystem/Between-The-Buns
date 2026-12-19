@@ -7,17 +7,17 @@ const CURRENCY = "CAD";
 const PLANS = [
   { id: "starter", name: "Starter", month: 39, year: 32,
     about: "The everyday basics for a single location.",
-    features: ["Checklists (opening, closing, mid-shift)", "Cleaning Schedule", "Temperature Log",
-      "Emergency Contact List", "Manuals Library", "Up to 15 staff per location", "Email reminders"] },
+    features: ["Checklists (opening, closing, daily)", "Cleaning and maintenance schedule", "Equipment and safety logs",
+      "Emergency Contact List", "Manuals and training library", "Up to 15 staff per location", "Email reminders"] },
   { id: "growth", name: "Growth", month: 79, year: 66, popular: true,
     about: "Every Task Management module for a busy location.",
-    features: ["Everything in Starter", "All 14 Task Management modules", "Prep Count and Digital Order Sheet",
-      "Cash Out, Inspections and Compliance", "Duty Board and Shift Log", "Unlimited staff", "Text message alerts",
-      "Your logo, colours and theme"] },
+    features: ["Everything in Starter", "All Task Management modules", "Inspections and audits",
+      "Ordering, receiving and cash out", "Compliance folder and Login Vault", "Duty Board, Shift Log and Team Chat",
+      "Unlimited staff", "Text message alerts", "Your logo, colours and theme"] },
   { id: "pro", name: "Pro", month: 129, year: 107,
-    about: "Task Management plus inventory and food cost.",
-    features: ["Everything in Growth", "Inventory Management", "Recipes and food cost", "Counts, transfers and wastage",
-      "Actual vs. theoretical food cost", "Reports and PDF exports", "Priority support"] },
+    about: "Task Management plus inventory and costs.",
+    features: ["Everything in Growth", "Inventory Management", "Stock counts and low-stock alerts", "Transfers, usage and wastage",
+      "Cost and usage reports", "Reports and PDF exports", "Priority support"] },
   { id: "enterprise", name: "Enterprise", month: null, year: null,
     about: "For head offices with many brands or locations.",
     features: ["Everything in Pro", "Brand and industry admins", "Corporate inspections and supply orders",
@@ -29,22 +29,53 @@ const PLAN_NOTE = "Prices are per location, per month, in Canadian dollars, plus
 
 /* The 14 Task Management modules: [name, what it does, icon] */
 const FEATURES = [
-  ["Checklist", "Opening, closing and mid-shift checklists with photos, critical items and sign-off.", "check"],
-  ["Cleaning Schedule", "Daily and scheduled cleaning by equipment and area, with before and after photos.", "spark"],
-  ["Temperature Log", "Coolers, freezers and hot holding checked on time, with alerts and an inspector-ready report.", "temp"],
-  ["Prep Count Sheet", "Today's prep from your pars: what to make, what to pull, and who does each category.", "list"],
-  ["Digital Order Sheet", "Order quantities from your pars in full cases, then receive and check every invoice.", "cart"],
-  ["Cash Out", "Count the till, see over or short, payouts and wastage, with manager approval.", "cash"],
-  ["Inspection", "Monthly in-house and surprise inspections, scored by area, with photos and actions.", "clip"],
+  ["Checklists", "Opening, closing and daily checklists with photos, critical items and manager sign-off.", "check"],
+  ["Cleaning and Maintenance", "Cleaning and upkeep by area and equipment, daily or on a schedule, with before and after photos.", "spark"],
+  ["Equipment and Safety Logs", "Temperatures, readings and safety checks done on time, with alerts when something is off.", "temp"],
+  ["Daily Task Lists", "Each day's work from your standards: what to do, how much, and who does it.", "list"],
+  ["Ordering and Receiving", "Order supplies from your par levels, then receive deliveries and check every invoice.", "cart"],
+  ["Cash Out", "Count the till, see over or short, payouts and daily sales, with manager approval.", "cash"],
+  ["Inspections and Audits", "In-house and surprise inspections, scored by area, with photos and follow-up actions.", "clip"],
   ["Compliance Folder", "Licences, certificates, insurance and tax dates, with reminders before they expire.", "shield"],
-  ["Emergency Contact List", "Who to call for every service, one tap away, with step-by-step emergency steps.", "phone"],
+  ["Emergency Contacts", "Who to call for every service, one tap away, with step-by-step emergency steps.", "phone"],
   ["Login Vault", "Every login and code of a location, encrypted, with who opened what recorded.", "lock"],
-  ["Manuals Library", "Every manual and guide in folders, searchable and readable offline.", "book"],
+  ["Manuals and Training", "Every manual, guide and procedure in folders, searchable and readable offline.", "book"],
   ["Shift Log and Team Chat", "Shift notes, handovers and team chat with announcements and read receipts.", "chat"],
-  ["Branding and Supply Orders", "Order branded and corporate supplies from head office, tracked to the door.", "box"],
+  ["Supply Orders", "Order branded and head-office supplies, tracked from approval to the door.", "box"],
   ["Marketing and Social Media", "The promotion and post calendar, with head office's brand check first.", "mega"],
 ];
+
+/* What we offer each kind of business: [title, the industries, what they get, icon] */
+const SOLUTIONS = [
+  ["Hotels and Motels", "Hotels, motels, event venues", ["Housekeeping and room checklists", "Room and property inspections",
+    "Maintenance and repair list", "Linen and supply stock"], "bed"],
+  ["Retail and Convenience", "Retail, grocery, convenience, liquor, cannabis, pharmacy", ["Opening and closing checklists",
+    "Cash out and daily sales", "Stock counts and reorders", "Store audits with photos"], "bag"],
+  ["Clinics and Health", "Clinics, dental, veterinary, home and senior care", ["Cleaning and sterilization logs",
+    "Fridge and equipment temperature logs", "Staff licences and certificates", "Emergency steps for every room"], "cross"],
+  ["Gyms, Salons and Spas", "Gyms, salons, spas, barber shops, sports complexes", ["Equipment cleaning schedules",
+    "Daily safety walk-throughs", "Product and retail stock", "Staff duties and shift notes"], "dumbbell"],
+  ["Warehouses and Logistics", "Warehouses, distribution, manufacturing, transportation", ["Pre-use equipment checks",
+    "Safety inspections and audits", "Stock, transfers and supplies", "Shift handovers and team chat"], "truck"],
+  ["Property and Facilities", "Property management, cleaning and security companies", ["Site checklists with photos",
+    "Cleaning schedules for every site", "Repair list with recommended companies", "Contacts and logins for every building"], "building"],
+  ["Care and Education", "Daycares, schools, learning and activity centres", ["Daily safety and room checks",
+    "Cleaning and sanitizing logs", "Staff certificates and compliance", "Emergency contacts and steps"], "school"],
+  ["Automotive", "Auto repair, dealerships, car wash, gas stations", ["Bay and equipment checks", "Parts and supply stock",
+    "Cash out and daily sales", "Inspections and repair list"], "car"],
+  ["Food and Hospitality", "Restaurants, cafes, catering", ["Prep, ordering and food safety logs", "Opening and closing checklists",
+    "Inventory and food cost", "Inspections and cash out"], "cup"],
+];
 const ICONS = {
+  bed: '<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="2"/>',
+  bag: '<path d="M6 7h12l1 13H5z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+  cross: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  dumbbell: '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
+  truck: '<path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  building: '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M3 21h18"/><path d="M8 8h3M8 12h3M8 16h3"/>',
+  school: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/>',
+  car: '<path d="M5 16l1.5-5a2 2 0 0 1 1.9-1.4h7.2a2 2 0 0 1 1.9 1.4L19 16"/><rect x="3" y="16" width="18" height="4" rx="1.5"/><circle cx="7.5" cy="18" r=".6"/><circle cx="16.5" cy="18" r=".6"/>',
+  cup: '<path d="M4 8h13v5a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v2M12 3v2"/>',
   check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
   spark: '<path d="M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   temp: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>',
@@ -72,6 +103,11 @@ const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" s
 /* Features */
 $("#features-grid").innerHTML = FEATURES.map(([name, about, ic]) =>
   `<article class="feature card"><span class="f-icon">${svg(ic)}</span><h3>${esc(name)}</h3><p>${esc(about)}</p></article>`).join("");
+
+/* Solutions by industry */
+$("#solutions-grid").innerHTML = SOLUTIONS.map(([title, who, items, ic]) =>
+  `<article class="solution card"><div class="s-head"><span class="f-icon">${svg(ic)}</span><div><h3>${esc(title)}</h3>
+    <p class="s-who">${esc(who)}</p></div></div><ul class="checks">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></article>`).join("");
 
 /* Pricing */
 let billing = "month";
@@ -105,12 +141,11 @@ document.addEventListener("click", (e) => {      // a plan's button fills in the
 });
 
 /* Industries */
-let industries = FALLBACK_INDUSTRIES.map((name) => ({ name, ready: name === "Restaurants" }));
+let industries = FALLBACK_INDUSTRIES.map((name) => ({ name }));
 function drawIndustries() {
   const q = $("#ind-search").value.trim().toLowerCase();
   const list = industries.filter((i) => !q || i.name.toLowerCase().includes(q));
-  $("#ind-list").innerHTML = list.map((i) => `<li class="${i.ready ? "ready" : ""}"><span>${esc(i.name)}</span>
-    ${i.ready ? '<span class="badge ready">Ready today</span>' : ""}</li>`).join("");
+  $("#ind-list").innerHTML = list.map((i) => `<li><span>${esc(i.name)}</span></li>`).join("");
   $("#ind-empty").hidden = !(q && !list.length);
 }
 function fillIndustryForm() {
@@ -120,13 +155,9 @@ function fillIndustryForm() {
 $("#ind-search").addEventListener("input", drawIndustries);
 fetch("/api/public/site").then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (j && Array.isArray(j.industries) && j.industries.length) {
-    // ready industries first, then A to Z
-    industries = j.industries.slice().sort((a, b) => (b.ready - a.ready) || a.name.localeCompare(b.name));
+    industries = j.industries.slice().sort((a, b) => a.name.localeCompare(b.name));
   }
 }).catch(() => {}).finally(() => {
-  const n = industries.length;
-  $("#stat-industries").textContent = n >= 10 ? `${Math.floor(n / 10) * 10}+` : String(n);
-  $("#ind-count").textContent = n >= 10 ? `${n} industries` : "every industry";
   drawIndustries();
   fillIndustryForm();
 });

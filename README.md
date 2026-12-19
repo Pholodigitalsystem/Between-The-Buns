@@ -115,10 +115,12 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
 
 ### The public website (/site)
 A marketing page for anyone to see: `/site/` (for example https://between-the-buns-ruddy.vercel.app/site/).
-It shows what the platform does (the 14 Task Management modules and Inventory Management), how it
-works (industry, brand, location), every industry on the platform (read live, so an industry the
-master admin adds shows up; Restaurants is marked "Ready today"), the price plans, questions and
-answers, and a **Book a demo** form.
+It shows what the platform does for any kind of business (Task Management and Inventory
+Management, worded for every industry), what we offer each group of industries (hotels, retail,
+clinics, gyms and salons, warehouses, property, care and education, automotive, food), how it works
+(industry, brand, location), the names of every industry on the platform with a search box (read
+live, so an industry the master admin adds shows up; no count is shown), the price plans, questions
+and answers, and a **Book a demo** form.
 
 - **Prices** are in one place at the top of `static/site/site.js` (`PLANS` and `PLAN_NOTE`): per
   location per month in Canadian dollars, with a yearly price. They are example prices to change.

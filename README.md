@@ -1,4 +1,4 @@
-# Digital System: industries, brands, locations, people and Task Management
+# OneNetSolution: industries, brands, locations, people and Task Management
 
 One system for many **industries** (52 to start: Restaurants, Hotels, Gas Stations, Clinics,
 Retail Stores and more, and any you add), each with its own **brands**, and each brand with its own
@@ -6,7 +6,7 @@ Retail Stores and more, and any you add), each with its own **brands**, and each
 built the same way as the Restaurant System (Python with FastAPI, and a PostgreSQL database on
 Vercel), but it is a separate app with its own data.
 
-The admin pages show the platform (**Digital System**, in blue). A brand's name, logo, colour and
+The admin pages show the platform (**OneNetSolution**, in blue). A brand's name, logo, colour and
 theme appear **after one of that brand's people signs in** (and on that device's sign-in page
 afterwards), and they only see their own brand's locations.
 
@@ -991,7 +991,7 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |
 | `ANTHROPIC_API_KEY` | Optional. An AI service key from the Claude Console, for **Try to fix it with AI** in the Cleaning Schedule. Without it, problems go straight to the Repair List. See DEPLOY_VERCEL.md, step 17. Add it in Vercel only: never send it in a chat or email. |
 | `GOOGLE_TRANSLATE_KEY` | Optional. A Google Cloud Translation API key, so the Shift Log & Team Chat can show messages in another language. See DEPLOY_VERCEL.md, step 13. |
-| `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "Digital System". Optional. If you set it in Vercel to the old name, change it or delete it. |
+| `PLATFORM_NAME` | The name on the sign-in page and admin pages. The default is "OneNetSolution". Optional. If you set it in Vercel to the old name, change it or delete it. |
 
 ## For a developer: run it on a computer
 ```bash

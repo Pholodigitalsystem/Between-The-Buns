@@ -103,7 +103,7 @@ def deliver(db: Session, limit: int = 40) -> int:
         url = app_url()
         link = f"{url}/#{n.link}" if url and n.link else url
         body = (n.body or n.message) + (f"\n\nOpen the app: {link}" if link else "")
-        name = MODULE_NAMES.get(n.module, "Digital System")
+        name = MODULE_NAMES.get(n.module, "OneNetSolution")
         if n.email_state == "pending":
             to = n.email_to or (u.email if u else "")
             try:

@@ -1818,3 +1818,11 @@ td .sub { margin-top: 2px; }
 .pc-duties td:first-child { width: 34%; }
 .pc-duty-grid > .card > h2 { padding: 16px 18px 6px; margin: 0; }
 .pc-duty-grid > .card > .note { margin: 10px 18px 16px; }
+
+/* The platform's wordmark: OneNet bold, Solution lighter */
+.wm { letter-spacing: -0.01em; white-space: nowrap; }
+.wm b { font-weight: 800; }
+.wm > span { font-weight: 500; opacity: .78; }
+#platform-name .wm > span, #ls-name .wm > span, #identity .wm > span { font-weight: 500 !important; }
+img[src="/icon.svg"].logo, img[src="/icon.svg"].hero-logo, img[src="/icon.svg"].ls-logo, img[src="/icon.svg"].logo-lg {
+  background: none !important; padding: 0 !important; border: 0 !important; box-shadow: none; }

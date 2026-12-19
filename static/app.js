@@ -1,4 +1,4 @@
-/* Digital System: the platform admin (brands, their locations and people) and
+/* OneNetSolution: the platform admin (brands, their locations and people) and
    Phase 1 Task Management. Plain JavaScript, no build step. Module screens have their own
    files (cash-out.js). People of a brand see that brand's name, logo and colour. */
 "use strict";
@@ -8,7 +8,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const PLATFORM_COLOUR = "#1f4e79";
-const state = { me: null, options: null, platform: "Digital System", filters: {} };
+const state = { me: null, options: null, platform: "OneNetSolution", filters: {} };
 let token = localStorage.getItem("rds_token") || localStorage.getItem("btb_token") || "";
 
 /* ---------- API ---------- */
@@ -257,6 +257,12 @@ function brandMark(b, cls = "mark") {
     : `<span class="${cls}" style="background:${colour};color:${onColour(colour)}">${esc(initials(b.name))}</span>`;
 }
 
+/** The platform's name as its wordmark: OneNet in bold, Solution lighter (any other name as it is). */
+function wordmark(name) {
+  const m = /^(OneNet)(Solution)$/.exec(name || "");
+  return m ? `<span class="wm"><b>${m[1]}</b><span>${m[2]}</span></span>` : esc(name || "");
+}
+
 function setIdentity() {
   const b = state.me?.brand;
   applyLook(b);
@@ -268,7 +274,7 @@ function setIdentity() {
   if (me) $("#me-card").innerHTML = `<span class="avatar sm">${esc(initials(me.name))}</span>
     <span class="me-txt"><b>${esc(me.name)}</b><small>${esc(me.role_name || "")}</small></span>`;
   $("#identity").innerHTML = b ? `${brandMark(b, "logo")}<span>${esc(b.name)}</span>`
-    : `<img src="/icon.svg" alt="" class="logo"><span>${esc(state.platform)}</span>`;
+    : `<img src="/icon.svg" alt="" class="logo"><span>${wordmark(state.platform)}</span>`;
   document.title = b ? b.name : state.platform;
 }
 
@@ -283,12 +289,12 @@ function loginLook() {
   applyLook(look);
   // the photo side of the sign-in page (on a wide screen)
   $("#ls-mark").innerHTML = look ? brandMark(look, "mark ls-logo") : '<img src="/icon.svg" alt="" class="ls-logo">';
-  $("#ls-name").textContent = look ? look.name : state.platform;
+  $("#ls-name").innerHTML = look ? esc(look.name) : wordmark(state.platform);
   $("#ls-tag").textContent = look ? (look.tagline || "Welcome back. Sign in to start your shift.")
     : "Every location, every task and every team, in one place.";
   $("#ls-foot").hidden = !look;
   block.querySelector(".login-mark").innerHTML = look ? brandMark(look, "logo-lg mark") : '<img src="/icon.svg" alt="" class="logo-lg">';
-  $("#platform-name").textContent = look ? look.name : state.platform;
+  $("#platform-name").innerHTML = look ? esc(look.name) : wordmark(state.platform);
   $("#login-powered").hidden = !look;
   $("#login-other").hidden = !look;
   $(".login-foot").hidden = !look;
@@ -303,7 +309,7 @@ async function showLogin() {
   note.innerHTML = note.dataset.text || (note.dataset.text = note.innerHTML);
   try {
     const h = await fetch("/api/health").then((r) => r.json());
-    if (h.platform) { state.platform = h.platform; if (!savedLook()) $("#platform-name").textContent = h.platform; document.title = h.platform; }
+    if (h.platform) { state.platform = h.platform; if (!savedLook()) { $("#platform-name").innerHTML = wordmark(h.platform); $("#ls-name").innerHTML = wordmark(h.platform); } document.title = h.platform; }
     if (h.problem) note.textContent = "The system cannot start yet. " + h.problem;
     else if (h.setup_problem) note.append(Object.assign(document.createElement("p"), { textContent: h.setup_problem }));
     note.hidden = !!h.admin_ready && !h.problem;

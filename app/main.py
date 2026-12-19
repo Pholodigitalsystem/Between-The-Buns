@@ -1,4 +1,4 @@
-"""Digital System: brands, their locations and people, and Phase 1 Task Management.
+"""OneNetSolution: brands, their locations and people, and Phase 1 Task Management.
 
 Run locally:  uvicorn app.main:app --reload
 """

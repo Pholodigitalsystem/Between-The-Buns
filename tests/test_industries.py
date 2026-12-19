@@ -35,7 +35,7 @@ def test_industries_and_names(client, auth):
     from app.routers.industries import DEFAULT_INDUSTRIES
     assert len(DEFAULT_INDUSTRIES) == 52 and sorted(names) == sorted(DEFAULT_INDUSTRIES)
     assert {"Restaurants", "Hotels", "Gas Stations", "Pharmacy", "Printing & Packaging Companies"} <= set(names)
-    assert client.get("/api/health").json()["platform"] == "Digital System"
+    assert client.get("/api/health").json()["platform"] == "OneNetSolution"
     me = client.get("/api/auth/me", headers=auth).json()
     assert me["is_master"] and me["role_name"] == "Master admin"
     # a brand made without choosing goes in Restaurants

@@ -1,4 +1,4 @@
-# Put the Digital System (Between the Buns) on Vercel
+# Put OneNetSolution (Between the Buns) on Vercel
 
 These are the same steps you followed for the Restaurant System, done as a **new, separate
 Vercel project** with **its own database**. The two systems never share data.
@@ -487,8 +487,8 @@ already had modules on keep them.
 | "Wrong email or password" | Check the email. After 5 wrong tries, wait 15 minutes. |
 | A manager or staff member sees "No modules are turned on" | In **Industries → Restaurants → the brand → Task Management** tab, tick their location on the module card. |
 | Someone sees "Your brand's account is turned off" | Their brand is archived. Open **Brands**, tick **Show archived**, open the brand and click **Restore**. |
-| The admin pages show "Digital System" and not the brand | That is right. The brand's name and logo show only to that brand's people (and its brand admins). |
-| The pages still say "Restaurant Digital System" | In **Settings → Environment Variables**, change or delete `PLATFORM_NAME`, then redeploy (step 4). |
+| The admin pages show "OneNetSolution" and not the brand | That is right. The brand's name and logo show only to that brand's people (and its brand admins). |
+| The pages still say "Digital System" or another old name | In **Settings → Environment Variables**, change or delete `PLATFORM_NAME`, then redeploy (step 4). |
 | An industry admin, or the people of a brand in that industry, get "Wrong email or password" with the right password | Their industry may be archived. Open **Industries**, tick **Show archived**, and click **Restore**. |
 | You changed a setting but nothing happened | Settings only take effect after a **Redeploy** (step 4). |
 | The Login Vault says "the VAULT_KEY setting is missing" | Do step 8. |

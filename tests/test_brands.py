@@ -57,7 +57,7 @@ def test_brand_people_see_their_brand(client, auth):
     sam = person(client, auth, "staff", "sam@example.com", [loc["id"]])
     me = client.get("/api/auth/me", headers=sam).json()
     assert me["brand"]["name"] == "Between the Buns" and me["brand"]["logo_url"]
-    assert me["platform"] == "Digital System" and me["role_name"] == "Staff"
+    assert me["platform"] == "OneNetSolution" and me["role_name"] == "Staff"
     admin = client.get("/api/auth/me", headers=auth).json()
     assert admin["brand"] is None and admin["is_admin"] is True
 

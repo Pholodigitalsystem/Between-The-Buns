@@ -384,7 +384,7 @@ function pcItemForm(it, items, body) {
     <label>Category<input name="category" maxlength="80" list="pc-cats" value="${esc(it?.category || "")}" placeholder="Sauces, Vegetables…"></label>
     <datalist id="pc-cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
     <label>Station or storage<input name="station" maxlength="80" value="${esc(it?.station || "")}"></label>
-    <label>Unit<input name="unit" maxlength="40" required value="${esc(it?.unit || "")}" placeholder="quarts, pans, lbs"></label>
+    <label>Unit<input name="unit" maxlength="40" required list="pc-units-f" value="${esc(it?.unit || "")}" placeholder="1/9 deep pan, portion, litres"><datalist id="pc-units-f">${(PC.home.meta.units || []).map((u) => `<option value="${esc(u)}">`).join("")}</datalist></label>
     <label>Shelf life<input name="shelf" maxlength="30" value="${esc(it?.shelf || "")}" placeholder="3 days or 48 hours (prep items)"></label>
     <label>Batch size (rounds up to it)<input name="batch" inputmode="decimal" value="${esc(pcNum(it?.batch))}"></label>
     <label class="check"><input type="checkbox" name="urgent" ${it?.urgent ? "checked" : ""}> Urgent every day</label>
@@ -451,23 +451,115 @@ async function pcImport(body) {
 
 function pcPreview(box, body) {
   const p = PC.preview;
-  const days = PC.home.meta.day_names;
-  const bad = p.rows.filter((r) => r.problem).length;
+  const meta = PC.home.meta;
+  const days = meta.day_names;
+  const units = meta.units || [];
+  // what still stops a row: the server's own problem (a bad batch size...) or a missing unit / shelf life
+  p.rows.forEach((r) => { r.other = r.problem && !(r.missing || []).length ? r.problem : ""; r.use = !r.problem; });
+  const issue = (r) => {
+    if (!String(r.name || "").trim()) return "The item name is missing";
+    if (r.other) return r.other;
+    const need = [];
+    if (!String(r.unit || "").trim()) need.push("a unit");
+    if (r.kind === "prep" && !String(r.shelf || "").trim()) need.push("a shelf life");
+    return need.length ? `Needs ${need.join(" and ")}` : "";
+  };
+  const same = (r) => r.pars.every((x) => x === r.pars[0]);
+  const groups = [];
+  p.rows.forEach((r, i) => {
+    let g = groups.find((x) => x.name === r.category);
+    if (!g) groups.push(g = { name: r.category, rows: [] });
+    g.rows.push(i);
+  });
+  const rowHtml = (r, i) => `<tr data-i="${i}">
+      <td><input type="checkbox" class="pc-use" ${r.use ? "checked" : ""} ${issue(r) ? "disabled" : ""} aria-label="Use ${esc(r.name)}"></td>
+      <td><input class="pc-in" data-f="name" value="${esc(r.name)}" maxlength="160" aria-label="Item name">
+        ${r.exists ? '<span class="badge">update</span>' : '<span class="badge on">new</span>'}
+        <div class="small bad-text pc-why">${esc(issue(r))}</div></td>
+      <td><select class="pc-in" data-f="kind" aria-label="Type">${Object.entries(meta.kinds).map(([k, v]) => `<option value="${k}" ${k === r.kind ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td>
+      <td><input class="pc-in" data-f="unit" list="pc-units" value="${esc(r.unit)}" maxlength="40" placeholder="Pick or type" aria-label="Unit"></td>
+      <td><input class="pc-in" data-f="shelf" value="${esc(r.shelf)}" maxlength="30" placeholder="${r.kind === "pull" ? "Not needed" : "3 days"}" ${r.kind === "pull" ? "disabled" : ""} aria-label="Shelf life"></td>
+      <td>${same(r) ? `<input class="pc-in pc-par" data-f="par" inputmode="decimal" value="${esc(r.pars[0])}" placeholder="0" aria-label="Par every day">`
+        : `<span class="small">${r.pars.map((x, d) => `${esc(days[d])} ${esc(x || "0")}`).join(" · ")}</span>`}</td></tr>`;
+  const bad = p.rows.filter((r) => issue(r)).length;
   box.innerHTML = `<div class="card pc-box"><h2>Check the rows</h2>
-    <p class="small">Read from ${esc({ csv: "a CSV file", excel: "an Excel file", pdf: "a PDF" }[p.source] || p.source)}: ${p.rows.length} rows${bad ? `, <b class="bad-text">${bad} to fix</b> (they are not ticked)` : ""}.
-      Items already on the list are updated.</p>
+    <p class="small">Read from ${esc({ csv: "a CSV file", excel: "an Excel file", pdf: "a PDF" }[p.source] || p.source)}: ${p.rows.length} items in ${groups.length} ${groups.length === 1 ? "category" : "categories"}<span id="pc-bad">${bad ? `, <b class="bad-text">${bad} need something</b> before they can be saved` : ""}</span>.
+      Items already on the list are updated. To make or pull each day = par − on hand.</p>
     ${p.warnings.map((w) => `<p class="small note warn">${esc(w)}</p>`).join("")}
-    <div class="bo-scroll"><table class="mk-list"><thead><tr><th>Use</th><th>Item</th><th>Category</th><th>Type</th><th>Unit</th><th>Shelf life</th>
-      ${days.map((d) => `<th>${esc(d)}</th>`).join("")}</tr></thead><tbody>
-      ${p.rows.map((r, i) => `<tr><td><input type="checkbox" data-row="${i}" ${r.problem ? "disabled" : "checked"} aria-label="Use ${esc(r.name)}"></td>
-        <td><b>${esc(r.name || "—")}</b>${r.exists ? ' <span class="badge">update</span>' : ' <span class="badge on">new</span>'}
-          ${r.problem ? `<div class="small bad-text">${esc(r.problem)}</div>` : ""}</td>
-        <td>${esc(r.category)}</td><td>${esc(PC.home.meta.kinds[r.kind] || r.kind)}</td><td>${esc(r.unit)}</td><td>${esc(r.shelf)}</td>
-        ${r.pars.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <datalist id="pc-units">${units.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>
+    <div class="bo-scroll"><table class="mk-list pc-imp"><thead><tr><th>Use</th><th>Item</th><th>Type</th><th>Unit</th><th>Shelf life</th><th>Par (every day)</th></tr></thead>
+      ${groups.map((g, gi) => `<tbody data-g="${gi}"><tr class="pc-grp"><td><input type="checkbox" class="pc-guse" checked aria-label="Use every item in ${esc(g.name)}"></td>
+        <td colspan="5"><div class="pc-grp-in"><label>Category <input class="pc-cat" value="${esc(g.name)}" maxlength="80" aria-label="Category name"></label>
+          <span class="badge">${g.rows.length} ${g.rows.length === 1 ? "item" : "items"}</span><span class="grow"></span>
+          <span class="small muted">Fill the empty ones:</span>
+          <input class="pc-gf" data-f="unit" list="pc-units" placeholder="Unit" aria-label="Unit for empty rows in ${esc(g.name)}">
+          <input class="pc-gf" data-f="shelf" placeholder="Shelf life" aria-label="Shelf life for empty prep rows in ${esc(g.name)}">
+          <input class="pc-gf pc-par" data-f="par" inputmode="decimal" placeholder="Par" aria-label="Par for empty rows in ${esc(g.name)}"></div></td></tr>
+        ${g.rows.map((i) => rowHtml(p.rows[i], i)).join("")}</tbody>`).join("")}</table></div>
     <label class="check"><input type="checkbox" id="pc-upd" checked> Update items that are already on the list</label>
     <div class="actions"><span class="grow"></span><button class="btn primary" id="pc-save">Save the ticked rows</button></div></div>`;
+  const groupTick = (tb) => {
+    const live = [...tb.querySelectorAll(".pc-use:not(:disabled)")];
+    $(".pc-guse", tb).checked = live.length > 0 && live.every((c) => c.checked);
+  };
+  const refresh = (tr) => {
+    const r = p.rows[Number(tr.dataset.i)];
+    const why = issue(r);
+    const use = $(".pc-use", tr);
+    if (why) { use.checked = false; r.use = false; } else if (use.disabled) { use.checked = true; r.use = true; }
+    use.disabled = !!why;
+    $(".pc-why", tr).textContent = why;
+    const sh = $('[data-f="shelf"]', tr);
+    sh.disabled = r.kind === "pull";
+    sh.placeholder = r.kind === "pull" ? "Not needed" : "3 days";
+    const n = p.rows.filter((x) => issue(x)).length;
+    $("#pc-bad", box).innerHTML = n ? `, <b class="bad-text">${n} need something</b> before they can be saved` : "";
+    groupTick(tr.closest("tbody"));
+  };
+  box.querySelectorAll("tbody[data-g]").forEach(groupTick);
+  const set = (r, f, v) => {
+    if (f === "par") r.pars = r.pars.map(() => v);
+    else r[f] = v;
+  };
+  box.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.classList.contains("pc-cat")) {   // rename the whole category
+      const g = groups[Number(t.closest("tbody").dataset.g)];
+      g.rows.forEach((i) => { p.rows[i].category = t.value.trim(); });
+      return;
+    }
+    if (t.classList.contains("pc-in")) {
+      const tr = t.closest("tr");
+      set(p.rows[Number(tr.dataset.i)], t.dataset.f, t.value);
+      refresh(tr);
+    }
+  });
+  box.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.classList.contains("pc-in") && t.tagName === "SELECT") { refresh(t.closest("tr")); return; }
+    if (t.classList.contains("pc-use")) { p.rows[Number(t.closest("tr").dataset.i)].use = t.checked; groupTick(t.closest("tbody")); return; }
+    if (t.classList.contains("pc-guse")) {
+      t.closest("tbody").querySelectorAll(".pc-use:not(:disabled)").forEach((c) => { c.checked = t.checked; p.rows[Number(c.closest("tr").dataset.i)].use = t.checked; });
+      return;
+    }
+    if (t.classList.contains("pc-gf") && t.value.trim()) {   // fill the empty ones in this category
+      const f = t.dataset.f, v = t.value.trim();
+      t.closest("tbody").querySelectorAll("tr[data-i]").forEach((tr) => {
+        const r = p.rows[Number(tr.dataset.i)];
+        const empty = f === "par" ? r.pars.every((x) => x === "") : !String(r[f] || "").trim();
+        if (!empty || (f === "shelf" && r.kind === "pull")) return;
+        set(r, f, v);
+        const inp = $(`[data-f="${f}"]`, tr);
+        if (inp) inp.value = v;
+        refresh(tr);
+      });
+      t.value = "";
+    }
+  });
   $("#pc-save", box).addEventListener("click", async () => {
-    const rows = [...box.querySelectorAll("[data-row]:checked")].map((c) => p.rows[Number(c.dataset.row)]);
+    const rows = p.rows.filter((r) => r.use && !issue(r)).map((r) => ({
+      name: r.name, category: r.category, kind: r.kind, station: r.station, unit: r.unit, shelf: r.shelf,
+      batch: r.batch, urgent: r.urgent, pars: r.pars }));
     if (!rows.length) { pcFail(new Error("Tick at least one row")); return; }
     try {
       const r = await pcPost("import", { rows, update_existing: $("#pc-upd", box).checked });

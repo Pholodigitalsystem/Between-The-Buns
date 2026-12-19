@@ -5,6 +5,7 @@ pydantic>=2.6
 psycopg[binary]>=3.1   # PostgreSQL (Neon on Vercel)
 cryptography>=42       # Login Vault encryption
 pypdf>=5               # Compliance and Manuals: read PDFs
+pdfminer.six>=20250506  # Prep Count: read printed sheets word by word (where each word sits, bold group names)
 segno>=1.6             # Manuals: QR code on printed posters
 openpyxl>=3.1          # Checklist: Excel import and export
 fpdf2>=2.7             # Checklist: PDF export

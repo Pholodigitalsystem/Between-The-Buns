@@ -71,19 +71,93 @@ def _pdf_lines(data: bytes) -> list[str]:
     return lines
 
 
+SEP = re.compile(r"\t|\s*\|\s*|\s{2,}")
+
+
+def pieces(ln: str) -> list[tuple[int, int, str]]:
+    """The cells of a PDF line with where each starts and ends on the line (cells are split at wide
+    gaps, tabs and bars)."""
+    out, pos = [], 0
+    for m in list(SEP.finditer(ln)) + [None]:
+        seg = ln[pos:m.start() if m else len(ln)]
+        if seg.strip():
+            a = pos + len(seg) - len(seg.lstrip())
+            out.append((a, a + len(seg.strip()), seg.strip()))
+        if m:
+            pos = m.end()
+    return out
+
+
 def split_line(ln: str) -> list[str]:
-    parts = re.split(r"\t|\s*\|\s*|\s{2,}", ln.strip())
-    return [p.strip() for p in parts if p.strip()]
+    return [t for _, _, t in pieces(ln)]
+
+
+def align(ln: str, heads: list[tuple[int, int, str]]) -> list[str]:
+    """A PDF line's cells put under the column titles they sit beneath. A PDF has no real columns:
+    an empty cell leaves only a wider gap, so cells cannot simply be counted from the left. Each
+    cell goes to the column whose title it lines up with (left, right or centre), keeping the
+    left-to-right order. A run of numbers with single spaces (the day pars) is split into numbers."""
+    cells = []
+    for a, b, t in pieces(ln):
+        words = list(re.finditer(r"\S+", t))
+        if len(words) > 1 and all(NUM.match(w.group()) for w in words):
+            cells += [(a + w.start(), a + w.end(), w.group()) for w in words]
+        else:
+            cells.append((a, b, t))
+    return align_cells(cells, heads)
+
+
+def align_cells(cells: list[tuple[float, float, str]], heads: list[tuple[float, float, str]]) -> list[str]:
+    """Cells (start, end, text), left to right, given to the column titles they line up with."""
+    n, k = len(heads), len(cells)
+    out = [""] * n
+    if not k:
+        return out
+
+    def cost(c, h):
+        (a, b, _), (ha, hb, _) = c, h
+        return min(abs(a - ha), abs(b - hb), abs((a + b) / 2 - (ha + hb) / 2))
+    if k > n:   # more cells than titles: each to its nearest title, joined
+        for c in cells:
+            j = min(range(n), key=lambda j: cost(c, heads[j]))
+            out[j] = f"{out[j]} {c[2]}".strip()
+        return out
+    # the cheapest way to give the cells to columns in order, one cell to a column
+    inf = float("inf")
+    best = [[inf] * n for _ in range(k)]
+    back = [[-1] * n for _ in range(k)]
+    for j in range(n):
+        best[0][j] = cost(cells[0], heads[j])
+    for i in range(1, k):
+        low, arg = inf, -1
+        for j in range(n):
+            if j - 1 >= 0 and best[i - 1][j - 1] < low:
+                low, arg = best[i - 1][j - 1], j - 1
+            if arg >= 0:
+                best[i][j] = low + cost(cells[i], heads[j])
+                back[i][j] = arg
+    j = min(range(n), key=lambda j: best[k - 1][j])
+    for i in range(k - 1, -1, -1):
+        out[j] = cells[i][2]
+        j = back[i][j]
+    return out
 
 
 def read_rows(filename: str, data: bytes, known: set) -> tuple[list[list[str]], str]:
     """The rows of the file, and where they came from: csv, excel or pdf."""
+    rows, source, _ = read_table(filename, data, known)
+    return rows, source
+
+
+def read_table(filename: str, data: bytes, known: set) -> tuple[list[list[str]], str, list[str] | None]:
+    """read_rows, plus a PDF's lines as they are on the page (to line cells up with the titles)."""
     if not data:
         raise ImportProblem("The file is empty")
     if len(data) > MAX_BYTES:
         raise ImportProblem("The file is larger than 4 MB")
     if data[:4] == b"%PDF":
-        return [split_line(ln) for ln in _pdf_lines(data)][:MAX_ROWS], "pdf"
+        lines = _pdf_lines(data)[:MAX_ROWS]
+        return [split_line(ln) for ln in lines], "pdf", lines
     if data[:4] == b"\xd0\xcf\x11\xe0":
         raise ImportProblem("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx, "
                             "or as CSV.")
@@ -95,11 +169,11 @@ def read_rows(filename: str, data: bytes, known: set) -> tuple[list[list[str]], 
             ok = False
         if not ok:
             raise ImportProblem("Use an Excel (.xlsx), CSV or PDF file")
-        return _xlsx_rows(data, known)[:MAX_ROWS], "excel"
+        return _xlsx_rows(data, known)[:MAX_ROWS], "excel", None
     if b"\x00" in data[:2000] or data[:3] in (b"\xff\xd8\xff", b"\x89PN") or data[:4] == b"GIF8":
         raise ImportProblem("Use an Excel (.xlsx), CSV or PDF file. A photo cannot be read: type "
                             "the lines in.")
-    return [[cell(v) for v in r] for r in read_csv(data)][:MAX_ROWS], "csv"
+    return [[cell(v) for v in r] for r in read_csv(data)][:MAX_ROWS], "csv", None
 
 
 def find_header(rows: list[list[str]], columns: dict[str, tuple]) -> tuple[int, dict[int, str]]:
@@ -150,12 +224,227 @@ def yes(v) -> bool:
     return norm(v) in ("y", "yes", "true", "1", "x", "urgent", "split", "ok")
 
 
-def is_heading(cells: list[str]) -> str:
-    """A PDF or sheet line that is only a category name, like FREEZER or Dry goods:"""
+DECOR = " -\u2013\u2014=*#\u2022_~>.:"
+SMALL = {"and", "or", "of", "the", "to", "in", "for", "a", "an", "with", "on", "at"}
+
+
+def nice_case(t: str) -> str:
+    """FREEZER PULL -> Freezer Pull; BBQ stays BBQ; Dry goods stays as it is written."""
+    if not t.isupper():
+        return t
+    out = []
+    for i, w in enumerate(t.split()):
+        lw = w.lower()
+        out.append(lw if i and lw in SMALL else w if not re.search(r"[AEIOUY]", w) else w.capitalize())
+    return " ".join(out)
+
+
+def heading_text(cells: list[str]) -> str:
+    """The category name a line could be (one short cell with no numbers), without numbering like
+    "1." and decoration like "--", or "" when it cannot be one."""
+    cells = [c for c in cells if str(c).strip()]
     if len(cells) != 1:
         return ""
-    t = cells[0].strip()
-    letters = re.sub(r"[^A-Za-z]", "", t)
-    if t.endswith(":") or (letters and letters.isupper() and 3 <= len(t) <= 40 and not re.search(r"\d", t)):
-        return t.rstrip(":").strip().title()[:80]
+    raw = str(cells[0]).strip()
+    t = re.sub(r"^\(?(\d{1,2}|[A-Za-z]|[IVX]{1,4})[.)]\s+", "", raw).strip(DECOR).strip()
+    if not t or len(t) > 40 or len(t.split()) > 5 or re.search(r"\d", t) or not re.search(r"[A-Za-z]", t):
+        return ""
+    return nice_case(re.sub(r"\s+", " ", t))[:80]
+
+
+def is_heading(cells: list[str]) -> str:
+    """A PDF or sheet line that is surely only a category name: FREEZER, Dry goods:, -- Sauces --,
+    or 2. Proteins. (A plain "Sauces" line is a category only when items follow it: the module
+    checks that.)"""
+    t = heading_text(cells)
+    if not t:
+        return ""
+    raw = str([c for c in cells if str(c).strip()][0]).strip()
+    letters = re.sub(r"[^A-Za-z]", "", raw)
+    marked = raw.endswith(":") or raw[0] in DECOR or raw[-1] in DECOR or bool(re.match(r"\(?(\d{1,2}|[A-Za-z]|[IVX]{1,4})[.)]\s", raw))
+    if marked or (letters.isupper() and len(t) >= 3):
+        return t
     return ""
+
+
+# ----------------------------------------------------------------------------- PDF tables by position
+# A PDF has no cells, only words placed on the page. To read a printed sheet (a prep sheet with
+# Produce | Unit | Sauces | Unit | Freezer pull side by side, bold group names part way down, names
+# that wrap onto a second line), each word is read with where it is and whether it is bold.
+
+class Piece:
+    __slots__ = ("x0", "x1", "y", "size", "bold", "text", "cont")
+
+    def __init__(self, x0, x1, y, size, bold, text, cont=False):
+        self.x0, self.x1, self.y, self.size, self.bold, self.text, self.cont = x0, x1, y, size, bold, text, cont
+
+    @property
+    def mid(self):
+        return (self.x0 + self.x1) / 2
+
+
+def _is_bold(fontname: str) -> bool:
+    f = (fontname or "").lower()
+    return any(w in f for w in ("bold", "black", "heavy", "semibold", ",b")) or f.endswith("-b")
+
+
+def _page_pieces(chars) -> list[Piece]:
+    """The words and phrases of a page in the order they were written, split at wide gaps and at
+    two spaces. A phrase that ends in a space and goes on just below (a wrapped cell) is joined."""
+    out, cur = [], []
+
+    def close():
+        while cur and not cur[-1].get_text().strip():
+            cur.pop()
+        if cur:
+            txt = "".join(c.get_text() for c in cur)
+            out.append(Piece(cur[0].x0, cur[-1].x1, cur[0].y0, max(c.size for c in cur),
+                             all(_is_bold(c.fontname) for c in cur if c.get_text().strip()), txt.strip()))
+        cur.clear()
+    for c in chars:
+        t = c.get_text()
+        if cur:
+            p = cur[-1]
+            same = abs(c.y0 - p.y0) <= 0.3 * max(c.size, 1) and c.x0 >= p.x0 - 0.5 and c.x0 - p.x1 <= 0.6 * max(c.size, 1)
+            if not same or (not t.strip() and not p.get_text().strip()):
+                ended_space = not p.get_text().strip()
+                close()
+                if out and ended_space and same is False:
+                    out[-1].cont = True
+                if not t.strip():
+                    continue
+        if t.strip() or cur:
+            cur.append(c)
+    close()
+    # a wrapped cell: "Caramelized " then "onions" centred just below it
+    merged: list[Piece] = []
+    for p in out:
+        q = merged[-1] if merged else None
+        if (q and q.cont and q.bold == p.bold and 0.6 * q.size <= q.y - p.y <= 1.8 * q.size
+                and (abs(q.mid - p.mid) <= 1.5 * q.size or abs(q.x0 - p.x0) <= q.size)):
+            q.text, q.x0, q.x1, q.cont = f"{q.text} {p.text}", min(q.x0, p.x0), max(q.x1, p.x1), False
+            continue
+        merged.append(p)
+    return merged
+
+
+def _lines(pieces: list[Piece]) -> list[list[Piece]]:
+    """Pieces at the same height, top to bottom, each line left to right."""
+    lines: list[list[Piece]] = []
+    for p in sorted(pieces, key=lambda p: -p.y):
+        if lines and lines[-1][0].y - p.y <= 0.45 * max(p.size, lines[-1][0].size):
+            lines[-1].append(p)
+        else:
+            lines.append([p])
+    return [sorted(ln, key=lambda p: p.x0) for ln in lines]
+
+
+def _split_numbers(p: Piece) -> list[Piece]:
+    """2 2 3 3 (the day pars, one space apart) as one piece each."""
+    words = p.text.split()
+    if len(words) < 2 or not all(NUM.match(w) for w in words):
+        return [p]
+    step, out, pos = (p.x1 - p.x0) / max(len(p.text), 1), [], 0
+    for w in words:
+        i = p.text.index(w, pos)
+        out.append(Piece(p.x0 + i * step, p.x0 + (i + len(w)) * step, p.y, p.size, p.bold, w))
+        pos = i + len(w)
+    return out
+
+
+def pdf_pages(data: bytes) -> list[list[list[Piece]]]:
+    """Each page of a PDF as lines of positioned pieces."""
+    try:
+        from pdfminer.high_level import extract_pages
+        from pdfminer.layout import LTChar
+    except ImportError:  # pragma: no cover
+        return []
+
+    def walk(o):
+        if isinstance(o, LTChar):
+            yield o
+        elif hasattr(o, "__iter__"):
+            for c in o:
+                yield from walk(c)
+    pages = []
+    try:
+        for n, page in enumerate(extract_pages(io.BytesIO(data), laparams=None)):
+            if n >= 60:
+                break
+            pages.append(_lines([s for p in _page_pieces(walk(page)) for s in _split_numbers(p)]))
+    except Exception:  # noqa: BLE001 - a PDF this reader cannot follow: the plain text is read instead
+        return []
+    return pages
+
+
+def _header(line: list[Piece], field_of) -> list[tuple[Piece, str | None]] | None:
+    """The column titles, if this line is the title row: each piece with its field (None when it is
+    not a known title)."""
+    if len(line) < 2:
+        return None
+    marks = [(p, field_of(p.text)) for p in line]
+    known = sum(1 for _, f in marks if f)
+    plain = all(not re.search(r"\d", p.text) and len(p.text.split()) <= 4 for p in line)
+    if known >= 2 or (known == 1 and plain and any(f and f != "name" for _, f in marks)):
+        return marks
+    return None
+
+
+def pdf_records(data: bytes, field_of) -> list[dict]:
+    """The rows of a printed sheet, block by block: a page can hold several lists side by side, each
+    starting with its own title row (Produce | Unit, then Sauces | Unit ...). field_of(title) names
+    the field of a known column title. Each record: {"fields": {field: text}, "bold": bool,
+    "block": the block's title when that title is a group name, else ""}. [] when no title row was
+    found (the caller then reads plain lines)."""
+    recs, layout = [], None
+    for lines in pdf_pages(data):
+        start = -1
+        for i, ln in enumerate(lines[:40]):
+            marks = _header(ln, field_of)
+            if marks:
+                start, new = i, marks
+                break
+        if start >= 0:
+            if any(f == "name" for _, f in new):
+                blocks = [("", [(p, f) for p, f in new])]
+            else:   # each unknown title is a list of its own, named by it: Produce | Unit | Sauces | Unit
+                blocks = []
+                for p, f in new:
+                    if f is None or not blocks:
+                        blocks.append((p.text if f is None else "", [(p, "name" if f is None else f)]))
+                    else:
+                        blocks[-1][1].append((p, f))
+            edges = [(blocks[i][1][-1][0].x1 + blocks[i + 1][1][0][0].x0) / 2 for i in range(len(blocks) - 1)]
+            layout = (blocks, edges, {norm(p.text) for p, _ in new})
+            body = lines[start + 1:]
+        elif layout:
+            body = lines
+        else:
+            continue
+        blocks, edges, titles = layout
+        per = [[] for _ in blocks]
+        for ln in body:
+            if sum(1 for p in ln if norm(p.text) in titles) >= 2:
+                continue        # the title row again (next page)
+            parts = [[] for _ in blocks]
+            for p in ln:
+                parts[sum(1 for e in edges if p.mid > e)].append(p)
+            for b, cells in enumerate(parts):
+                if not cells:
+                    continue
+                heads = blocks[b][1]
+                fields: dict[str, str] = {}
+                if len(heads) == 1:     # a list with only a name column: what follows the name is its unit
+                    fields["name"] = cells[0].text
+                    if len(cells) > 1:
+                        fields["unit"] = " ".join(c.text for c in cells[1:])
+                else:
+                    got = align_cells([(c.x0, c.x1, c.text) for c in cells], [(p.x0, p.x1, p.text) for p, _ in heads])
+                    for (p, f), v in zip(heads, got):
+                        if f and v:
+                            fields[f] = f"{fields[f]} {v}" if f in fields else v
+                per[b].append({"fields": fields, "bold": all(c.bold for c in cells),
+                               "block": blocks[b][0]})
+        for b in per:
+            recs += b
+    return recs[:MAX_ROWS]

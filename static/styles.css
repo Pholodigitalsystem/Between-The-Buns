@@ -1787,3 +1787,16 @@ td .sub { margin-top: 2px; }
   table.cards tbody tr:hover td { background: transparent; }
   .log-v2 li.log-row { padding: 12px 14px; }
 }
+
+/* Prep Count import: rows grouped under their category */
+.pc-imp tr.pc-grp td { background: color-mix(in srgb, var(--bun, #c8102e) 7%, var(--card, #fff)); border-top: 2px solid color-mix(in srgb, var(--bun, #c8102e) 35%, transparent); }
+.pc-imp .pc-grp-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; position: sticky; left: 8px; max-width: calc(100vw - 96px); }
+.pc-imp .pc-grp-in > label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 600; margin: 0; }
+.pc-imp .pc-grp-in .pc-cat { font-weight: 700; width: 200px; margin: 0; }
+.pc-imp .pc-grp-in .pc-gf { width: 130px; margin: 0; }
+.pc-imp input.pc-in, .pc-imp select.pc-in { min-width: 110px; margin: 0; }
+.pc-imp select.pc-in[data-f="kind"] { min-width: 150px; }
+.pc-imp input[data-f="name"] { min-width: 180px; }
+.pc-imp .pc-par, .pc-imp .pc-grp-in .pc-par { width: 80px; min-width: 70px; }
+.pc-imp .pc-why:empty { display: none; }
+@media (max-width: 700px) { .pc-imp .pc-grp-in > .muted { display: none; } .pc-imp .pc-grp-in .pc-cat { width: 150px; } .pc-imp .pc-grp-in .pc-gf { width: 104px; } }

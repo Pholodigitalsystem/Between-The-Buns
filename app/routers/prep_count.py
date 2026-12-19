@@ -194,7 +194,7 @@ def home(location_id: str, day: str | None = None, user: User = Depends(current_
             "has_items": has_items, "sheet": sheet_out(db, loc, sheet, role, user) if sheet else None,
             "expiring": _expiring(db, loc, role, user),
             "meta": {"kinds": pc.KINDS, "waste_reasons": pc.WASTE_REASONS, "frequencies": pc.FREQUENCIES,
-                     "channels": pc.CHANNELS, "contents": pc.CONTENTS, "day_names": pc.DAY_NAMES,
+                     "channels": pc.CHANNELS, "contents": pc.CONTENTS, "day_names": pc.DAY_NAMES, "units": pc.UNITS,
                      "keep_days": pc.KEEP_DAYS},
             "unread": len(notices.notices_for(db, user, pc.MODULE, location_id=loc.id, unread_only=True))}
 
@@ -1094,27 +1094,74 @@ def _kind(v: str) -> str:
     return "pull" if ("pull" in n or "freezer" in n) else "prep"
 
 
-def _rows_from_file(rows: list[list[str]], source: str) -> tuple[list[dict], list[str]]:
-    start, cols = si.find_header(rows, COLUMNS)
-    warnings = []
-    out = []
-    if start >= 0 and "name" in cols.values():
-        category = ""
-        for d in si.by_header(rows, start, cols):
-            if not d.get("name"):
+def _field_of(title: str) -> str | None:
+    n = si.norm(title)
+    return next((f for f, names in COLUMNS.items() if n in {si.norm(x) for x in names}), None)
+
+
+def _block_kind(title: str) -> str | None:
+    n = si.norm(title)
+    return "pull" if ("pull" in n or "freezer" in n) else None
+
+
+def _group_rows(recs: list[dict]) -> list[dict]:
+    """Records (fields, bold, block) to items, each under its category. A category is: the title of
+    the list it is in (Produce | Unit ...), a group name on a line of its own (bold, FREEZER,
+    Sauces:, -- Dairy --, or a name with nothing else just above items that have more), or the
+    category column (written only on the first item of a group, it carries down)."""
+    out, block, category, kind = [], None, "", None
+    for i, r in enumerate(recs):
+        d = r["fields"]
+        if r["block"] != block:
+            block = r["block"]
+            category = si.heading_text([block]) if block else ""
+            kind = _block_kind(block) if block else None
+        name = d.get("name", "").strip()
+        if not name or (si.norm(name) in KNOWN and sum(si.norm(v) in KNOWN for v in d.values()) >= 2):
+            continue
+        only = all(not str(v).strip() for k, v in d.items() if k != "name")
+        if only and si.heading_text([name]):
+            mates = [x for x in recs if x["block"] == block]
+            bold_rows = sum(x["bold"] for x in mates)
+            full_rows = sum(any(str(v).strip() for k, v in x["fields"].items() if k != "name") for x in mates)
+            nxt = recs[i + 1] if i + 1 < len(recs) and recs[i + 1]["block"] == block else None
+            nxt_full = bool(nxt and any(str(v).strip() for k, v in nxt["fields"].items() if k != "name"))
+            if (si.is_heading([name]) or (r["bold"] and bold_rows * 2 < len(mates))
+                    or (nxt_full and full_rows * 10 >= len(mates) * 7)):
+                category = si.heading_text([name])
+                if _block_kind(name):
+                    kind = "pull"
                 continue
-            if source == "pdf":
-                head = si.is_heading([d["name"]]) if sum(bool(v) for v in d.values()) == 1 else ""
-                if head:
-                    category = head
-                    continue
-            out.append({**d, "category": d.get("category") or category})
+        if d.get("category", "").strip():
+            category = d["category"].strip()
+        row = {**d, "category": category}
+        if kind and not d.get("kind"):
+            row["kind"] = kind
+        out.append(row)
+    return out
+
+
+def _rows_from_file(rows: list[list[str]], source: str, data: bytes = b"") -> tuple[list[dict], list[str]]:
+    warnings = []
+    if source == "pdf" and data:
+        recs = si.pdf_records(data, _field_of)
+        if recs and any(r["fields"].get("name") for r in recs):
+            out = _group_rows(recs)
+            warnings.append("Read from a PDF: a PDF can read differently from the original. Check every row.")
+            return out, warnings
+    start, cols = si.find_header(rows, COLUMNS)
+    if start >= 0 and "name" in cols.values():
+        recs = [{"fields": {k: str(v) for k, v in d.items() if v not in (None, "")}, "bold": False, "block": ""}
+                for d in si.by_header(rows, start, cols)]
+        out = _group_rows(recs)
     elif source == "pdf":
         warnings.append("No column titles were found in the PDF: each line was read as an item name followed "
                         "by its pars. Check every row.")
-        category = ""
-        for cells in rows:
+        category, out = "", []
+        for n, cells in enumerate(rows):
             head = si.is_heading(cells)
+            if not head and si.heading_text(cells) and n + 1 < len(rows) and any(si.NUM.match(w) for c in rows[n + 1] for w in c.split()):
+                head = si.heading_text(cells)
             if head:
                 category = head
                 continue
@@ -1129,6 +1176,8 @@ def _rows_from_file(rows: list[list[str]], source: str) -> tuple[list[dict], lis
                 row.update({f"par{i}": nums[-7 + i] for i in range(7)})
             elif nums:
                 row["par"] = nums[-1]
+            if _block_kind(category):
+                row["kind"] = "pull"
             out.append(row)
     else:
         raise si.ImportProblem("No column titles were found. The first row needs titles like Item, Category, "
@@ -1138,14 +1187,38 @@ def _rows_from_file(rows: list[list[str]], source: str) -> tuple[list[dict], lis
     return out, warnings
 
 
+def _tidy(db: Session, loc: Location, items: list[dict], warnings: list[str]) -> list[dict]:
+    """Categories spelled like ones already on the list (SAUCES -> Sauces), short units written out
+    (1/9 D -> 1/9 deep pan), and a name that is in the file twice (Turkey under Meats and under
+    Freezer pull) told apart by its category."""
+    cats = {si.norm(c): c for c in db.scalars(select(PcItem.category).where(
+        PcItem.location_id == loc.id, PcItem.active.is_(True)).distinct()) if c}
+    seen, twice = {}, []
+    for r in items:
+        c = pc.text(r.get("category"), 80)
+        if c:
+            r["category"] = cats.setdefault(si.norm(c), c)
+        if r.get("unit"):
+            r["unit"] = pc.nice_unit(r["unit"])
+        key = pc.text(r.get("name"), 160).lower()
+        if key and key in seen and r.get("category"):
+            r["name"] = f"{pc.text(r['name'], 120)} ({r['category']})"
+            twice.append(r["name"])
+        seen[key] = True
+    if twice:
+        warnings.append("These names were in the file twice, so the category was added to tell them apart: "
+                        + ", ".join(twice) + ". Rename them if you like.")
+    return items
+
+
 def _check_row(db: Session, loc: Location, raw: dict) -> dict:
     """One item from the file or the preview, cleaned; problem holds what to fix."""
     row = {"name": pc.text(raw.get("name"), 160), "category": pc.text(raw.get("category"), 80) or "Other",
            "kind": raw.get("kind") if raw.get("kind") in pc.KINDS else _kind(raw.get("kind") or raw.get("category") or ""),
-           "station": pc.text(raw.get("station"), 80), "unit": pc.text(raw.get("unit"), 40),
+           "station": pc.text(raw.get("station"), 80), "unit": pc.nice_unit(raw.get("unit")),
            "shelf": pc.text(raw.get("shelf"), 30), "batch": pc.text(raw.get("batch"), 12),
            "urgent": si.yes(raw.get("urgent")) if not isinstance(raw.get("urgent"), bool) else raw["urgent"],
-           "problem": ""}
+           "problem": "", "missing": []}
     if isinstance(raw.get("pars"), list):
         pars = raw["pars"]
     else:
@@ -1158,8 +1231,9 @@ def _check_row(db: Session, loc: Location, raw: dict) -> dict:
         pc.qty(row["batch"], "batch size")
         if not row["name"]:
             raise pc.PcError("The item name is missing")
+        row["missing"] = [k for k, gone in (("unit", not row["unit"]), ("shelf", row["kind"] == "prep" and not shelf)) if gone]
         if not row["unit"]:
-            raise pc.PcError("Give the unit (for example quarts, pans or lbs)")
+            raise pc.PcError("Give the unit (for example 1/9 deep pan, portion or litres)")
         if row["kind"] == "prep" and not shelf:
             raise pc.PcError("A prep item needs a shelf life, like 3 days")
     except pc.PcError as e:
@@ -1177,10 +1251,11 @@ async def import_preview(request: Request, location_id: str, filename: str = "",
     data = await request.body()
     try:
         rows, source = await run_in_threadpool(si.read_rows, filename, data, KNOWN)
-        items, warnings = _rows_from_file(rows, source)
+        items, warnings = await run_in_threadpool(_rows_from_file, rows, source, data)
     except si.ImportProblem as e:
         _fail(e)
     _need(bool(items), "No items were found in the file", 422)
+    items = _tidy(db, loc, items, warnings)
     checked = [_check_row(db, loc, r) for r in items[:500]]
     if len(items) > 500:
         warnings.append("Only the first 500 rows were read.")

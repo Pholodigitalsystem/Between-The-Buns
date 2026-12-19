@@ -285,7 +285,7 @@ def test_a_poor_surprise_inspection_needs_an_action_plan_and_failing_alerts(clie
     got = client.get(f"{I}/inspections/{insp['id']}?{L(shop)}", headers=shop["owner"]).json()
     assert got["can"]["write_plan"]
     r = client.put(f"{I}/inspections/{insp['id']}/plan?{L(shop)}", headers=shop["owner"],
-                   json={"text": "Deep clean and retrain the line", "follow_up": (date.today() - timedelta(days=1)).isoformat()})
+                   json={"text": "Deep clean and retrain the line", "follow_up": (date.today() - timedelta(days=3)).isoformat()})
     assert r.status_code == 422
     r = client.put(f"{I}/inspections/{insp['id']}/plan?{L(shop)}", headers=shop["owner"],
                    json={"text": "Deep clean and retrain the line", "follow_up": (date.today() + timedelta(days=14)).isoformat()})

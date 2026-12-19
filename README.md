@@ -296,6 +296,20 @@ open question.
   Sun, or one Par column); the manager checks every row on a preview before anything is saved, and
   items with the same name are updated. A scan or a photo cannot be read. A template (with three
   made-up examples) can be downloaded.
+  **Printed prep sheets (PDF).** Each word is read where it sits on the page, so a printed sheet keeps
+  its categories: several lists side by side (Produce | Unit, Sauces | Unit, Freezer pull) take their
+  category from their title; a group name on a line of its own (bold, CAPS, "Sauces:", "-- Dairy --",
+  "2. Dry goods") starts a new category; a Category column written only on the first item of a group
+  carries down (CSV and Excel too); a value under an empty cell stays in its own column; titles
+  printed again on the next page are skipped; a name that wraps onto a second line is joined. Items
+  under Freezer pull are pulls, the rest prep items. A category spelled like one already on the list
+  takes its spelling (SAUCES -> Sauces). Short units are written out: 1/6 S = 1/6 shallow pan,
+  1/9 D = 1/9 deep pan, por = Portion (hotel pans from full to 1/9, shallow or deep, are offered when
+  typing a unit). A name in the file twice (Turkey under Meats and Freezer pull) gets its category
+  added. The check screen groups the rows by category: rename a category, change the type, unit,
+  shelf life or par of any row, or fill the empty units, shelf lives and pars of a whole category at
+  once; a row that still needs a unit or shelf life cannot be ticked. Make or Pull each day = par -
+  on hand.
 - **Duties.** Each category is given to a cook for the day; the next day starts with the same people.
   A change shows on the sheet at once and the cook is told. **Move their work** hands everything
   open from someone away or leaving to someone else. Managers always count **On hand**; a cook needs

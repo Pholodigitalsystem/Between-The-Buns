@@ -363,6 +363,104 @@ def test_import_from_csv_excel_and_pdf(client, shop):
     assert client.get(f"{P}/template?location_id={a}", headers=shop["mgr"]).content[:2] == b"PK"
 
 
+
+def _sheet_pdf(pages):
+    """A printed prep sheet: each page is a list of (x, y, text, bold) placed exactly."""
+    from fpdf import FPDF
+    pdf = FPDF(orientation="L")
+    for words in pages:
+        pdf.add_page()
+        for x, y, t, bold in words:
+            pdf.set_font("helvetica", "B" if bold else "", 10)
+            pdf.text(x, y, t)
+    return bytes(pdf.output())
+
+
+def _preview(client, shop, data, name="sheet.pdf"):
+    r = client.post(f"{P}/import/preview?location_id={shop['a']}&filename={name}", headers=shop["mgr"], content=data)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_pdf_sheet_with_lists_side_by_side(client, shop):
+    """Like a printed BTB sheet: Produce | Unit, Sauces | Unit and Freezer pull side by side; bold
+    group names part way down (Starches, Dairy); a name wrapped onto a second line; short pan
+    units; the same name under two lists. All made up."""
+    w = [(20, 20, "Produce", True), (60, 20, "Unit", True), (110, 20, "Sauces", True), (150, 20, "Unit", True),
+         (200, 20, "Freezer pull", True),
+         (20, 30, "Diced onion", False), (60, 30, "1/9 D", False), (110, 30, "Ranch", False), (150, 30, "litres", False),
+         (200, 30, "Buns", False),
+         (20, 36, "Caramelized ", False), (22, 40, "peppers", False), (60, 36, "1/6 S", False),
+         (110, 36, "Aioli", False), (150, 36, "1/3S", False), (200, 36, "Patties", False),
+         (20, 46, "Starches", True), (110, 46, "Meats", True), (200, 46, "Dairy", True),
+         (20, 52, "Fries", False), (60, 52, "por", False), (110, 52, "Patties", False), (150, 52, "portion", False),
+         (200, 52, "Curds", False), (220, 52, "Por", False)]
+    r = _preview(client, shop, _sheet_pdf([w]))
+    rows = {x["name"]: x for x in r["rows"]}
+    assert [x["name"] for x in r["rows"]] == ["Diced onion", "Caramelized peppers", "Fries", "Ranch", "Aioli",
+                                               "Patties", "Buns", "Patties (Freezer pull)", "Curds"]
+    assert [rows[n]["category"] for n in ("Diced onion", "Fries", "Aioli", "Patties", "Buns", "Curds")] == \
+        ["Produce", "Starches", "Sauces", "Meats", "Freezer pull", "Dairy"]
+    assert rows["Diced onion"]["unit"] == "1/9 deep pan" and rows["Caramelized peppers"]["unit"] == "1/6 shallow pan"
+    assert rows["Aioli"]["unit"] == "1/3 shallow pan" and rows["Fries"]["unit"] == "Portion"
+    assert rows["Curds"]["unit"] == "Portion" and rows["Ranch"]["unit"] == "Litres"
+    # Freezer pull and the group under it are pulls; the rest are prep items
+    assert {n for n, x in rows.items() if x["kind"] == "pull"} == {"Buns", "Patties (Freezer pull)", "Curds"}
+    # no shelf life or freezer unit on the sheet: those rows say what they need
+    assert rows["Ranch"]["missing"] == ["shelf"] and rows["Buns"]["missing"] == ["unit"]
+    assert any("twice" in w for w in r["warnings"])
+    # filled in on the check screen, then saved in the order of the sheet
+    keep = []
+    for x in r["rows"]:
+        x.update(shelf=x["shelf"] or "2 days", unit=x["unit"] or "Each", pars=["4"] * 7)
+        keep.append(x)
+    assert call(client, "POST", shop["mgr"], "import", {"location_id": shop["a"], "rows": keep})["added"] == 9
+    items = call(client, "GET", shop["mgr"], f"items?location_id={shop['a']}")
+    got = {i["name"]: i for i in (items["items"] if isinstance(items, dict) else items)}
+    assert got["Buns"]["kind"] == "pull" and got["Fries"]["category"] == "Starches"
+
+
+def test_pdf_list_headings_columns_and_next_page(client, shop):
+    """One list with titles: CAPS, numbered and dashed group names, an empty Station cell, and the
+    titles printed again on page 2. A category already on the list keeps its spelling."""
+    item(client, shop, "Old sauce", category="Sauces")
+    head = [(15, 20, "Item", True), (70, 20, "Station", True), (120, 20, "Unit", True), (160, 20, "Shelf life", True),
+            (200, 20, "Par", True)]
+    p1 = head + [(15, 30, "SAUCES", False),
+                 (15, 36, "Ranch", False), (70, 36, "Cooler", False), (120, 36, "quarts", False), (160, 36, "3 days", False), (200, 36, "4", False),
+                 (15, 42, "Pesto", False), (120, 42, "1/9 D", False), (160, 42, "2 days", False), (200, 42, "2", False),
+                 (15, 50, "2. Dry goods", False),
+                 (15, 56, "Croutons", False), (120, 56, "bags", False), (160, 56, "5 days", False), (200, 56, "1", False)]
+    p2 = head + [(15, 30, "- Proteins -", False),
+                 (15, 36, "Pulled pork", False), (70, 36, "Line", False), (120, 36, "pans", False), (160, 36, "3 days", False), (200, 36, "3", False)]
+    r = _preview(client, shop, _sheet_pdf([p1, p2]))
+    rows = {x["name"]: x for x in r["rows"]}
+    assert list(rows) == ["Ranch", "Pesto", "Croutons", "Pulled pork"]
+    assert [rows[n]["category"] for n in rows] == ["Sauces", "Sauces", "Dry goods", "Proteins"]
+    assert rows["Pesto"]["station"] == "" and rows["Pesto"]["unit"] == "1/9 deep pan" and rows["Pesto"]["pars"] == ["2"] * 7
+    assert rows["Pulled pork"]["station"] == "Line" and rows["Pulled pork"]["shelf"] == "3 days"
+
+
+def test_category_written_once_carries_down(client, shop):
+    csv_data = ("Category,Item,Unit,Shelf life,Par\n"
+                "Sauces,Ranch,quarts,3 days,5\n"
+                ",Aioli,quarts,5 days,2\n"
+                "Freezer pull,Buns,case,,3\n"
+                ",Patties,case,,6\n").encode()
+    r = _preview(client, shop, csv_data, "items.csv")
+    assert [(x["name"], x["category"], x["kind"]) for x in r["rows"]] == [
+        ("Ranch", "Sauces", "prep"), ("Aioli", "Sauces", "prep"), ("Buns", "Freezer pull", "pull"),
+        ("Patties", "Freezer pull", "pull")]
+    assert r["rows"][2]["unit"] == "Case" and not r["rows"][3]["problem"]
+
+
+def test_units_written_out():
+    assert [pc.nice_unit(u) for u in ("1/6 S", "1/9 d", "1/3S", "1/2 D", "full pan", "Half hotel pan deep", "por",
+                                       "litres", "cambro", "pans")] == [
+        "1/6 shallow pan", "1/9 deep pan", "1/3 shallow pan", "1/2 deep pan", "Full pan", "1/2 deep pan", "Portion",
+        "Litres", "Cambro", "pans"]
+
+
 def test_history_reports_print_export_and_sixty_days(client, shop):
     setup(client, shop)
     a = shop["a"]

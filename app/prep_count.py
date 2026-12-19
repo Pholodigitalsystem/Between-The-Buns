@@ -54,6 +54,33 @@ class PcError(ValueError):
 
 # ----------------------------------------------------------------------------- who
 
+# Hotel pans and the other units a kitchen counts in. Sheets often write them short:
+# 1/6 S = a 1/6 shallow pan, 1/9 D = a 1/9 deep pan, por = portion.
+UNITS = ["Full shallow pan", "Full deep pan", "1/2 shallow pan", "1/2 deep pan", "1/3 shallow pan",
+         "1/3 deep pan", "1/4 shallow pan", "1/4 deep pan", "1/6 shallow pan", "1/6 deep pan",
+         "1/9 shallow pan", "1/9 deep pan", "Portion", "Litres", "Cambro", "Quarts", "Each", "Case",
+         "Bag", "lbs", "kg"]
+_WORDS = {"por": "Portion", "por.": "Portion", "portion": "Portion", "portions": "Portion", "ptn": "Portion",
+          "l": "Litres", "lt": "Litres", "ltr": "Litres", "litre": "Litres", "litres": "Litres", "liter": "Litres",
+          "liters": "Litres", "cambro": "Cambro", "cambros": "Cambro", "qt": "Quarts", "quart": "Quarts",
+          "quarts": "Quarts", "ea": "Each", "each": "Each", "cs": "Case", "case": "Case", "cases": "Case"}
+_PAN = re.compile(r"^(full|half|1/1|1/2|1/3|1/4|1/6|1/9)(?:\s*(?:hotel)?\s*(?:pan)?)?\s*"
+                  r"(s|sh|shallow|d|dp|deep)?\.?\s*(?:hotel)?\s*(?:pan)?$", re.I)
+
+
+def nice_unit(v) -> str:
+    """1/6 S -> 1/6 shallow pan, 1/9 D -> 1/9 deep pan, 1/3S -> 1/3 shallow pan, por -> Portion.
+    Anything else stays as it was written."""
+    t = text(v, 40)
+    m = _PAN.match(t)
+    if m:
+        size = {"full": "Full", "1/1": "Full", "half": "1/2"}.get(m.group(1).lower(), m.group(1))
+        depth = (m.group(2) or "").lower()
+        depth = "shallow " if depth.startswith("s") else "deep " if depth.startswith("d") else ""
+        return f"{size} {depth}pan"
+    return _WORDS.get(t.lower(), t)
+
+
 def location_ids(db: Session, user: User) -> list[str]:
     if not role_may_use(user, MODULE) or user.role in ("accountant", "social_media", "inspector"):
         return []

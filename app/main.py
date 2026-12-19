@@ -36,6 +36,7 @@ from .routers import prep_count as prep_router
 from .routers import order_sheet as order_router
 from .routers import inventory as inventory_router
 from .routers import duties as duties_router
+from .routers import corporate as corporate_router
 from .routers import enquiries
 from .routers import (auth, branding, brands, cash_out, checklist, cleaning, compliance, emergency, industries,
                       inspection,
@@ -160,7 +161,7 @@ for r in (auth.router, industries.router, brands.router, brands.look_router, loc
           manuals.router, checklist.router, shift_log.router, branding.router, marketing.router,
           inspection.router, cleaning.router, temperature_router.router,
           prep_router.router, order_router.router, inventory_router.router, duties_router.router,
-          enquiries.router):
+          enquiries.router, corporate_router.router):
     app.include_router(r)
 
 

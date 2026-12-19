@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from . import notices
 from .branding import prefix
 from .checklist import local_now
+from . import corporate as corp
 from .deps import admin_brand_ids, is_admin, my_location_ids
 from .models import (Brand, InAction, InAnswer, InFile, InInspection, InRanking, InSettings,
                      InTemplate, InTemplateVersion, Location, LocationModule, User,
@@ -223,13 +224,19 @@ def blank_point(text: str, **kw) -> dict:
 # ----------------------------------------------------------------------------- who
 
 def is_inspector(user: User) -> bool:
-    return user.role == "inspector"
+    """A Corporate inspector, or a Corporate team member given Edit on inspections."""
+    return user.role == "inspector" or corp.module_role(user, MODULE) == "inspector"
+
+
+def is_corp(user: User) -> bool:
+    """Corporate here: an admin, or a Corporate team member given Full on inspections."""
+    return is_admin(user) or corp.module_role(user, MODULE) == "admin"
 
 
 def location_ids(db: Session, user: User) -> list[str]:
     """The person's locations where the module is on (none for admins and inspectors, who work
     by brand)."""
-    if is_admin(user) or is_inspector(user) or not role_may_use(user, MODULE) \
+    if is_corp(user) or is_inspector(user) or user.role == "corporate" or not role_may_use(user, MODULE) \
             or user.role in ("accountant", "social_media"):
         return []
     return [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
@@ -245,7 +252,7 @@ def brand_locations(db: Session, brand_id: str) -> list[Location]:
 
 
 def brand_ids(db: Session, user: User) -> list[str]:
-    if is_inspector(user):
+    if is_inspector(user) or (is_corp(user) and not is_admin(user)):
         b = db.get(Brand, user.brand_id) if user.brand_id else None
         return [b.id] if b and not b.archived and brand_locations(db, b.id) else []
     if not is_admin(user):
@@ -258,7 +265,7 @@ def brand_ids(db: Session, user: User) -> list[str]:
 def brand_role(db: Session, user: User, brand_id: str) -> str | None:
     if brand_id not in brand_ids(db, user):
         return None
-    return "admin" if is_admin(user) else "inspector"
+    return "admin" if is_corp(user) else "inspector"
 
 
 def role_at(db: Session, user: User, location_id: str, ids: list[str] | None = None) -> str | None:

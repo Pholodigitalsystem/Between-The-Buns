@@ -123,7 +123,7 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
         locs.append({"id": loc.id, "name": loc.name, "city": loc.city, "brand_id": loc.brand_id,
                      "brand_name": db.get(Brand, loc.brand_id).name, "role": mk.role_at(db, user, i)})
     locs.sort(key=lambda x: (x["brand_name"], x["name"]))
-    return {"is_admin": is_admin(user), "is_team": mk.is_team(user), "brands": brands,
+    return {"is_admin": mk.is_corp(user), "is_team": mk.is_team(user), "brands": brands,
             "locations": locs}
 
 
@@ -1003,7 +1003,7 @@ def get_file(file_id: str, download: bool = False, user: User = Depends(current_
     f = db.get(MkFile, file_id)
     _need(bool(f), "File not found", 404)
     _need(f.used or f.created_by == user.id, "File not found", 404)
-    if is_admin(user):
+    if mk.is_corp(user):
         ok = mk.brand_role(db, user, f.brand_id) is not None
     elif mk.is_team(user):
         # the team: the brand's files, but not a location's quotes, and a request's files only

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from .. import branding as bo
+from .. import corporate as corp
 from .. import notices
 from ..audit import audit
 from ..branding import (CATEGORIES, DONE, LINE_STATES, PART_STEPS, PERIODS, PROBLEMS, ROLE_NAMES,
@@ -58,9 +59,9 @@ def _ctx(db: Session, user: User, location_id: str) -> tuple[Location, str]:
 
 
 def _corp(db: Session, user: User, brand_id: str) -> Brand:
-    _need(is_admin(user), "Only Corporate can do this")
+    _need(bo.is_corp(user), "Only Corporate can do this")
     b = db.get(Brand, brand_id or "")
-    if not b or not admin_of_brand(db, user, b.id):
+    if not b or not corp.acts_as_corporate(db, user, bo.MODULE, b.id):
         raise HTTPException(404, "Brand not found")
     return b
 
@@ -68,7 +69,7 @@ def _corp(db: Session, user: User, brand_id: str) -> Brand:
 def _order(db: Session, user: User, order_id: str) -> tuple[BoOrder, Location, str]:
     o = db.get(BoOrder, order_id)
     role = role_at(db, user, o.location_id) if o else None
-    if o and not role and is_admin(user):
+    if o and not role and corp.acts_as_corporate(db, user, bo.MODULE, o.brand_id):
         role = "admin"  # Corporate keeps seeing orders of a location where the module was turned off
     if not o or not role or (not bo.sees_all_orders(role) and o.placed_by != user.id):
         raise HTTPException(404, "Order not found")
@@ -228,13 +229,13 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
                      "can_order": can_order(db, user, role, i)})
     locs.sort(key=lambda x: (x["brand_name"], x["name"]))
     brands = []
-    if is_admin(user):
+    if bo.is_corp(user):
         seen = {}
         for l in locs:
             seen.setdefault(l["brand_id"], l["brand_name"])
         brands = [{"id": k, "name": v} for k, v in sorted(seen.items(), key=lambda x: x[1])]
-    return {"locations": [] if is_admin(user) else locs, "brands": brands,
-            "is_admin": is_admin(user)}
+    return {"locations": [] if bo.is_corp(user) else locs, "brands": brands,
+            "is_admin": bo.is_corp(user)}
 
 
 def _meta() -> dict:
@@ -512,7 +513,7 @@ def get_file(file_id: str, download: bool = False, user: User = Depends(current_
     elif f.created_by != user.id:
         item = db.scalar(select(BoItem).where(BoItem.photo_id == f.id))
         brands = {db.get(Location, i).brand_id for i in location_ids(db, user)}
-        if not item or (item.brand_id not in brands and not admin_of_brand(db, user, item.brand_id)):
+        if not item or (item.brand_id not in brands and not corp.acts_as_corporate(db, user, bo.MODULE, item.brand_id)):
             raise HTTPException(404, "File not found")
     safe = re.sub(r'[^A-Za-z0-9._ -]+', "", f.name).strip() or "file"
     return Response(f.content, media_type=f.content_type, headers={
@@ -1592,7 +1593,7 @@ def _scope(db: Session, user: User, brand_id: str, location_id: str,
            every: bool = False) -> tuple[str, list[str]]:
     """Corporate: the brand (or one location of it). Owners: one location, or all of theirs
     (every). Managers: their location."""
-    if is_admin(user):
+    if bo.is_corp(user):
         b = _corp(db, user, brand_id or (db.get(Location, location_id).brand_id if location_id and db.get(Location, location_id) else ""))
         ids = [i for i in location_ids(db, user) if db.get(Location, i).brand_id == b.id]
         all_ids = list(db.scalars(select(Location.id).where(Location.brand_id == b.id)))

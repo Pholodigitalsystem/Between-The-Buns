@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..db import get_db
 from ..deps import current_user, is_admin
+from ..manuals import is_corp
 from ..manuals import (FOLDER_KEYS, FOLDERS, KINDS, LANGUAGES, MAX_FILE_BYTES, MAX_FOLDER_DEPTH,
                        NOTICE_DAYS, RECENT, ROLE_NAMES, ROLES, FileProblem, adds, adds_folders,
                        applies_at, clear_unsaved_uploads, custom_folders, drop_version,
@@ -177,7 +178,7 @@ def _parts_by_version(db: Session, version_ids: list[str]) -> dict[str, list[tup
 @router.get("/status")
 def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ids = location_ids(db, user)
-    return {"is_admin": is_admin(user), "user_id": user.id,
+    return {"is_admin": is_corp(user), "user_id": user.id,
             "locations": [{"id": l.id, "name": l.name, "city": l.city, "brand_id": l.brand_id,
                            "brand_name": bn, "role": role_at(db, user, l.id, ids)}
                           for l, bn in _locations(db, ids)]}

@@ -124,9 +124,14 @@ def test_roles(client, auth):
         assert client.put(f"/api/task-management/cash_out/{loc['id']}", headers=h,
                           json={"enabled": False}).status_code == 403
     r = client.post("/api/people", headers=auth, json={
-        "name": "X", "email": "x@example.com", "role": "corporate", "password": "team-password-1",
+        "name": "X", "email": "x@example.com", "role": "boss", "password": "team-password-1",
         "brand_id": loc["brand_id"], "location_ids": [loc["id"]]})
     assert r.status_code == 422
+    # A Corporate team member belongs to the brand as a whole (access set in the Corporate Panel)
+    r = client.post("/api/people", headers=auth, json={
+        "name": "X", "email": "x@example.com", "role": "corporate", "password": "team-password-1",
+        "brand_id": loc["brand_id"], "location_ids": [loc["id"]]})
+    assert r.status_code == 200 and r.json()["role"] == "corporate"
 
 
 def test_upgrade_puts_old_data_in_between_the_buns(client, auth):

@@ -19,6 +19,7 @@ afterwards), and they only see their own brand's locations.
 | **Brand → Locations** | Admins | Add the brand's restaurants: name, city or town, province, address, postal code, phone, contact name and email, status and notes. Search, edit, archive or restore, and export to CSV. |
 | **Brand → People** | Admins | Add the brand's owners, managers, supervisors and staff, give them a password, and choose the locations each one works at. Reset passwords and turn accounts off. |
 | **Brand → Task Management** and **Brand → Inventory Management** | Main admin chooses the plan; admins turn modules on | The **main admin** first chooses what the brand has **taken** in each phase (the whole phase, only some modules, or not taken). Admins then turn the taken modules on at the brand's locations. A module the brand has not taken cannot be turned on anywhere. |
+| **Brand → Corporate Panel** | Main admin adds it to the brand's plan; brand admins and the Corporate team use it | The third phase, next to Task Management and Inventory Management: head office's workspace for the brand. Scored corporate inspections with the brand's own checklist, corporate inventory and brand orders, marketing approvals, new location openings with the 153-task opening checklist, agreements and manuals, locations, and the **Corporate team** (area managers, directors...) with the access each person has. See below. |
 | **Duty Board** | Managers (and supervisors who manage) | In **My modules → Duty Board**: every person at the location in a row, and the day's duties (checklists, cleaning tasks, temperature rounds, prep categories and duties written on the board) dragged onto the person who does them, for today or any of the next 6 days. Staff see **My duties today**. See below. |
 | **People** | Admins | Everyone the admin runs, with industry and brand filters. Industry admins and brand admins are added here. |
 | **Task Management** | Everyone | Phase 1, part of the Restaurants industry (not in the top menu). Admins open **Industries → Restaurants → a brand → Task Management** and turn modules on for the whole brand or location by location. Staff see **My modules**: only the modules turned on at their locations. |
@@ -866,6 +867,49 @@ This follows the Between the Buns **Branding and Corporate Supply Orders Module 
 
 **Not included:** payment and invoices (Corporate bills through its own system).
 
+### Corporate Panel (the Corporate phase)
+Head office's own workspace for a brand, next to Task Management and Inventory Management. The main
+admin adds it to a brand's plan on the brand's **Corporate Panel** tab; then it is under **Corporate**
+in the top menu.
+
+- **Who.** Brand admins (and industry and master admins) are **corporate editors**: full access, and
+  the only ones who change the Corporate team's access. A **Corporate team** login (role *Corporate
+  team*, added under **Corporate → Team & access** or **People**) gets only what an editor sets: for
+  each part — Inspections, Corporate inventory, Brand orders, Marketing, New openings, Agreements &
+  manuals, Locations — **None**, **View**, **Edit** (do the work) or **Full** (also approve and change
+  the set-up), and **All locations** or a list of locations. Ready-made roles fill this in: Director,
+  Area manager, Operations manager, Inspector, Marketing / social media, Supply and orders, Franchise
+  development, Accountant / legal, Custom. **Paused** removes access at once. Every change is logged.
+- **The Task Management modules.** A team member covering **every location** also works as Corporate
+  in the matching module: Full on Inspections, Brand orders, Marketing or Agreements & manuals makes
+  them Corporate in Inspection, Branding Orders, Marketing or the Manuals Library; Edit on Inspections
+  makes them a Corporate inspector there. A member limited to some locations works in the Corporate
+  Panel only, where they see only those locations.
+- **Overview:** the network inspection score, the leaderboard with grades, locations due for an
+  inspection (90 days), what is waiting on Corporate (orders, cancel requests, promotion requests,
+  posts, low stock), the next opening milestones and the documents to renew.
+- **Inspections:** scored surprise inspections on a phone with the brand's checklist (Between the
+  Buns: Environment 16 points, Product 20, Service 6, weighted). Yes / No / N/A, a comment and photos
+  on each point; required points and the required Service comments must be filled in. Each section
+  scores its Yes weights out of the weights answered; the overall score is the average of the
+  sections (or every weight added together, a setting). Grades: 90%+ Excellent, 80% Meets standard,
+  70% Needs improvement, below that Below standard; a failed critical point is flagged or scores 0.
+  Reports with corrective actions, score history, Copy report, CSV of one inspection or all of them.
+  The checklist is edited by those with Full; inspections keep the checklist they were scored on.
+  An inspection in progress is kept on the phone until it is saved.
+- **Corporate inventory and Brand orders** show head office's stock and the locations' orders from
+  **Branding Orders** (one set of data); those with Full open them there to count stock and approve.
+- **Marketing** shows the next three months of promotions and posts and the locations' requests
+  with their answer-by date, from **Marketing and Social Media**.
+- **New openings:** every new location gets the 153-task opening checklist in 18 sections, each task
+  with its usual vendor, company, contact, phone, email, deadline, who did it and comments (Call and
+  Text). Sections 16–18 are dated 7 days and 1 day before the opening day and on it; moving the
+  opening day moves those open tasks. A Contacts tab, other contacts, and the targets (dates, budget,
+  weekly sales, staff to hire).
+- **Agreements and manuals:** franchise agreements, manuals, leases and other documents (PDF, Word,
+  Excel, photos, video; up to 15 MB) for all locations or one, with version, dates and renewal
+  reminders (agreements 3 months ahead, leases 6 months, others 90 days). The previous file is kept.
+
 ### Marketing and Social Media
 This follows the Between the Buns **Marketing and Social Media Module SOP**.
 
@@ -1081,6 +1125,8 @@ app/inventory_connectors.py    the place for vendor and POS connections later (o
 app/routers/inventory.py       the Inventory Management module (Phase 2)
 app/recipe_import.py           reading prep and menu recipes from a PDF, Excel or CSV file
 app/routers/duties.py          the Duty Board: giving the day's duties from every module to people
+app/corporate.py               Corporate Panel: who may do what, the inspection checklist and scoring, the opening checklist
+app/routers/corporate.py       the Corporate Panel (Corporate phase)
 app/sheet_import.py            reading lists from CSV, Excel and PDF files (prep items, products, invoice lines)
 app/routers/auth.py            sign in, sign out, change password
 static/                        the screens (app.js, and checklist.js, cash-out.js, compliance.js, emergency.js,

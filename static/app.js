@@ -210,6 +210,7 @@ const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   signin: '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  corporate: '<path d="M3 21h18M4 21V7l8-4 8 4v14"/><path d="M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01M8 13.5h.01M16 13.5h.01"/>',
   board: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M9 9v10.5"/>',
 };
 const icon = (name, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
@@ -385,7 +386,10 @@ const NAV = [
   { view: "people", label: "People", icon: "people", admin: true },
   // Admins reach Task Management inside the Restaurants industry (each brand's Task Management
   // tab), not from the top menu. Staff get their own modules here.
-  { view: "task-management", label: "My modules", icon: "grid", show: () => !state.me.is_admin },
+  { view: "task-management", label: "My modules", icon: "grid", show: () => !state.me.is_admin && state.me.role !== "corporate" },
+  // The Corporate Panel: head office's workspace (admins and the Corporate team).
+  { view: "corporate", label: "Corporate", icon: "corporate", show: () => state.me.is_admin || state.me.role === "corporate" },
+  { view: "task-management", label: "My modules", icon: "grid", show: () => state.me.role === "corporate" && state.me.has_modules },
   { view: "brand-look", label: "Brand look", icon: "palette", show: () => ["owner", "brand_admin"].includes(state.me.role) && !!state.me.brand },
   { view: "activity", label: "Activity", icon: "pulse", admin: true },
   { view: "enquiries", label: "Enquiries", icon: "inbox", admin: true, show: () => state.me.is_master },
@@ -398,7 +402,7 @@ const canFound = () => state.me.is_master || state.me.role === "industry_admin";
 function homeView() {
   if (state.me.role === "brand_admin") return state.me.brand ? `brand/${state.me.brand.id}` : "account";
   return state.me.is_master ? "industries" : state.me.is_admin ? "brands" : state.me.role === "social_media" ? "marketing"
-    : state.me.role === "inspector" ? "inspection" : "task-management";
+    : state.me.role === "inspector" ? "inspection" : state.me.role === "corporate" ? "corporate" : "task-management";
 }
 
 async function route() {
@@ -616,6 +620,7 @@ async function viewBrand(box, brandId, tab = "locations") {
   const b = await api(`/api/brands/${brandId}`);
   const tabs = { locations: "Locations", people: "People" };
   if (b.task_management) { tabs.modules = "Task Management"; tabs.inventory = "Inventory Management"; }
+  tabs.corporate = "Corporate Panel";
   if (!tabs[tab]) tab = "locations";
   box.innerHTML = `
     ${state.me.role === "brand_admin" ? "" : `<div class="crumbs">${state.me.is_master
@@ -643,6 +648,7 @@ async function viewBrand(box, brandId, tab = "locations") {
   const inner = $("#brand-tab", box);
   if (tab === "locations") await renderLocations(inner, b);
   else if (tab === "people") await renderPeople(inner, b);
+  else if (tab === "corporate") await renderCorporatePlan(inner, b);
   else await renderModules(inner, b, tab === "inventory" ? 2 : 1);
 }
 
@@ -895,15 +901,16 @@ async function exportCsv(brand) {
 }
 
 /* ---------- People ---------- */
-const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "inspector",
+const ROLE_ORDER = ["staff", "supervisor", "manager", "owner", "accountant", "social_media", "inspector", "corporate",
   "brand_admin", "industry_admin", "admin"];
 const ROLE_NAMES = { admin: "Master admin", industry_admin: "Industry admin", brand_admin: "Brand admin", owner: "Owner", manager: "Manager", supervisor: "Supervisor", staff: "Staff",
-  accountant: "Accountant", social_media: "Social media team", inspector: "Corporate inspector" };
+  accountant: "Accountant", social_media: "Social media team", inspector: "Corporate inspector", corporate: "Corporate team" };
 const ADMIN_LEVELS = ["admin", "industry_admin", "brand_admin"];
 /** The roles the signed-in admin may give. */
 const givableRoles = () => ROLE_ORDER.filter((r) => state.me.is_master
   || (r !== "admin" && (r !== "industry_admin" || state.me.role === "industry_admin")));
-const BRAND_WIDE = { social_media: "Every location (Marketing only)", inspector: "Every location (Inspection only)" };
+const BRAND_WIDE = { social_media: "Every location (Marketing only)", inspector: "Every location (Inspection only)",
+  corporate: "Set in the Corporate Panel (Team and access)" };
 const ROLE_HELP = {
   staff: "Works at the chosen locations: does cash outs, purchases, wastage and staff meals.",
   supervisor: "Runs shifts at the chosen locations. In Cash Out the same as staff for now.",
@@ -912,6 +919,7 @@ const ROLE_HELP = {
   accountant: "An outside accountant (full package brands only). Sees nothing but the Compliance Folder's Tax Filings, once the owner gives access.",
   social_media: "The outside social media agency: one login for each team member. Sees nothing but Marketing and Social Media, for every location of the brand. Turn the account off when they leave.",
   inspector: "A member of Corporate's inspection team: one login for each inspector. Does the surprise inspections of every location of the brand and enters the scores. Sees nothing else.",
+  corporate: "Head office (area manager, director, marketing...): works in the Corporate Panel. A brand admin chooses which parts and which locations under Corporate → Team and access.",
   brand_admin: "Runs one brand: its locations, people and modules, and acts as Corporate for it. Can add more brand admins for the same brand.",
   industry_admin: "Runs one industry: adds its brands, their locations and people, and their brand admins. Sees nothing of other industries.",
   admin: "Master admin: runs the whole platform, every industry, brand, location, person and module.",

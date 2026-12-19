@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from .. import corporate as corp
 from ..audit import audit
 from ..config import LOCK_MINUTES, MAX_FAILED_LOGINS, SESSION_HOURS
 from ..db import get_db
@@ -42,6 +43,7 @@ def me_out(db: Session, a: User) -> dict:
             "role_name": ROLES.get(role, role), "is_admin": is_admin(a), "is_master": is_master(a),
             "industry": {"id": ind.id, "name": ind.name} if ind else None,
             "can_manage": can_manage(a), "platform": PLATFORM_NAME, "idle_minutes": IDLE_MINUTES,
+            "has_modules": role == "corporate" and bool(corp.member_modules(a)),
             "brand": look_of(brand) if brand else None,
             "locations": [{"id": l.id, "name": l.name, "city": l.city,
                            "modules": [m["key"] for m in ALL_MODULES if l.id in on.get(m["key"], ())]}

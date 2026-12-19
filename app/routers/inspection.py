@@ -127,7 +127,7 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
         locs.append({"id": loc.id, "name": loc.name, "city": loc.city, "brand_id": loc.brand_id,
                      "brand_name": db.get(Brand, loc.brand_id).name, "role": ins.role_at(db, user, i, ids)})
     locs.sort(key=lambda x: (x["brand_name"], x["name"]))
-    return {"is_admin": is_admin(user), "is_inspector": ins.is_inspector(user), "brands": brands,
+    return {"is_admin": ins.is_corp(user), "is_inspector": ins.is_inspector(user), "brands": brands,
             "locations": locs}
 
 
@@ -1736,7 +1736,7 @@ async def upload(request: Request, kind: str = "after", location_id: str = "", b
 def _may_see_file(db: Session, user: User, f: InFile) -> bool:
     if not f.used:
         return f.created_by == user.id
-    if is_admin(user):
+    if ins.is_corp(user):
         return ins.brand_role(db, user, f.brand_id) is not None
     if ins.is_inspector(user):
         if ins.brand_role(db, user, f.brand_id) is None:

@@ -28,12 +28,15 @@ ADMIN_ROLES = ("admin", "industry_admin", "brand_admin")
 ROLES = {"admin": "Master admin", "industry_admin": "Industry admin", "brand_admin": "Brand admin",
          "owner": "Owner", "manager": "Manager", "supervisor": "Supervisor",
          "staff": "Staff", "accountant": "Accountant", "social_media": "Social media team",
-         "inspector": "Corporate inspector"}
-BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_media", "inspector")
+         "inspector": "Corporate inspector", "corporate": "Corporate team"}
+BRAND_ROLES = ("owner", "manager", "supervisor", "staff", "accountant", "social_media", "inspector",
+               "corporate")
 # Roles that belong to the brand as a whole and are given no locations: the social media team
 # (an outside agency) works on every location's marketing and sees nothing else; a Corporate
 # inspector does surprise inspections at every location and sees nothing else.
-BRAND_WIDE_ROLES = ("social_media", "inspector")
+# A Corporate team member (area manager, director...) works for head office in the Corporate
+# Panel; a brand admin sets which modules and which locations they reach (User.corp_access).
+BRAND_WIDE_ROLES = ("social_media", "inspector", "corporate")
 
 
 class Industry(Base):
@@ -106,6 +109,9 @@ class User(Base):
     # wants to be told (None: the location's choice; else a list of "email", "text").
     phone: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     notify: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    # Corporate team members only: {"title": "Area manager", "levels": {section: none|view|edit|full},
+    # "locs": [location ids] (empty: every location), "active": true}. Set in the Corporate Panel.
+    corp_access: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
 
 class UserLocation(Base):
@@ -3135,3 +3141,105 @@ class Enquiry(Base):
     sender: Mapped[str] = mapped_column(String(64), default="", index=True)
     # The email alert: sent, failed or not set up (the email settings are not in Vercel yet).
     alert: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
+
+# ----------------------------------------------------------------------------- Corporate Panel
+class CoTemplate(Base):
+    """The brand's corporate inspection checklist (one per brand): sections, points, weights,
+    required and critical flags, the scoring method and the critical-fail rule."""
+    __tablename__ = "co_templates"
+    brand_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    content: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by_name: Mapped[str] = mapped_column(String(200), default="")
+
+
+class CoInspection(Base):
+    """A scored corporate inspection of one location. tpl: the checklist as it was used;
+    answers: {point id: {r: yes|no|na, n: comment, ph: [file ids]}}; sc: {section id: comment}."""
+    __tablename__ = "co_inspections"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    location_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="Surprise")
+    inspector: Mapped[str] = mapped_column(String(200), default="")
+    manager_on_duty: Mapped[str] = mapped_column(String(200), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    tpl: Mapped[dict] = mapped_column(JSON, default=dict)
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    sc: Mapped[dict] = mapped_column(JSON, default=dict)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    reinspect: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="draft", index=True)  # draft | submitted
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sections: Mapped[list] = mapped_column(JSON, default=list)  # [{name, pct}]
+    fails: Mapped[int] = mapped_column(Integer, default=0)
+    critical: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CoFile(Base):
+    """An inspection photo, or a document in the Agreements and manuals library."""
+    __tablename__ = "co_files"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="photo")  # photo | doc
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class CoOpening(Base):
+    """A new location being opened: its details, targets, the opening checklist (tasks, each
+    with its vendor contact) and other contacts."""
+    __tablename__ = "co_openings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    stage: Mapped[str] = mapped_column(String(20), default="planning")
+    target: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)   # town, province, address, franchisee, landlord...
+    targets: Mapped[dict] = mapped_column(JSON, default=dict)   # dates and numbers to reach
+    tasks: Mapped[list] = mapped_column(JSON, default=list)
+    contacts: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CoDoc(Base):
+    """A franchise agreement, manual or other corporate document, with its renewal date."""
+    __tablename__ = "co_docs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(40), default="other")
+    location_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    version: Mapped[str] = mapped_column(String(40), default="")
+    effective: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    renewal: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    file_id: Mapped[str] = mapped_column(String(36))
+    previous_file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CoAccessLog(Base):
+    """Every change to a Corporate team member's access: who, whose, what, when (kept)."""
+    __tablename__ = "co_access_log"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    brand_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    by_name: Mapped[str] = mapped_column(String(200), default="")
+    change: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

@@ -22,6 +22,7 @@ from xml.etree import ElementTree
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from . import corporate as corp
 from .deps import is_admin, my_location_ids
 from .models import (MlBlob, MlFile, MlFolder, MlManual, MlVersion, User, utcnow)
 from .phase1 import is_on, role_may_use
@@ -62,9 +63,16 @@ WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 
 # ----------------------------------------------------------------------------- who
 
+def is_corp(user: User) -> bool:
+    """Corporate here: an admin, or a Corporate team member given Full in the Corporate Panel."""
+    return is_admin(user) or corp.module_role(user, MODULE) == "admin"
+
+
 def location_ids(db: Session, user: User) -> list[str]:
     """The person's locations where the module is on."""
-    if not role_may_use(user, MODULE) or user.role == "accountant":
+    if corp.module_role(user, MODULE) == "admin":
+        return [i for i in corp.member_locations(db, user) if is_on(db, i, MODULE)]
+    if not role_may_use(user, MODULE) or user.role in ("accountant", "corporate"):
         return []
     return [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
 
@@ -72,7 +80,7 @@ def location_ids(db: Session, user: User) -> list[str]:
 def role_at(db: Session, user: User, location_id: str, ids: list[str] | None = None) -> str | None:
     if location_id not in (ids if ids is not None else location_ids(db, user)):
         return None
-    if is_admin(user):
+    if is_corp(user):
         return "admin"
     return user.role if user.role in ROLES else None
 

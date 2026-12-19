@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from . import notices
 from .checklist import local_now
+from . import corporate as corp
 from .deps import is_admin, my_location_ids
 from .models import (Brand, BoBudget, BoFile, BoItem, BoLine, BoLocation, BoOrder, BoPrefs,
                      BoRecurring, BoSettings, Location, LocationModule, User, UserLocation, utcnow)
@@ -74,9 +75,16 @@ def default_taxes() -> dict:
 
 # ----------------------------------------------------------------------------- who
 
+def is_corp(user: User) -> bool:
+    """Corporate here: an admin, or a Corporate team member given Full in the Corporate Panel."""
+    return is_admin(user) or corp.module_role(user, MODULE) == "admin"
+
+
 def location_ids(db: Session, user: User) -> list[str]:
     """The person's locations where the module is on."""
-    if not role_may_use(user, MODULE) or user.role == "accountant":
+    if corp.module_role(user, MODULE) == "admin":
+        return [i for i in corp.member_locations(db, user) if is_on(db, i, MODULE)]
+    if not role_may_use(user, MODULE) or user.role in ("accountant", "corporate"):
         return []
     return [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
 
@@ -84,7 +92,7 @@ def location_ids(db: Session, user: User) -> list[str]:
 def role_at(db: Session, user: User, location_id: str, ids: list[str] | None = None) -> str | None:
     if not location_id or location_id not in (ids if ids is not None else location_ids(db, user)):
         return None
-    if is_admin(user):
+    if is_corp(user):
         return "admin"
     return user.role if user.role in ROLE_NAMES else None
 

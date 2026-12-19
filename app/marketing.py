@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from . import notices
 from .branding import add_months, money, prefix
 from .checklist import local_now
+from . import corporate as corp
 from .deps import admin_brand_ids, is_admin, my_location_ids
 from .models import (Brand, Location, LocationModule, MkAsset, MkCost, MkDisplay, MkFile,
                      MkPost, MkPrintItem, MkPrintJob, MkPromotion, MkRequest,
@@ -101,10 +102,15 @@ def is_team(user: User) -> bool:
     return user.role == "social_media"
 
 
+def is_corp(user: User) -> bool:
+    """Corporate here: an admin, or a Corporate team member given Full on marketing."""
+    return is_admin(user) or corp.module_role(user, MODULE) == "admin"
+
+
 def location_ids(db: Session, user: User) -> list[str]:
     """The person's locations where the module is on (none for the social media team, who work
     for the whole brand, and for admins, who work by brand)."""
-    if is_admin(user) or is_team(user) or not role_may_use(user, MODULE) or user.role == "accountant":
+    if is_corp(user) or is_team(user) or not role_may_use(user, MODULE) or user.role in ("accountant", "corporate"):
         return []
     return [i for i in my_location_ids(db, user) if is_on(db, i, MODULE)]
 
@@ -121,7 +127,7 @@ def brand_locations(db: Session, brand_id: str) -> list[Location]:
 def brand_ids(db: Session, user: User) -> list[str]:
     """Brands this person works on as Corporate (admins) or as the social media team, where
     Marketing is on at a location at least."""
-    if is_team(user):
+    if is_team(user) or (is_corp(user) and not is_admin(user)):
         b = db.get(Brand, user.brand_id) if user.brand_id else None
         return [b.id] if b and not b.archived and brand_locations(db, b.id) else []
     if not is_admin(user):
@@ -134,7 +140,7 @@ def brand_ids(db: Session, user: User) -> list[str]:
 def brand_role(db: Session, user: User, brand_id: str) -> str | None:
     if brand_id not in brand_ids(db, user):
         return None
-    return "admin" if is_admin(user) else "social"
+    return "admin" if is_corp(user) else "social"
 
 
 def role_at(db: Session, user: User, location_id: str, ids: list[str] | None = None) -> str | None:

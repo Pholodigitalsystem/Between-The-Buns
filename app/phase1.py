@@ -100,6 +100,10 @@ ONLY_MODULES = {"accountant": {"compliance"}, "social_media": {"marketing"},
 
 
 def role_may_use(user, module: str) -> bool:
+    if getattr(user, "role", None) == "corporate":
+        # A Corporate team member: only the modules their Corporate Panel access reaches.
+        from .corporate import member_modules
+        return module in member_modules(user)
     allowed = ONLY_MODULES.get(getattr(user, "role", None) or "")
     return allowed is None or module in allowed
 

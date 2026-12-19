@@ -125,7 +125,10 @@ and answers, and a **Book a demo** form.
 - **Prices** are in one place at the top of `static/site/site.js` (`PLANS` and `PLAN_NOTE`): per
   location per month in Canadian dollars, with a yearly price. They are example prices to change.
 - **Book a demo** requests are kept and shown only to the master admin, on **Enquiries** in the
-  menu, with a status (New, Contacted, Signed up, Closed). A hidden box catches robots, and one
+  menu, with a status (New, Contacted, Signed up, Closed). Each request is also **emailed** to
+  info@onenetsolution.com (change it on the Enquiries page), with Reply-To set to the person, once
+  the email settings are in Vercel (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM).
+  Each request shows whether its email was sent. The request is kept even if the email fails. A hidden box catches robots, and one
   internet address can send 5 requests an hour.
 - When www.onenetsolution.com is connected, the website can be made the domain's home page and the
   sign-in moved to its own address (for example app.onenetsolution.com).
@@ -1002,7 +1005,8 @@ See **[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md)** for step-by-step instructions.
 | `VAULT_KEY` | The Login Vault's secret key: 32 random bytes in base64. The vault shows the admin a new key to copy the first time it is opened. **Never change or delete it** once passwords are saved, or they cannot be opened. On a computer, a `.vault_key` file is made instead. |
 | `IDLE_MINUTES` | Sign everyone out after this many minutes without use. The default is 30. |
 | `STORAGE_LIMIT_MB` | The size of the database plan, used to warn admins before it is full. The default is 1024 (Neon's free plan: 1 GB). Change it if you move to a bigger plan. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Checklist, Shift Log, Branding Orders, Marketing and Inspection alerts by email (and every new order, promotion request and quote request to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
+| `ENQUIRY_EMAIL` | Optional. Where website "Book a demo" alerts go at first (default info@onenetsolution.com). The master admin can change it on the Enquiries page. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Optional. Website demo request alerts, Checklist, Shift Log, Branding Orders, Marketing and Inspection alerts by email (and every new order, promotion request and quote request to Corporate), from any email service that offers SMTP. `SMTP_PORT` is usually 587. Without them, alerts show in the app only. See DEPLOY_VERCEL.md, step 12. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional. Checklist and Shift Log alerts by text message, through Twilio (each text costs a little). `TWILIO_FROM` is the Twilio phone number. |
 | `APP_URL` | Optional. The app's address, for the link in emails and texts. Vercel's own address is used when it is missing. |
 | `CRON_SECRET` | Optional. A password for `/api/tick` (the same as `/api/checklists/tick`), which a scheduler such as cron-job.org can call every few minutes so reminders, late-shift alerts, emails and texts go out even when nobody has the app open. |

@@ -1580,7 +1580,8 @@ async function viewActivity(box) {
 
 /* ---------- Website enquiries (master admin) ---------- */
 async function viewEnquiries(box) {
-  const { statuses, enquiries } = await api("/api/enquiries");
+  const { statuses, enquiries, alert_email, email_ready } = await api("/api/enquiries");
+  const ALERT = { sent: ["on", "Email sent"], failed: ["off", "Email not sent"], "not set up": ["", "No email: not set up"] };
   const site = `${location.origin}/site/`;
   const fresh = enquiries.filter((e) => e.status === "new").length;
   box.innerHTML = `
@@ -1588,6 +1589,12 @@ async function viewEnquiries(box) {
     <div class="toolbar"><p class="muted grow">"Book a demo" requests from the website,
       <a href="${esc(site)}" target="_blank" rel="noopener">${esc(site)}</a>, newest first.${fresh ? ` <b>${fresh} new.</b>` : ""}</p>
       <a class="btn ghost" href="/site/" target="_blank" rel="noopener">Open the website</a></div>
+    <form class="card panel" id="enq-alert"><div class="form-row">
+      <label class="grow">Email me each new request at<input name="email" type="email" required maxlength="200" value="${esc(alert_email)}"></label>
+      <button class="btn primary" type="submit" style="flex: 0 0 auto; align-self: flex-end">Save</button></div>
+      <p class="small ${email_ready ? "muted" : "error"}">${email_ready
+        ? "Email is set up: each request is emailed here the moment it is sent. Reply to the email to answer the person directly."
+        : "Email is not set up yet, so requests show here only. Add the email settings in Vercel (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM) to turn the emails on."}</p></form>
     <div class="table-wrap">${enquiries.length ? `<table class="cards"><thead><tr>
       <th>From</th><th>Business</th><th>Interested in</th><th>Message</th><th>Received</th><th>Status</th></tr></thead><tbody>
       ${enquiries.map((e) => `<tr>
@@ -1597,11 +1604,19 @@ async function viewEnquiries(box) {
         <td data-label="Business">${esc(e.business || "-")}<div class="sub muted">${esc(e.industry)}</div></td>
         <td data-label="Interested in">${esc(e.plan || "-")}${e.locations ? `<div class="sub muted">${esc(e.locations)} location(s)</div>` : ""}</td>
         <td data-label="Message" class="small">${esc(e.message || "")}</td>
-        <td data-label="Received"><span title="${esc(when(e.at))}">${esc(new Date(e.at).toLocaleDateString())}</span></td>
+        <td data-label="Received"><span title="${esc(when(e.at))}">${esc(new Date(e.at).toLocaleDateString())}</span>
+          ${ALERT[e.alert] ? `<div><span class="badge ${ALERT[e.alert][0]}">${esc(ALERT[e.alert][1])}</span></div>` : ""}</td>
         <td data-label="Status"><select data-enq="${esc(e.id)}">${Object.entries(statuses).map(([k, v]) =>
           `<option value="${k}" ${k === e.status ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td>
       </tr>`).join("")}</tbody></table>`
       : `<div class="empty">No enquiries yet. When someone sends "Book a demo" on the website, it shows here.</div>`}</div>`;
+  $("#enq-alert", box).addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      await api("/api/enquiries-alert", { method: "PUT", body: { email: ev.target.email.value } });
+      toast("Saved: new requests are emailed there");
+    } catch (ex) { toast(ex.message, true); }
+  });
   box.querySelectorAll("[data-enq]").forEach((sel) => sel.addEventListener("change", async () => {
     try {
       await api(`/api/enquiries/${sel.dataset.enq}`, { method: "PUT", body: { status: sel.value } });

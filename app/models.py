@@ -3133,3 +3133,5 @@ class Enquiry(Base):
     status: Mapped[str] = mapped_column(String(20), default="new")
     # A one-way code of the sender's internet address, only to stop floods of requests.
     sender: Mapped[str] = mapped_column(String(64), default="", index=True)
+    # The email alert: sent, failed or not set up (the email settings are not in Vercel yet).
+    alert: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)

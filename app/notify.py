@@ -47,11 +47,13 @@ def mobile(phone: str) -> str:
     return ""
 
 
-def send_email(to: str, subject: str, body: str) -> None:
+def send_email(to: str, subject: str, body: str, reply_to: str = "") -> None:
     msg = EmailMessage()
     msg["From"] = os.environ["EMAIL_FROM"]
     msg["To"] = to
     msg["Subject"] = subject
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.set_content(body)
     host, port = os.environ["SMTP_HOST"], int(os.getenv("SMTP_PORT") or 587)
     user, password = os.getenv("SMTP_USER", ""), os.getenv("SMTP_PASSWORD", "")

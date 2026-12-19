@@ -191,6 +191,10 @@ Variables** and add:
 | `SMTP_PASSWORD` | The SMTP password or key the service gives you |
 | `EMAIL_FROM` | The address emails come from, for example `checklists@yourdomain.ca` |
 
+The same settings turn on the website's **Book a demo** emails: each request is emailed to
+info@onenetsolution.com (change it on **Enquiries** in the menu). That address must be able to
+receive email: set up email for onenetsolution.com with your email provider first.
+
 **Text messages (optional, each text costs a little).** Make a Twilio account, buy a Canadian
 phone number, and add:
 

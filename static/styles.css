@@ -1909,3 +1909,50 @@ img[src="/icon.svg"].logo, img[src="/icon.svg"].hero-logo, img[src="/icon.svg"].
 .co-plan { padding: 16px; }
 .nowrap { white-space: nowrap; }
 @media (max-width: 640px) { .co-bar { grid-template-columns: minmax(0, 8em) minmax(0, 1fr) 3.4em; } .co-bar > .badge { display: none; } .co-task-ed { padding-left: 0; } }
+
+/* ---------- Corporate Panel look: tomato red band, mustard accents, ink tiles, condensed headings ---------- */
+@font-face { font-family: "Barlow Condensed"; src: url(/fonts/barlow-condensed-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url(/fonts/barlow-condensed-800.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+.cp { --cp-red: #cf261c; --cp-red-dark: #a81d15; --cp-mus: #f4b400; --cp-ink: #1b1714; --cp-soft: #f4f1ed; --cp-line: #e3ddd6;
+  --cp-amb: #a86b00; --cp-grn: #1f7a3e; --cp-head: "Barlow Condensed", var(--font-head); }
+.cp h1, .cp h2, .cp h3, .cp .co-sec { font-family: var(--cp-head); font-weight: 800; letter-spacing: .2px; line-height: 1.05; }
+.cp .co-sec { font-size: 26px; }
+.cp .card h3 { font-size: 22px; }
+.cp-band { background: var(--cp-red); color: #fff; border-radius: var(--radius); padding: 14px 16px 0; margin-bottom: 18px; overflow: hidden; }
+.cp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.cp-mark { font: 800 28px/1.05 var(--cp-head); }
+.cp-mark span { color: var(--cp-mus); }
+.cp-who { margin-left: auto; font-size: 13px; opacity: .9; }
+.cp-top select { background: #fff; color: var(--cp-ink); border: 0; border-radius: 8px; min-height: 36px; }
+.cp .cp-tabs { margin: 10px -4px 0; border: 0; gap: 4px; display: flex; overflow-x: auto; scrollbar-width: none; }
+.cp .cp-tabs a { color: #fff; opacity: .9; font-weight: 600; padding: 10px 14px; border: 0; border-radius: 10px 10px 0 0; white-space: nowrap; background: none; }
+.cp .cp-tabs a.active { background: var(--cream); color: var(--cp-ink); opacity: 1; }
+.cp .cp-tabs a:hover:not(.active) { background: rgba(255, 255, 255, .14); }
+.cp .co-kpi { background: var(--cp-ink); border: 0; }
+.cp .co-kpi b { color: var(--cp-mus); font: 800 44px/1 var(--cp-head); }
+.cp .co-bar-t { background: var(--cp-line); }
+.cp .co-bar-t i, .cp .co-bar-t i.co-good { background: var(--cp-mus); }
+.cp .co-bar-t i.co-warn { background: #e08a00; }
+.cp .co-bar-t i.co-bad { background: var(--cp-red); }
+.cp .btn.primary { background: var(--cp-red); border-color: var(--cp-red-dark); color: #fff; }
+.cp .btn.primary:hover { background: var(--cp-red-dark); }
+.cp .grid .btn.primary, .cp .co-acts .btn.primary { box-shadow: none; }
+.cp .badge.co-good { background: rgba(31, 122, 62, .14); color: var(--cp-grn); }
+.cp .badge.co-warn { background: rgba(244, 180, 0, .22); color: var(--cp-amb); }
+.cp .badge.co-bad { background: rgba(207, 38, 28, .13); color: var(--cp-red); }
+.cp .co-badtext { color: var(--cp-red); }
+.cp .co-scorebar { background: var(--cp-ink); }
+.cp .co-scorebar b { color: var(--cp-mus); font-family: var(--cp-head); font-size: 22px; }
+.cp .co-scorebar .co-big b { font-size: 32px; }
+.cp .co-score { color: var(--cp-red); font-family: var(--cp-head); font-size: 76px; }
+.cp .co-ometer b { color: var(--cp-red); font-family: var(--cp-head); font-size: 40px; }
+.cp .co-prog i { background: var(--cp-grn); }
+.cp .co-pt.yes { border-left-color: var(--cp-grn); } .cp .co-pt.no { border-left-color: var(--cp-red); }
+.cp .co-seg button.on.yes { background: var(--cp-grn); border-color: var(--cp-grn); }
+.cp .co-seg button.on.no { background: var(--cp-red); border-color: var(--cp-red); }
+.cp .co-open { border-top: 4px solid var(--cp-mus); }
+.cp .co-ohead { border-left: 5px solid var(--cp-mus); }
+.cp .co-osec summary b { font: 800 21px/1.1 var(--cp-head); }
+.cp .note.warn { background: rgba(244, 180, 0, .16); border-color: var(--cp-mus); }
+.cp .crumbs a { color: var(--cp-red); }
+@media (max-width: 640px) { .cp-band { border-radius: 0; margin: -4px -12px 14px; } .cp-who { margin-left: 0; width: 100%; } .cp-mark { font-size: 24px; } }

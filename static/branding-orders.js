@@ -949,7 +949,9 @@ async function boCorpCatalog(body) {
   const c = BO.corp;
   const rows = BO.catalog = await api(`/api/branding/catalog?brand_id=${BO.brand}&all=true`);
   body.innerHTML = `<div class="bo-bar"><p class="small muted">Locations can only order what is here. Sizes and options are set here; a location cannot change them.</p>
-      <span class="grow"></span><button class="btn primary" type="button" id="bo-new">+ New item</button></div>
+      <span class="grow"></span><button class="btn ghost" type="button" id="bo-import">Upload Excel, CSV or PDF</button>
+      <button class="btn primary" type="button" id="bo-new">+ New item</button></div>
+    <div id="bo-imp"></div>
     ${rows.length ? `<div class="table-wrap"><table class="bo-list"><thead><tr><th></th><th>Item</th><th>Category</th><th class="bo-r">Price</th><th>Stock</th><th></th></tr></thead>
       <tbody>${rows.map((i) => `<tr class="${i.active ? "" : "muted"}"><td class="bo-mini">${i.photo ? `<img alt="" data-bo-src="${esc(i.photo)}">` : ""}</td>
         <td><b>${esc(i.name)}</b> <span class="small muted">${esc(i.code)}</span><div class="small muted">${esc(i.sell_by)}${i.sizes.length ? ` · sizes ${esc(i.sizes.join(", "))}` : ""}${i.choices.length ? ` · ${esc(i.choices.join(", "))}` : ""}${i.fields.length ? " · custom flyer" : ""}</div></td>
@@ -959,7 +961,67 @@ async function boCorpCatalog(body) {
       : `<div class="table-wrap"><div class="empty">No items yet. Add trays, liner paper, cups, POS printers, gift cards, uniforms and flyers.</div></div>`}`;
   boImages(body);
   $("#bo-new", body).addEventListener("click", () => boItemForm(null));
+  $("#bo-import", body).addEventListener("click", () => boCatalogImport($("#bo-imp", body)));
   body.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => boItemForm(rows.find((i) => i.id === b.dataset.edit))));
+}
+
+/** Corporate uploads everything head office carries at once: an Excel, CSV or PDF list, or a plain
+ *  text list (one item per line). The rows are checked on screen before anything is saved. */
+function boCatalogImport(box) {
+  const tpl = (format) => boOpenFile(`/api/branding/items/template?${boQ({ brand_id: BO.brand, format })}`, `branding-catalog.${format}`);
+  box.innerHTML = `<div class="card bo-imp"><h2>Upload the catalog</h2>
+    <p class="small">An Excel, CSV or PDF file with titles like <b>Item, Category, Item code, Sold by, Price, Sizes, Colours, Stock, Low at,
+      Lead time, Description</b>, or a plain list with one item per line. Sizes can be written <i>S, M, L, XL</i> or <i>Small to XL</i>.
+      Items with the same item code (or name) are updated. Nothing is saved until you check the rows.</p>
+    <div class="actions ex-files"><span class="small muted">Example file:</span>
+      <button class="btn small ghost" type="button" data-ex="xlsx">Excel</button><button class="btn small ghost" type="button" data-ex="csv">CSV</button>
+      <button class="btn small ghost" type="button" data-ex="pdf">PDF</button></div>
+    <div class="actions"><label class="btn primary">Choose a file<input type="file" accept=".xlsx,.csv,.pdf,.txt" hidden></label>
+      <span class="grow"></span><button class="btn ghost" type="button" data-close>Close</button></div>
+    <div class="bo-prev"></div></div>`;
+  box.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => tpl(b.dataset.ex)));
+  $("[data-close]", box).addEventListener("click", () => { box.innerHTML = ""; });
+  $("input[type=file]", box).addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = "";
+    try {
+      if (file.size > 4_000_000) throw new Error("The file is larger than 4 MB");
+      const res = await fetch(`/api/branding/items/import/preview?${boQ({ brand_id: BO.brand, filename: file.name })}`, {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/octet-stream" }, body: file,
+      }).catch(() => { throw new Error("Uploading needs the internet"); });
+      const p = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(p.detail || "The file could not be read");
+      boCatalogPreview($(".bo-prev", box), p);
+    } catch (ex) { toast(ex.message, true); }
+  });
+  box.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+function boCatalogPreview(box, p) {
+  const c = BO.corp, bad = p.rows.filter((r) => r.problem).length;
+  box.innerHTML = `<h3>Check the rows</h3><p class="small">${p.rows.length} rows${bad ? `, <b class="bad-text">${bad} to fix</b> (not ticked)` : ""}.
+      Change a category here if it was guessed wrong.</p>
+    ${p.warnings.map((w) => `<p class="small note warn">${esc(w)}</p>`).join("")}
+    <div class="bo-scroll"><table class="mk-list"><thead><tr><th>Use</th><th>Item</th><th>Category</th><th>Sold by</th><th class="bo-r">Price</th><th>Sizes / colours</th><th>Stock</th></tr></thead><tbody>
+      ${p.rows.map((r, i) => `<tr><td><input type="checkbox" data-row="${i}" ${r.problem ? "disabled" : "checked"} aria-label="Use ${esc(r.name)}"></td>
+        <td><b>${esc(r.name || "—")}</b> ${r.exists ? '<span class="badge">update</span>' : '<span class="badge on">new</span>'} <span class="small muted">${esc(r.code)}</span>
+          ${r.problem ? `<div class="small bad-text">${esc(r.problem)}</div>` : r.warning ? `<div class="small muted">${esc(r.warning)}</div>` : ""}</td>
+        <td><select data-cat="${i}" aria-label="Category">${Object.entries(c.categories).map(([k, v]) => `<option value="${k}" ${r.category === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td>
+        <td>${esc(r.sell_by)}</td><td class="bo-r">${r.price === "" ? "—" : esc("$" + r.price)}</td>
+        <td>${esc([r.sizes.join(", "), r.choices.join(", ")].filter(Boolean).join(" · "))}</td><td>${esc(r.stock)}</td></tr>`).join("")}</tbody></table></div>
+    <label class="check"><input type="checkbox" id="bo-upd" checked> Update items already in the catalog</label>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="button" id="bo-isave">Save the ticked rows</button></div>`;
+  box.querySelectorAll("[data-cat]").forEach((s) => s.addEventListener("change", () => { p.rows[Number(s.dataset.cat)].category = s.value; }));
+  $("#bo-isave", box).addEventListener("click", async () => {
+    const rows = [...box.querySelectorAll("[data-row]:checked")].map((x) => p.rows[Number(x.dataset.row)]);
+    if (!rows.length) { toast("Tick at least one row", true); return; }
+    try {
+      const r = await api("/api/branding/items/import", { method: "POST", body: { brand_id: BO.brand, rows, update_existing: $("#bo-upd", box).checked } });
+      toast(`${r.added} added, ${r.updated} updated`);
+      route();
+    } catch (ex) { toast(ex.message, true); }
+  });
 }
 
 function boItemForm(i) {

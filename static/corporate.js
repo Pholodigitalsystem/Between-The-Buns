@@ -102,14 +102,14 @@ async function viewCorporate(box, brand = "", page = "", a = "", b = "") {
   const active = tabOf[key] || key;
   const allowed = CP_TABS.filter(([k, , sec]) => !sec || (sec === "team" ? CP.b.editor : cpCan(sec)));
   if (!allowed.some(([k]) => k === active)) { location.replace(cpHref()); return; }
-  box.innerHTML = `<div class="page-head co-head"><h1>Corporate Panel</h1>
-      ${st.brands.length > 1 ? `<select id="co-brand" aria-label="Brand">${st.brands.map((x) =>
-        `<option value="${esc(x.id)}" ${x.id === CP.brand ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`
-        : `<span class="muted">${esc(CP.b.name)}</span>`}
-      ${st.member ? `<span class="badge">${esc(st.member.title)}</span>` : ""}</div>
-    <div class="tabs" role="tablist">${allowed.map(([k, v]) =>
-      `<a role="tab" href="${cpHref(k)}" class="${k === active ? "active" : ""}">${esc(v)}</a>`).join("")}</div>
-    <div id="co-page"></div>`;
+  box.innerHTML = `<div class="cp"><header class="cp-band"><div class="cp-top">
+        <div class="cp-mark">${esc(CP.b.name)} <span>Corporate</span></div>
+        ${st.brands.length > 1 ? `<select id="co-brand" aria-label="Brand">${st.brands.map((x) =>
+          `<option value="${esc(x.id)}" ${x.id === CP.brand ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : ""}
+        <span class="cp-who">${esc(state.me.name || "")} · ${esc(st.member ? st.member.title : "Corporate editor")}</span></div>
+      <nav class="tabs cp-tabs" role="tablist">${allowed.map(([k, v]) =>
+        `<a role="tab" href="${cpHref(k)}" class="${k === active ? "active" : ""}">${esc(v)}</a>`).join("")}</nav></header>
+    <div id="co-page" class="cp-body"></div></div>`;
   $("#co-brand", box)?.addEventListener("change", (e) => { location.hash = "#corporate/" + encodeURIComponent(e.target.value); });
   const bar = $(".tabs", box), on = $(".tabs a.active", box);
   if (bar && on && on.getBoundingClientRect().right > bar.getBoundingClientRect().right) bar.scrollLeft += on.offsetLeft - 16;
@@ -431,7 +431,7 @@ async function cpInventory(box) {
   box.innerHTML = `<div class="actions co-acts"><p class="muted grow">Head office's stock of corporate-only items: gift cards, uniforms, packaging,
       equipment and print. Locations order them in Branding Orders; counted stock goes down when an order is ready or shipped.</p>
       ${r.manage ? `<a class="btn small primary" href="#branding-orders/c/${esc(CP.brand)}/stock">Count or change stock</a>
-        <a class="btn small ghost" href="#branding-orders/c/${esc(CP.brand)}/catalog">Catalog</a>` : ""}</div>
+        <a class="btn small ghost" href="#branding-orders/c/${esc(CP.brand)}/catalog">Catalog and upload</a>` : ""}</div>
     <div class="co-kpis"><div class="card co-kpi"><b>${r.items.length}</b><span>Items</span></div>
       <div class="card co-kpi"><b>${low.length}</b><span>Low or out of stock</span></div>
       <div class="card co-kpi"><b>${money(value)}</b><span>Value of counted stock (at location price)</span></div></div>

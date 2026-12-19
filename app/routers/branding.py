@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import branding as bo
 from .. import corporate as corp
+from .. import sheet_import as si
 from .. import notices
 from ..audit import audit
 from ..branding import (CATEGORIES, DONE, LINE_STATES, PART_STEPS, PERIODS, PROBLEMS, ROLE_NAMES,
@@ -418,6 +419,259 @@ def edit_item(item_id: str, body: ItemIn, user: User = Depends(current_user),
               old=old, new=new)
     db.commit()
     return item_out(item, corporate=True)
+
+
+# ----------------------------------------------------------------------------- catalog import
+# Corporate uploads the whole catalog (everything head office carries) from Excel, CSV or PDF.
+CATALOG_COLUMNS = {
+    "name": ("Item", "Item name", "Product", "Product name", "Name", "Inventory"),
+    "category": ("Category", "Group", "Type"),
+    "code": ("Item code", "Code", "SKU", "Item no", "Item number", "Product code"),
+    "description": ("Description", "Details"),
+    "sell_by": ("Sold by", "Sell by", "Unit", "UOM", "Pack"),
+    "pack_size": ("Units in it", "Pack size", "Units", "Per pack"),
+    "price": ("Price", "Price to locations", "Cost", "Unit price"),
+    "sizes": ("Sizes", "Size"),
+    "choices": ("Colours", "Colors", "Options", "Styles", "Colour", "Color"),
+    "stock": ("Stock", "In stock", "On hand", "Quantity", "Qty", "Count"),
+    "low_at": ("Low at", "Reorder at", "Low stock at", "Reorder level"),
+    "lead_time": ("Lead time",),
+    "notes": ("Notes",),
+}
+CATALOG_TEMPLATE = ["Item", "Category", "Item code", "Sold by", "Price", "Sizes", "Colours", "Stock", "Low at", "Lead time",
+                    "Description"]
+CATALOG_SAMPLES = [["BTB t-shirt", "Uniforms", "TS-01", "each", 15, "S, M, L, XL", "Black", "", 5, "1 week", "Crew t-shirt"],
+                   ["Gift cards", "Gift cards", "GC-01", "pack of 50", 25, "", "", 400, 100, "", ""],
+                   ["Receipt printer", "Equipment", "RP-01", "each", 320, "", "", 3, 1, "2 weeks", "Thermal, for MYR POS"]]
+_CAT_WORDS = [("gift_cards", ("gift card", "gift-card", "voucher")),
+              ("uniforms", ("uniform", "shirt", "t-shirt", "tshirt", "hat", "cap", "apron", "hoodie", "jacket", "visor")),
+              ("printed", ("print", "poster", "flyer", "coupon", "menu", "sticker", "decal", "banner", "frame", "table tent",
+                           "envelope", "card stock", "brochure")),
+              ("equipment", ("equipment", "machine", "mixer", "blender", "printer", "ipad", "tablet", "stand", "modem",
+                             "router", "gateway", "vpn", "network", "pos", "scanner", "caddy", "table number")),
+              ("packaging", ("packag", "tray", "liner", "cup", "lid", "bag", "box", "straw", "napkin", "wrap", "container"))]
+_SIZE_WORDS = {"xs": "XS", "x-small": "XS", "extra small": "XS", "s": "S", "small": "S", "sm": "S", "m": "M", "medium": "M",
+               "med": "M", "l": "L", "large": "L", "lg": "L", "xl": "XL", "x-large": "XL", "extra large": "XL",
+               "xxl": "2XL", "2xl": "2XL", "2x": "2XL", "xxxl": "3XL", "3xl": "3XL", "3x": "3XL"}
+CATALOG_KNOWN = {si.norm(s) for names in CATALOG_COLUMNS.values() for s in names}
+
+
+def _must(ok: bool, what: str, code: int = 422) -> None:
+    if not ok:
+        raise HTTPException(code, what)
+
+
+def _guess_category(text: str, name: str) -> str:
+    t = si.norm(text)
+    for k, v in CATEGORIES.items():
+        if t and t in (si.norm(k), si.norm(v)):
+            return k
+    hay = f"{t} {si.norm(name)}"
+    for k, words in _CAT_WORDS:
+        if any(w in hay for w in words):
+            return k
+    return "other"
+
+
+def _sizes(text: str) -> tuple[list[str], str]:
+    """S, M, L, XL — or a range: S to XL, Small - XL, XS-3XL."""
+    t = (text or "").strip()
+    if not t or si.norm(t) in ("one size", "n/a", "na", "-"):
+        return [], ""
+    m = re.match(r"^\s*([\w-]+(?: [a-z]+)?)\s*(?:to|-|–|through|thru)\s*([\w-]+(?: [a-z]+)?)\s*$", t, re.I)
+    if m:
+        a, b = _SIZE_WORDS.get(m.group(1).lower()), _SIZE_WORDS.get(m.group(2).lower())
+        if a and b and SIZES.index(a) <= SIZES.index(b):
+            return SIZES[SIZES.index(a):SIZES.index(b) + 1], ""
+    out = []
+    for part in re.split(r"[,/;|]+|\s{2,}", t):
+        p = part.strip()
+        if p:
+            out.append(_SIZE_WORDS.get(p.lower(), p.upper() if len(p) <= 4 else p))
+    return list(dict.fromkeys(out))[:20], ""
+
+
+def _check_catalog_row(db: Session, brand_id: str, raw: dict) -> dict:
+    name = " ".join(str(raw.get("name") or "").split())[:200]
+    if name and name == name.lower():  # "vpn gateway" -> "VPN gateway", "ipad stand" -> "iPad stand"
+        name = " ".join({"vpn": "VPN", "ipad": "iPad", "pos": "POS", "btb": "BTB"}.get(w, w) for w in name.split())
+        name = name[0].upper() + name[1:]
+    sizes, _ = _sizes(raw["sizes"]) if isinstance(raw.get("sizes"), str) else (raw.get("sizes") or [], "")
+    choices = raw["choices"] if isinstance(raw.get("choices"), list) else \
+        [c.strip() for c in re.split(r"[,/;|]+", str(raw.get("choices") or "")) if c.strip()]
+    row = {"name": name, "category": raw.get("category") if raw.get("category") in CATEGORIES
+           else _guess_category(str(raw.get("category") or ""), name),
+           "code": str(raw.get("code") or "").strip()[:60], "description": str(raw.get("description") or "").strip()[:4000],
+           "sell_by": str(raw.get("sell_by") or "").strip()[:80] or "each", "pack_size": 1, "price": "",
+           "sizes": [str(x)[:20] for x in sizes][:20], "choices": [str(x)[:60] for x in choices][:30], "stock": "", "low_at": 0,
+           "lead_time": str(raw.get("lead_time") or "").strip()[:80], "notes": str(raw.get("notes") or "").strip()[:2000],
+           "problem": "", "warning": ""}
+    try:
+        if not name:
+            raise si.ImportProblem("The item name is missing")
+        pk = si.number(raw.get("pack_size"), "units in it")
+        row["pack_size"] = max(1, int(pk)) if pk else 1
+        price = si.number(raw.get("price"), "price")
+        row["price"] = f"{price:.2f}" if price is not None else ""
+        st = si.number(raw.get("stock"), "stock")
+        row["stock"] = "" if st is None else int(st)
+        low = si.number(raw.get("low_at"), "low at")
+        row["low_at"] = int(low) if low is not None else 0
+    except si.ImportProblem as e:
+        row["problem"] = str(e)
+    if not row["problem"]:
+        notes = []
+        if row["price"] == "":
+            notes.append("no price yet: set it before locations order")
+        if row["stock"] != "" and (row["sizes"] or row["choices"]):
+            notes.append("stock is for one count: count each size under Stock")
+        row["warning"] = "; ".join(notes)
+    q = select(BoItem.id).where(BoItem.brand_id == brand_id)
+    row["exists"] = bool(name and ((row["code"] and db.scalar(q.where(func.lower(BoItem.code) == row["code"].lower()).limit(1)))
+                                   or db.scalar(q.where(func.lower(BoItem.name) == name.lower()).limit(1))))
+    return row
+
+
+def _catalog_rows(rows: list[list[str]], source: str) -> tuple[list[dict], list[str]]:
+    start, cols = si.find_header(rows, CATALOG_COLUMNS)
+    out, warnings = [], []
+    if start >= 0 and "name" in cols.values():
+        category = ""
+        for d in si.by_header(rows, start, cols):
+            if not d.get("name"):
+                continue
+            if sum(bool(v) for v in d.values()) == 1 and si.is_heading([d["name"]]):
+                category = si.is_heading([d["name"]])
+                continue
+            out.append({**d, "category": d.get("category") or category})
+    else:
+        # No column titles: a plain list, one item per line ("- Meat mixer", "T shirt from size small to XL").
+        category = ""
+        for cells in rows:
+            line = " ".join(c for c in cells if c).strip()
+            line = re.sub(r"^[\s\-–•*·\u2060]+", "", line).strip()
+            if not line:
+                continue
+            head = si.is_heading([line])
+            if head and len(rows) > 1 and line.endswith(":"):
+                category = head
+                continue
+            sizes = ""
+            m = re.search(r"\b(?:from\s+)?sizes?\s+(.+)$", line, re.I)
+            if m:
+                sizes, line = m.group(1), line[:m.start()].strip()
+            out.append({"name": line.rstrip(" -:"), "sizes": sizes, "category": category})
+        warnings.append("No column titles were found: each line was read as one item. Add prices, stock and "
+                        "categories after, or use the example file.")
+    if source == "pdf":
+        warnings.append("Read from a PDF: a PDF can read differently from the original. Check every row.")
+    return out, warnings
+
+
+@router.post("/items/import/preview")
+async def catalog_import_preview(request: Request, brand_id: str, filename: str = "",
+                                 user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read the catalog from Excel, CSV, PDF or a plain text list. Nothing is saved until the rows are checked."""
+    b = await run_in_threadpool(_corp, db, user, brand_id)
+    data = await request.body()
+    _must(bool(data), "The file is empty", 422)
+    _must(len(data) <= 4_000_000, "The file is larger than 4 MB", 413)
+    try:
+        if filename.lower().endswith(".txt"):
+            rows, source = [[ln] for ln in data.decode("utf-8", "replace").splitlines()], "text"
+        else:
+            rows, source = await run_in_threadpool(si.read_rows, filename, data, CATALOG_KNOWN)
+        items, warnings = _catalog_rows(rows, source)
+    except si.ImportProblem as e:
+        raise HTTPException(422, str(e))
+    _must(bool(items), "No items were found in the file", 422)
+    if len(items) > 500:
+        warnings.append("Only the first 500 rows were read.")
+    return {"source": source, "rows": [_check_catalog_row(db, b.id, r) for r in items[:500]], "warnings": warnings}
+
+
+class CatalogImportIn(In):
+    brand_id: str
+    rows: list[dict]
+    update_existing: bool = True
+
+
+@router.post("/items/import")
+def catalog_import(body: CatalogImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = _corp(db, user, body.brand_id)
+    _must(0 < len(body.rows) <= 500, "Send between 1 and 500 rows", 422)
+    rows = [_check_catalog_row(db, b.id, r) for r in body.rows]
+    bad = [f"Row {i + 1} ({r['name'] or 'no name'}): {r['problem']}" for i, r in enumerate(rows) if r["problem"]]
+    _must(not bad, "Fix these rows first: " + "; ".join(bad[:5]), 422)
+    names = [r["name"].lower() for r in rows]
+    _must(len(names) == len(set(names)), "The same item is in the file twice", 422)
+    added = updated = 0
+    for r in rows:
+        q = select(BoItem).where(BoItem.brand_id == b.id)
+        item = (r["code"] and db.scalar(q.where(func.lower(BoItem.code) == r["code"].lower()))) or \
+            db.scalar(q.where(func.lower(BoItem.name) == r["name"].lower()))
+        if item and not body.update_existing:
+            continue
+        new = item is None
+        if new:
+            item = BoItem(brand_id=b.id, name=r["name"], stock={}, active=True)
+            db.add(item)
+        item.name, item.category, item.code, item.description = r["name"], r["category"], r["code"], r["description"]
+        item.sell_by, item.pack_size, item.lead_time = r["sell_by"], r["pack_size"], r["lead_time"]
+        if r["notes"]:
+            item.notes = r["notes"]
+        if r["price"] != "" or new:
+            item.price_cents = _cents(r["price"] or "0")
+        item.sizes, item.choices = r["sizes"], r["choices"]
+        item.choice_label = (item.choice_label or "Colour or style") if item.choices else ""
+        item.low_at = r["low_at"]
+        if r["stock"] != "":
+            item.stock_mode = "count"
+            if not item.sizes and not item.choices:
+                item.stock = {bo.stock_key(): int(r["stock"])}
+        item.updated_at, item.updated_by = utcnow(), user.id
+        added, updated = added + new, updated + (not new)
+    audit(db, user, "create", "branding_item", b.id, f"{b.name}: catalog imported, {added} new and {updated} changed items")
+    db.commit()
+    return {"added": added, "updated": updated}
+
+
+@router.get("/items/template")
+def catalog_template(brand_id: str, format: str = "xlsx", user: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    """The blank catalog (three made-up examples), or the catalog as it is now."""
+    b = _corp(db, user, brand_id)
+    rows = [[i.name, CATEGORIES.get(i.category, "Other"), i.code, i.sell_by, f"{i.price_cents / 100:.2f}",
+             ", ".join(i.sizes or []), ", ".join(i.choices or []),
+             sum((i.stock or {}).values()) if i.stock_mode == "count" else "", i.low_at or "", i.lead_time, i.description]
+            for i in db.scalars(select(BoItem).where(BoItem.brand_id == b.id).order_by(BoItem.category, BoItem.name))]
+    return _sheet(CATALOG_TEMPLATE, rows or CATALOG_SAMPLES, "branding-catalog", format)
+
+
+def _sheet(header: list, rows: list, name: str, format: str) -> Response:
+    if format == "pdf":
+        from ..examples import example_pdf, pdf_response
+        return pdf_response(example_pdf("Branding catalog", header, rows), name)
+    if format == "csv":
+        buf = io.StringIO()
+        csv.writer(buf).writerows([header, *rows])
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.append(header)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for r in rows:
+        ws.append(r)
+    for i, _ in enumerate(header):
+        ws.column_dimensions[chr(65 + i)].width = 28 if i in (0, len(header) - 1) else 14
+    out = io.BytesIO()
+    wb.save(out)
+    return Response(out.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
 
 
 @router.post("/items/{item_id}/favourite")

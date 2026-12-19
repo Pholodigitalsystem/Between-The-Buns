@@ -123,10 +123,10 @@ format, and fails if any row needs a fix.
 | --- | --- | --- | --- |
 | Prep Count Sheet: items and pars (the PDF is a printed sheet, items under their category) | yes | yes | yes |
 | Checklist: an opening and a closing checklist (the PDF is a printed list) | yes | yes | yes |
-| Cleaning Schedule: tasks (daily, chosen days, weekly, monthly, every few days) | yes | yes | - |
+| Cleaning Schedule: tasks (daily, chosen days, weekly, monthly, every few days) | yes | yes | yes |
 | Temperature Log: coolers, freezers and hot holding units (new upload) | yes | yes | yes |
 | Digital Order Sheet: products | yes | yes | yes |
-| Inspection: template points | yes | yes | - |
+| Inspection: template points | yes | yes | yes |
 | Inventory: products, recipes, sales | yes | yes | yes |
 
 When a location already has items (Prep Count, Order Sheet), the example is its own current list,
@@ -247,7 +247,11 @@ This follows the Between the Buns **Cleaning Schedule Module SOP**.
   task**, take the photos there, and it is ticked on the checklist by itself (one record). The
   checklist's links can also open **Report a problem** and **Today's cleaning tasks**.
 - **Corporate templates.** Corporate keeps franchise-wide cleaning tasks; managers copy them, and a
-  Corporate video shows wherever the template is used. Tasks can also be imported from Excel or CSV.
+  Corporate video shows wherever the template is used. Tasks can also be imported from Excel, CSV or
+  PDF. A PDF laid out like the example file is read column by column. Any other PDF is read as a
+  printed list: a heading such as Daily, Weekly or Monthly sets the repeat of the lines under it,
+  any other heading is the equipment or area, and "(critical)" after a line makes it critical.
+  Tasks from a list are due at 22:00 (weekly ones on Monday, monthly ones on the 1st) until changed.
 - **Records:** kept **30 days**, with filters and Excel, CSV and PDF exports. Photos of repairs that
   are still open are kept until they are resolved. The coolers and freezers listed here are
   suggested by name when a unit is added in the Temperature Log.
@@ -577,7 +581,8 @@ This follows the Between the Buns **Inspection Module SOP**.
   its range), critical, photo and comment rules, points and weight, *what good looks like* with
   an example photo, and a link to a manual in the Manuals Library. **Every save is a new version**;
   inspections keep the version they used. **Copy and edit**, **lock** critical points or a whole
-  template, **import** from Excel or CSV (download the blank file first; PDF cannot be imported),
+  template, **import** from Excel, CSV or PDF (a PDF like the example file is read column by column; any
+  other PDF as a printed list, headings as areas and lines as Pass / Needs attention / Fail points),
   and **export** to Excel, CSV or PDF. A template can also be added to a checklist (Checklist
   module).
 - **Corrective actions:** given to a person with a due date and a priority; they are told. They

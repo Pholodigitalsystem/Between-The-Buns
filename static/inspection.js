@@ -904,9 +904,9 @@ async function inTemplates(body) {
     <div class="small muted">${t.use === "inhouse" ? esc(t.who_name) + (t.monthly ? " · every month" : "") + " · " : ""}version ${t.version}${t.owner ? ` · ${esc(t.owner)}'s own` : ""}${t.locations.length ? ` · ${esc(t.locations.join(", "))}` : ""}</div>
     ${t.can.inspect ? `<button class="btn primary small" type="button" data-start="${esc(t.id)}">Start</button>` : ""}</div>`;
   body.innerHTML = `<div class="bo-bar">${can.edit_templates ? `<button class="btn primary small" type="button" id="in-new">+ New template</button>
-      <button class="btn ghost small" type="button" id="in-import">Import Excel or CSV</button>` : ""}
+      <button class="btn ghost small" type="button" id="in-import">Import Excel, CSV or PDF</button>` : ""}
       <span class="grow"></span><span class="small muted">Example file:</span>
-      <button class="btn ghost small" type="button" data-blank="xlsx">Excel</button><button class="btn ghost small" type="button" data-blank="csv">CSV</button></div>
+      <button class="btn ghost small" type="button" data-blank="xlsx">Excel</button><button class="btn ghost small" type="button" data-blank="csv">CSV</button><button class="btn ghost small" type="button" data-blank="pdf">PDF</button></div>
     ${groups.map(([k, name]) => {
       const list = rows.filter((t) => t.use === k);
       return list.length ? `<h3 class="bo-h">${esc(name)}</h3><div class="in-cards">${list.map(card).join("")}</div>` : "";
@@ -919,7 +919,7 @@ async function inTemplates(body) {
 }
 
 async function inImport() {
-  const file = await inPick(".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  const file = await inPick(".xlsx,.csv,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   if (!file) return;
   if (file.size > 4_000_000) { toast("The file is larger than 4 MB", true); return; }
   let prev;

@@ -43,6 +43,11 @@ def example_pdf(title: str, header: list[str], rows: list[list] | None = None,
         if sum(widths) <= room or size <= 5.5:
             break
         size -= 0.5
+    while sum(widths) > room:   # still too wide at the smallest size: cut the widest values
+        i = widths.index(max(widths))
+        widths[i] -= min(sum(widths) - room, widths[i] - 12)
+        if widths[i] <= 12:
+            break
     if sum(widths) < room:      # spread what is left over the text columns
         extra = (room - sum(widths)) / len(widths)
         widths = [w + min(extra, 12) for w in widths]
@@ -77,9 +82,18 @@ def example_pdf(title: str, header: list[str], rows: list[list] | None = None,
                 head()
                 pdf.set_font("helvetica", "", size)
             for i, w in enumerate(widths):
-                pdf.cell(w, h + 1, _clean(r[i]) if i < len(r) else "", border=1)
+                pdf.cell(w, h + 1, _fit(pdf, _clean(r[i]) if i < len(r) else "", w - 2), border=1)
             pdf.ln()
     return bytes(pdf.output())
+
+
+def _fit(pdf, text: str, room: float) -> str:
+    """The text, cut with ... when it is wider than its column."""
+    if pdf.get_string_width(text) <= room:
+        return text
+    while text and pdf.get_string_width(text + "...") > room:
+        text = text[:-1]
+    return text.rstrip() + "..."
 
 
 def pdf_response(data: bytes, name: str):

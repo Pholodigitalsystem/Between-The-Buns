@@ -58,11 +58,11 @@ CASES = [
      "/api/checklists/import?location_id={a}&filename=Closing checklist.{f}", "mgr",
      lambda j: [w for w in j.get("warnings") or [] if not w.startswith("Read from a PDF")] + ([] if j.get("sections") else ["no sections"])
      + ([] if j["kind"] == "closing" and sum(len(s["tasks"]) for s in j["sections"]) == 7 else [j["kind"]])),
-    ("cleaning", "/api/cleaning/tasks-blank?location_id={a}&format={f}", ["xlsx", "csv"],
+    ("cleaning", "/api/cleaning/tasks-blank?location_id={a}&format={f}", ["xlsx", "csv", "pdf"],
      "/api/cleaning/tasks/import?location_id={a}", "mgr", lambda j: j["problems"] + ([] if j["tasks"] else ["none"])),
-    ("inspection", "/api/inspection/blank?brand_id={brand}&format={f}", ["xlsx", "csv"],
+    ("inspection", "/api/inspection/blank?brand_id={brand}&format={f}", ["xlsx", "csv", "pdf"],
      "/api/inspection/templates/import?brand_id={brand}&name=x.{f}", "admin",
-     lambda j: j["problems"] + ([] if sum(len(a.get("points") or a.get("items") or []) for a in j["areas"]) == 4
+     lambda j: [p for p in j["problems"] if not p.startswith("Read from a PDF")] + ([] if sum(len(a.get("points") or a.get("items") or []) for a in j["areas"]) == 4
                                 else ["not 4 points"])),
     ("temperature units", "/api/temperature/units/template?location_id={a}&format={f}", ["xlsx", "csv", "pdf"],
      "/api/temperature/units/import/preview?location_id={a}&filename=x.{f}", "mgr",
@@ -110,3 +110,69 @@ def test_temperature_units_from_a_list_of_my_own(client, shop):
     assert names["Back freezer"]["cold"] == "freezer" and len(names) == 4
     bad = client.post("/api/temperature/units/import", headers=h, json={"location_id": a, "rows": [{"name": "Box"}]})
     assert bad.status_code == 422
+
+
+def _list_pdf(lines):
+    """A printed list, as a manager might make one in Word: a title, bold headings, bullet lines."""
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    for kind, text in lines:
+        pdf.set_font("Helvetica", "B" if kind == "h" else "", 14 if kind == "t" else 11)
+        pdf.cell(0, 8, text, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def test_cleaning_pdf_example_reads_like_the_excel_one(client, shop):
+    a, h = shop["a"], shop["mgr"]
+    keys = ("name", "equipment", "product", "repeat", "days", "month_day", "every_days", "due_time",
+            "before_photo", "after_photo", "critical", "instructions")
+    got = {}
+    for f in ("xlsx", "pdf"):
+        data = _get(client, h, f"/api/cleaning/tasks-blank?location_id={a}&format={f}")
+        j = _post(client, h, f"/api/cleaning/tasks/import?location_id={a}", data)
+        got[f] = [{k: str(t[k]) for k in keys} for t in j["tasks"]]
+    assert got["pdf"] == got["xlsx"]
+
+
+def test_cleaning_from_a_printed_list(client, shop):
+    a, h = shop["a"], shop["mgr"]
+    data = _list_pdf([("t", "Kitchen cleaning list"), ("h", "DAILY"), ("l", "- Wipe the prep tables"),
+                      ("l", "- Empty the bins (critical)"), ("h", "Weekly tasks:"), ("l", "- Descale the dish machine"),
+                      ("h", "WALK-IN COOLER"), ("l", "- Wipe the door seals")])
+    j = _post(client, h, f"/api/cleaning/tasks/import?location_id={a}", data)
+    assert j["problems"] == [] and any("list PDF" in n for n in j["notes"])
+    t = {x["name"]: x for x in j["tasks"]}
+    assert set(t) == {"Wipe the prep tables", "Empty the bins", "Descale the dish machine", "Wipe the door seals"}
+    assert (t["Wipe the prep tables"]["repeat"], t["Descale the dish machine"]["repeat"]) == ("daily", "weekly")
+    assert t["Empty the bins"]["critical"] and not t["Wipe the prep tables"]["critical"]
+    assert t["Wipe the door seals"]["equipment"] == "Walk-in Cooler" and not t["Wipe the prep tables"]["equipment"]
+    r = _post(client, h, f"/api/cleaning/tasks/import?location_id={a}&save=true", data)
+    assert (r["added"], r["equipment_added"]) == (4, 1)
+
+
+def test_inspection_from_a_printed_list(client, shop):
+    data = _list_pdf([("t", "Store visit"), ("h", "FRONT OF HOUSE"), ("l", "- Tables are clean"),
+                      ("l", "- Menus are clean and complete"), ("h", "Kitchen:"),
+                      ("l", "- Cooler at 4 C or below (critical)"), ("l", "- Hand sink stocked")])
+    j = _post(client, shop["admin"], f"/api/inspection/templates/import?brand_id={shop['brand']}&name=Store visit.pdf",
+              data)
+    assert j["source"] == "pdf" and j["name"] == "Store visit"
+    areas = {x["name"]: x["points"] for x in j["areas"]}
+    assert list(areas) == ["Front of House", "Kitchen"]
+    assert [p["text"] for p in areas["Kitchen"]] == ["Cooler at 4 C or below", "Hand sink stocked"]
+    assert areas["Kitchen"][0]["critical"] and not areas["Kitchen"][1]["critical"]
+    assert all(p["answer"] == "pnf" for ps in areas.values() for p in ps)
+
+
+def test_a_scanned_pdf_says_so(client, shop):
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.rect(10, 10, 50, 50)
+    data = bytes(pdf.output())
+    r = client.post(f"/api/cleaning/tasks/import?location_id={shop['a']}", headers=shop["mgr"], content=data)
+    assert r.status_code == 422 and "scan" in r.json()["detail"]
+    r = client.post(f"/api/inspection/templates/import?brand_id={shop['brand']}&name=x.pdf", headers=shop["admin"],
+                    content=data)
+    assert r.status_code == 422 and "scan" in r.json()["detail"]

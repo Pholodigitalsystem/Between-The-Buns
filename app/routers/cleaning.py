@@ -691,19 +691,66 @@ def parse_import(rows: list[list], db: Session, loc: Location, notes: list | Non
     return out, problems
 
 
+class _Known:
+    """Column titles the PDF table reader looks for: any title the import knows."""
+    def __contains__(self, v) -> bool:
+        return _norm(v) in _HEAD
+
+
+def _repeat_heading(name: str) -> str:
+    """DAILY, Weekly tasks, Monthly cleaning: the repeat of the tasks under it, else ""."""
+    words = [w for w in re.split(r"\s+", name.lower()) if w not in ("tasks", "task", "cleaning", "jobs", "schedule")]
+    return _REPEAT.get(_norm(" ".join(words)), "")
+
+
+def pdf_rows(data: bytes, notes: list) -> list[list]:
+    """A PDF as rows for parse_import. A table with column titles (like the example file) is read
+    column by column; any other PDF is read as a list: headings are the equipment or area (or
+    the repeat, for headings like Daily or Weekly) and each line under them is a task."""
+    from .. import sheet_import as si
+    from ..checklist_files import ImportProblem, read_pdf
+    try:
+        grid = si.pdf_grid(data, _Known())
+    except Exception:  # noqa: BLE001
+        grid = None
+    if grid:
+        for i, row in enumerate(grid):
+            if any(_HEAD.get(_norm(v)) == "name" for v in row):
+                notes.append("Read from a PDF: check every task before saving.")
+                return grid[i:]
+    try:
+        content, _, _ = read_pdf(data, ("checklist", "cleaning", "schedule", "list"))
+    except ImportProblem as e:
+        raise HTTPException(422, str(e).replace("Excel template", "example Excel file"))
+    rows = [["Equipment or area", "Task", "Repeat", "Days", "Critical"]]
+    for sec in content["sections"]:
+        repeat = _repeat_heading(sec["name"])
+        area = "" if repeat or sec["name"] == "Tasks" else sec["name"]
+        for t in sec["tasks"]:
+            rows.append([area, t["text"], repeat or "Daily", "Mon" if repeat == "weekly" else "",
+                         "Yes" if t.get("critical") else "No"])
+    notes.append("Read from a list PDF: tasks without a Daily, Weekly or Monthly heading are set to "
+                 "Daily; weekly ones to Monday and monthly ones to the 1st; all due at 22:00 with an "
+                 "after photo. Check the repeat and times before saving, or use the example file to set them.")
+    return rows
+
+
 @router.post("/tasks/import")
 async def import_tasks(request: Request, location_id: str, name: str = "", save: bool = False,
                        user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Excel or CSV like the Checklist import: a preview first, then save."""
+    """Excel, CSV or PDF like the Checklist import: a preview first, then save."""
     from ..checklist_files import read_csv, read_xlsx
     loc, _ = await run_in_threadpool(_mgr, db, user, location_id)
     data = await request.body()
-    _need(bool(data) and len(data) <= 4_000_000, "Send an Excel or CSV file under 4 MB", 422)
-    try:
-        rows = read_xlsx(data) if data[:2] == b"PK" else read_csv(data)
-    except Exception:  # noqa: BLE001
-        raise HTTPException(422, "This file could not be read. Use the blank Excel or CSV file.")
+    _need(bool(data) and len(data) <= 4_000_000, "Send an Excel, CSV or PDF file under 4 MB", 422)
     notes: list[str] = []
+    if data[:4] == b"%PDF":
+        rows = await run_in_threadpool(pdf_rows, data, notes)
+    else:
+        try:
+            rows = read_xlsx(data) if data[:2] == b"PK" else read_csv(data)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(422, "This file could not be read. Use the example Excel or CSV file.")
     tasks, problems = parse_import(rows, db, loc, notes)
     if not save:
         return {"tasks": tasks, "problems": problems, "notes": notes}
@@ -735,8 +782,7 @@ async def import_tasks(request: Request, location_id: str, name: str = "", save:
 def blank(format: str = "xlsx", location_id: str = "", user: User = Depends(current_user),
           db: Session = Depends(get_db)):
     _mgr(db, user, location_id)
-    example = [["Fryer 1", "Boil out the fryer", "Drain the oil when cool, fill with water and "
-                "cleaner, boil 20 minutes, drain, rinse, dry", "Fryer cleaner", "Weekly", "Sun", "", "",
+    example = [["Fryer 1", "Boil out the fryer", "Drain when cool, boil out with cleaner, rinse, dry", "Fryer cleaner", "Weekly", "Sun", "", "",
                 "", "22:00", "Optional", "Required", "No", ""],
                ["Walk-in cooler", "Wipe shelves and door gasket", "", "Sanitizer", "Chosen days",
                 "Mon, Thu", "", "", "", "15:00", "None", "Required", "No", ""],
@@ -748,6 +794,10 @@ def blank(format: str = "xlsx", location_id: str = "", user: User = Depends(curr
                 "Every few days", "", "", "14", "", "09:00", "Optional", "Required", "Yes", ""]]
     if format == "csv":
         return _download(to_csv(COLUMNS, example), "cleaning-tasks.csv", "text/csv")
+    if format == "pdf":
+        from ..examples import example_pdf
+        return _download(example_pdf("Cleaning schedule", COLUMNS, example), "cleaning-tasks.pdf",
+                         "application/pdf")
     return _download(to_xlsx([("Cleaning tasks", COLUMNS, example)]), "cleaning-tasks.xlsx",
                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 

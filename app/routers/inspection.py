@@ -606,13 +606,15 @@ def blank(format: str = "xlsx", location_id: str = "", brand_id: str = "", user:
     _scope(db, user, location_id, brand_id)
     if format == "csv":
         return _download(files.blank_csv(), "inspection-template.csv", "text/csv; charset=utf-8")
+    if format == "pdf":
+        return _download(files.blank_pdf(), "inspection-template.pdf", "application/pdf")
     return _download(files.blank_xlsx(), "inspection-template.xlsx", XLSX)
 
 
 @router.post("/templates/import")
 async def import_template(request: Request, name: str = "", location_id: str = "", brand_id: str = "",
                           user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Excel or CSV: the preview with the rows that have a problem (SOP 7.3). Nothing is saved
+    """Excel, CSV or PDF: the preview with the rows that have a problem (SOP 7.3). Nothing is saved
     until the person checks it and saves."""
     s = await run_in_threadpool(_scope, db, user, location_id, brand_id)
     st = await run_in_threadpool(ins.settings, db, s.brand_id)

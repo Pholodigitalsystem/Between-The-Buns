@@ -535,9 +535,9 @@ async function clCopyDialog(body) {
 }
 
 function clImportDialog(body) {
-  const d = modal("Import cleaning tasks", `<div class="grid"><p class="span2 small">Use the example file: one task per row, with made-up tasks to replace. Equipment not on the list yet is added with the tasks.</p>
-    <div class="actions span2"><span class="small muted">Example:</span><button class="btn small ghost" data-blank="xlsx">Excel</button><button class="btn small ghost" data-blank="csv">CSV</button></div>
-    <label class="span2">File<input type="file" accept=".xlsx,.csv" id="cl-imp-f"></label><div class="span2" id="cl-imp-out"></div></div>`, { wide: true });
+  const d = modal("Import cleaning tasks", `<div class="grid"><p class="span2 small">Use the example file: one task per row, with made-up tasks to replace. Equipment not on the list yet is added with the tasks. A printed cleaning list in PDF works too: headings become the equipment or area (or the repeat, for Daily, Weekly or Monthly headings) and each line under them a task.</p>
+    <div class="actions span2"><span class="small muted">Example:</span><button class="btn small ghost" data-blank="xlsx">Excel</button><button class="btn small ghost" data-blank="csv">CSV</button><button class="btn small ghost" data-blank="pdf">PDF</button></div>
+    <label class="span2">File (Excel, CSV or PDF)<input type="file" accept=".xlsx,.csv,.pdf,application/pdf" id="cl-imp-f"></label><div class="span2" id="cl-imp-out"></div></div>`, { wide: true });
   d.querySelectorAll("[data-blank]").forEach((b) => b.addEventListener("click", () => clDownload("tasks-blank", { format: b.dataset.blank })));
   const send = async (save) => {
     const f = $("#cl-imp-f", d).files[0];

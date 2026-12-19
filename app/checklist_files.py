@@ -140,7 +140,7 @@ def _section_name(body: str) -> str:
     return t[:80]
 
 
-def read_pdf(data: bytes) -> tuple[dict, list[str], str]:
+def read_pdf(data: bytes, titles: tuple = ("checklist",)) -> tuple[dict, list[str], str]:
     """Each line of the PDF becomes a task; headings become sections. The manager checks the
     result on the preview screen (SOP 5.B.3)."""
     from pypdf import PdfReader
@@ -176,7 +176,7 @@ def read_pdf(data: bytes) -> tuple[dict, list[str], str]:
         heading = not bullet and len(body) <= 60 and not _CRIT.match(body) and (
             body.endswith(":") or (letters and letters.isupper() and len(letters) >= 3)
             or (len(body.split()) <= 4 and not body[-1:] in ".!?" and bool(_BULLET.match(nxt))))
-        if i == 0 and not bullet and "checklist" in body.lower():
+        if i == 0 and not bullet and any(w in body.lower() for w in titles):
             name = body.rstrip(":")[:160]
             continue
         if heading:

@@ -107,30 +107,69 @@ def read_import(filename: str, data: bytes) -> dict:
         raise InError("The file is empty")
     if len(data) > MAX_IMPORT_BYTES:
         raise InError("The file is larger than 4 MB")
-    name = re.sub(r"\.(csv|xlsx|xls|txt)$", "", (filename or "").rsplit("/", 1)[-1], flags=re.I)
+    name = re.sub(r"\.(csv|xlsx|xls|pdf|txt)$", "", (filename or "").rsplit("/", 1)[-1], flags=re.I)
     name = re.sub(r"[_]+", " ", name).strip()[:160]
     if data[:4] == b"%PDF":
-        raise InError("Use an Excel (.xlsx) or CSV file. Download the blank file to see the columns.")
-    if data[:4] == b"\xd0\xcf\x11\xe0":
+        (rows, title), source = _pdf_rows(data), "pdf"
+        name, note = title or name, "Read from a PDF: check every point before saving."
+    elif data[:4] == b"\xd0\xcf\x11\xe0":
         raise InError("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx, or as CSV.")
-    if data[:2] == b"PK":
+    elif data[:2] == b"PK":
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 ok = "xl/workbook.xml" in z.namelist()
         except zipfile.BadZipFile:
             ok = False
         if not ok:
-            raise InError("Use an Excel (.xlsx) or CSV file")
-        rows = _xlsx_rows(data)
-        source = "excel"
+            raise InError("Use an Excel (.xlsx), CSV or PDF file")
+        rows, source, note = _xlsx_rows(data), "excel", ""
     else:
         if b"\x00" in data[:2000]:
-            raise InError("Use an Excel (.xlsx) or CSV file")
-        rows, source = read_csv(data), "csv"
+            raise InError("Use an Excel (.xlsx), CSV or PDF file")
+        rows, source, note = read_csv(data), "csv", ""
     content, problems = parse_rows(rows)
+    if note:
+        problems.insert(0, note)
     others = [p for a in content["areas"] for p in a["points"] if p["answer"] != "pnf"]
     return {"source": source, "name": name, **content, "problems": problems,
             "only_pnf": not others}
+
+
+class _Known:
+    """Column titles the PDF table reader looks for: any title the import knows."""
+    def __contains__(self, v) -> bool:
+        return _norm(v) in _HEADN
+
+
+def _pdf_rows(data: bytes) -> tuple[list[list], str]:
+    """A table with column titles (like the example file) is read column by column. Any other
+    PDF is read as a printed list: headings are areas, each line under them is a point (Pass,
+    Needs attention or Fail), and "(critical)" after a point makes it critical."""
+    from .checklist_files import ImportProblem, read_pdf
+    from .sheet_import import pdf_grid
+    try:
+        grid = pdf_grid(data, _Known())
+    except Exception:  # noqa: BLE001
+        grid = None
+    if grid and any(_HEADN.get(_norm(v)) == "text" for r in grid[:40] for v in r):
+        for i, row in enumerate(grid):
+            if any(_HEADN.get(_norm(v)) == "text" for v in row):
+                return grid[i:], ""
+    try:
+        content, _, title = read_pdf(data, ("inspection", "audit", "visit", "checklist", "walk"))
+    except ImportProblem as e:
+        raise InError(str(e).rstrip(".").replace("Excel template", "example Excel file"))
+    rows = [["Area", "Point", "Critical"]]
+    for sec in content["sections"]:
+        for t in sec["tasks"]:
+            rows.append(["" if sec["name"] == "Tasks" else sec["name"], t["text"],
+                         "Yes" if t.get("critical") else "No"])
+    return rows, title
+
+
+def blank_pdf() -> bytes:
+    from .examples import example_pdf
+    return example_pdf("Inspection template", COLUMNS, _sample())
 
 
 def _xlsx_rows(data: bytes) -> list[list]:

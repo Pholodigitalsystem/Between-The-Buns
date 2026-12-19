@@ -636,7 +636,10 @@ def _photo_rule(v, default: str) -> str:
     return default
 
 
-def parse_import(rows: list[list], db: Session, loc: Location) -> tuple[list[dict], list[str]]:
+def parse_import(rows: list[list], db: Session, loc: Location, notes: list | None = None) -> tuple[list[dict], list[str]]:
+    """The tasks of the file and the problems to fix. Equipment that is not on the list yet is
+    added with the tasks (said in notes), so a new location can start from the file."""
+    notes = notes if notes is not None else []
     if not rows:
         return [], ["The file is empty"]
     head = [_HEAD.get(_norm(h), "") for h in rows[0]]
@@ -671,14 +674,16 @@ def parse_import(rows: list[list], db: Session, loc: Location) -> tuple[list[dic
         eq_name = r.get("equipment", "")
         e = equipment.get(eq_name.lower()) if eq_name else None
         if eq_name and not e:
-            problems.append(f'Row {n}: equipment "{eq_name}" is not in the list. Add it first, '
-                            "or the task is added without equipment.")
+            raw["new_equipment"] = eq_name[:160]
+            msg = f'"{eq_name[:160]}" is added to the equipment list.'
+            if msg not in notes:
+                notes.append(msg)
         who = r.get("assignee", "").lower()
         u = next((p for p in people if who and who in ((p.email or "").lower(), (p.name or "").lower())), None)
         if who and not u:
             problems.append(f'Row {n}: "{r.get("assignee")}" does not work at this location; '
                             "assign the task after the import.")
-        raw.update(equipment_id=e.id if e else None, equipment=e.name if e else "",
+        raw.update(equipment_id=e.id if e else None, equipment=e.name if e else eq_name[:160],
                    assignee_id=u.id if u else None, assignee=cl.name_of(u))
         out.append(raw)
     if not out and not problems:
@@ -698,11 +703,21 @@ async def import_tasks(request: Request, location_id: str, name: str = "", save:
         rows = read_xlsx(data) if data[:2] == b"PK" else read_csv(data)
     except Exception:  # noqa: BLE001
         raise HTTPException(422, "This file could not be read. Use the blank Excel or CSV file.")
-    tasks, problems = parse_import(rows, db, loc)
+    notes: list[str] = []
+    tasks, problems = parse_import(rows, db, loc, notes)
     if not save:
-        return {"tasks": tasks, "problems": problems}
+        return {"tasks": tasks, "problems": problems, "notes": notes}
     made = 0
+    added: dict[str, ClEquipment] = {}
     for raw in tasks:
+        if raw.get("new_equipment"):
+            key = raw["new_equipment"].lower()
+            if key not in added:
+                added[key] = ClEquipment(brand_id=loc.brand_id, location_id=loc.id, name=raw["new_equipment"],
+                                         active=True)
+                db.add(added[key])
+                db.flush()
+            raw["equipment_id"] = added[key].id
         body = TaskIn(location_id=loc.id, **{k: v for k, v in raw.items() if k in TaskIn.model_fields})
         t = ClTask(brand_id=loc.brand_id, location_id=loc.id, active=True, days=[],
                    created_by_name=cl.name_of(user), updated_by_name=cl.name_of(user))
@@ -713,7 +728,7 @@ async def import_tasks(request: Request, location_id: str, name: str = "", save:
         made += 1
     cl.ensure_jobs(db, loc, business_day(loc))
     db.commit()
-    return {"added": made, "problems": problems}
+    return {"added": made, "problems": problems, "equipment_added": len(added)}
 
 
 @router.get("/tasks-blank")
@@ -724,7 +739,13 @@ def blank(format: str = "xlsx", location_id: str = "", user: User = Depends(curr
                 "cleaner, boil 20 minutes, drain, rinse, dry", "Fryer cleaner", "Weekly", "Sun", "", "",
                 "", "22:00", "Optional", "Required", "No", ""],
                ["Walk-in cooler", "Wipe shelves and door gasket", "", "Sanitizer", "Chosen days",
-                "Mon, Thu", "", "", "", "15:00", "None", "Required", "No", ""]]
+                "Mon, Thu", "", "", "", "15:00", "None", "Required", "No", ""],
+               ["Kitchen floor", "Sweep and mop under the line", "Move the carts out first", "Floor cleaner",
+                "Daily", "", "", "", "", "23:00", "None", "Required", "No", ""],
+               ["Hood filters", "Soak and degrease the hood filters", "", "Degreaser", "Monthly", "", "1", "",
+                "", "10:00", "Required", "Required", "Yes", ""],
+               ["Ice machine", "Clean and sanitize the ice machine", "Empty the bin first", "Ice machine cleaner",
+                "Every few days", "", "", "14", "", "09:00", "Optional", "Required", "Yes", ""]]
     if format == "csv":
         return _download(to_csv(COLUMNS, example), "cleaning-tasks.csv", "text/csv")
     return _download(to_xlsx([("Cleaning tasks", COLUMNS, example)]), "cleaning-tasks.xlsx",

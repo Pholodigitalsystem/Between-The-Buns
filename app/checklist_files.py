@@ -131,6 +131,15 @@ _TAIL = re.compile(r"\s*(?:\[\s*\]\s*(?:done|not done|yes|no|n/?a)\s*)+$", re.I)
 _SKIP = re.compile(r"(printed \d{4}-\d\d-\d\d|^(task|tasks)\s+(answer|done)\b)", re.I)
 
 
+def _section_name(body: str) -> str:
+    """FRONT OF HOUSE: -> Front of House; Kitchen stays as it is written."""
+    t = body.rstrip(":").strip()
+    if t.isupper():
+        small = {"and", "or", "of", "the", "to", "in", "for", "a", "an", "with", "on", "at"}
+        t = " ".join(w.lower() if i and w.lower() in small else w.capitalize() for i, w in enumerate(t.split()))
+    return t[:80]
+
+
 def read_pdf(data: bytes) -> tuple[dict, list[str], str]:
     """Each line of the PDF becomes a task; headings become sections. The manager checks the
     result on the preview screen (SOP 5.B.3)."""
@@ -171,7 +180,7 @@ def read_pdf(data: bytes) -> tuple[dict, list[str], str]:
             name = body.rstrip(":")[:160]
             continue
         if heading:
-            current = {"id": new_id(), "name": body.rstrip(":").strip().title()[:80], "tasks": []}
+            current = {"id": new_id(), "name": _section_name(body), "tasks": []}
             sections.append(current)
             continue
         if not bullet and current and current["tasks"] and body[:1].islower():
@@ -278,7 +287,61 @@ def to_xlsx(sheets: list[tuple]) -> bytes:
     return buf.getvalue()
 
 
-def template_xlsx() -> bytes:
+# Made-up example rows (Section, Task, Critical, Photo required, Comment required, Instructions,
+# Answer type, Choices, Lowest, Highest, Unit, Points): an opening and a closing checklist.
+EXAMPLES = {
+    "opening": ("Opening checklist", [
+        ["Front of house", "Unlock the doors and turn off the alarm", "", "", "", "", "", "", "", "", "", ""],
+        ["", "Turn on the lights, music and menu screens", "", "", "", "", "", "", "", "", "", ""],
+        ["", "Check the washrooms are clean and stocked", "", "Yes", "", "Soap, paper towel, toilet paper",
+         "", "", "", "", "", ""],
+        ["Kitchen", "Walk-in cooler temperature", "Yes", "", "", "Read the thermometer inside the door",
+         "Number", "", "0", "4", "°C", ""],
+        ["", "Fryer oil looks clean", "", "", "", "", "Choice", "Good; Change today; Changed", "", "", "", ""],
+        ["", "Sanitizer buckets made up and tested", "Yes", "", "", "200 ppm quat", "Yes or No", "", "", "", "",
+         ""],
+        ["", "Turn on the grill and fryers", "", "", "", "", "", "", "", "", "", ""],
+    ]),
+    "closing": ("Closing checklist", [
+        ["Kitchen", "Turn off and clean the grill and fryers", "", "Yes", "", "", "", "", "", "", "", ""],
+        ["", "Label, date and cover everything in the cooler", "Yes", "", "", "", "", "", "", "", "", ""],
+        ["", "Sweep and mop the kitchen floor", "", "", "", "", "", "", "", "", "", ""],
+        ["Front of house", "Wipe tables, chairs and the counter", "", "", "", "", "", "", "", "", "", ""],
+        ["", "Take out the garbage and recycling", "", "", "", "", "", "", "", "", "", ""],
+        ["", "Count the till and do the Cash Out", "Yes", "", "Yes", "", "", "", "", "", "", ""],
+        ["", "Lock the doors and set the alarm", "Yes", "", "", "", "", "", "", "", "", ""],
+    ]),
+}
+
+
+def example_rows(kind: str = "opening") -> tuple[str, list[list]]:
+    return EXAMPLES.get(kind, EXAMPLES["opening"])
+
+
+def example_pdf(kind: str = "opening") -> bytes:
+    """A printed checklist like one a kitchen already has: the name, the sections in capitals and
+    one task per line (the PDF upload reads exactly this)."""
+    from fpdf import FPDF
+    name, rows = example_rows(kind)
+    pdf = FPDF()
+    pdf.set_margins(18, 16, 18)
+    pdf.add_page()
+    pdf.set_font("helvetica", "B", 16)
+    pdf.cell(0, 10, pdf_text(name), new_x="LMARGIN", new_y="NEXT")
+    section = ""
+    for r in rows:
+        if r[0] and r[0] != section:
+            section = r[0]
+            pdf.ln(3)
+            pdf.set_font("helvetica", "B", 12)
+            pdf.cell(0, 8, pdf_text(section.upper() + ":"), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("helvetica", "", 11)
+        pdf.cell(0, 7, pdf_text("- " + r[1] + (" (critical)" if r[2] == "Yes" else "")), new_x="LMARGIN",
+                 new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def template_xlsx(kind: str = "opening") -> bytes:
     help_rows = [
         ["Section", "The group the task belongs to, for example Front, Kitchen or Back. Leave it "
                     "empty to keep the section of the row above."],
@@ -292,12 +355,12 @@ def template_xlsx() -> bytes:
         ["Lowest / Highest / Unit", "For Number: the expected range, for example 0 and 4 and °C."],
         ["Points", "For inspections: the points the task is worth (1 if empty)."],
     ]
-    return to_xlsx([("Checklist", COLUMNS, [], [18, 45, 10, 15, 18, 35, 14, 24, 9, 9, 8, 8]),
+    return to_xlsx([("Checklist", COLUMNS, example_rows(kind)[1], [18, 45, 10, 15, 18, 35, 14, 24, 9, 9, 8, 8]),
                     ("How to fill it in", ["Column", "What it holds"], help_rows, [24, 90])])
 
 
-def template_csv() -> bytes:
-    return to_csv(COLUMNS, [])
+def template_csv(kind: str = "opening") -> bytes:
+    return to_csv(COLUMNS, example_rows(kind)[1])
 
 
 # ----------------------------------------------------------------------------- PDF

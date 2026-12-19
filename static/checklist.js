@@ -1105,8 +1105,7 @@ async function ckLists(body) {
   body.innerHTML = `<div class="toolbar">
       <button class="btn primary" type="button" id="ck-new">+ New checklist</button>
       <a class="btn ghost" href="${ckHref("import")}">⬆ Import from Excel, CSV or PDF</a><span class="grow"></span>
-      <span class="small muted">Blank template:</span>
-      <button class="btn small ghost" type="button" data-blank="xlsx">Excel</button><button class="btn small ghost" type="button" data-blank="csv">CSV</button></div>
+</div>
     ${updates.map((c) => `<div class="note warn">📄 Corporate updated the template <b>${esc(c.template_name)}</b>.
       <a href="${ckHref("edit", c.id)}">Open ${esc(c.name)}</a> to bring in the changes.</div>`).join("")}
     <h2 class="ck-h">At this location</h2>
@@ -1132,7 +1131,7 @@ async function ckLists(body) {
   $("#ck-new", body).addEventListener("click", () => ckNewDialog(false));
   $("#ck-new-tpl", body)?.addEventListener("click", () => ckNewDialog(true));
   $("#ck-arch", body).addEventListener("change", (e) => { CK.archived = e.target.checked; ckLists(body).catch(ckFail); });
-  body.querySelectorAll("[data-blank]").forEach((b) => b.addEventListener("click", () => ckDownload(`/api/checklists/import-template.${b.dataset.blank}`)));
+  body.querySelectorAll("[data-blank]").forEach((b) => b.addEventListener("click", () => ckDownload(`/api/checklists/import-template.${b.dataset.blank}?kind=${b.dataset.kind || "opening"}`)));
   body.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => ckCopyHere(b.dataset.copy)));
 }
 
@@ -1161,14 +1160,15 @@ function ckImport(body) {
   body.innerHTML = `<p><a href="${ckHref("lists")}">‹ All checklists</a></p>
     <div class="panel"><h2>Import a checklist</h2>
       <p>Choose an Excel (.xlsx), CSV or PDF file. You see a preview first: nothing is saved until you press <b>Make the draft</b>.</p>
-      <p class="small muted">For the best result use the blank template: one row per task, with columns for the section, critical, photo required and more.
-        <button class="btn small ghost" type="button" data-blank="xlsx">Blank template (Excel)</button>
-        <button class="btn small ghost" type="button" data-blank="csv">Blank template (CSV)</button><br>
-        A PDF is read as a list: headings become sections and each line a task, so check the preview carefully.</p>
+      <p class="small muted">Start from an example and replace its made-up tasks with your own. The Excel and CSV files hold everything
+        (one row per task, with the section, critical, photo required, number ranges and more). A PDF is read as a printed list:
+        the name, then each section in capitals and one task per line.</p>
+      ${[["opening", "Opening checklist"], ["closing", "Closing checklist"]].map(([k, n]) => `<div class="actions ex-files"><span class="small muted">${n} example:</span>
+        ${[["xlsx", "Excel"], ["csv", "CSV"], ["pdf", "PDF"]].map(([f, l]) => `<button class="btn small ghost" type="button" data-blank="${f}" data-kind="${k}">${l}</button>`).join("")}</div>`).join("")}
       <label class="btn primary ck-file">Choose a file<input type="file" id="ck-file" hidden
         accept=".xlsx,.csv,.pdf,.txt,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
       <div id="ck-prev"></div></div>`;
-  body.querySelectorAll("[data-blank]").forEach((b) => b.addEventListener("click", () => ckDownload(`/api/checklists/import-template.${b.dataset.blank}`)));
+  body.querySelectorAll("[data-blank]").forEach((b) => b.addEventListener("click", () => ckDownload(`/api/checklists/import-template.${b.dataset.blank}?kind=${b.dataset.kind || "opening"}`)));
   $("#ck-file", body).addEventListener("change", (e) => {
     const f = e.target.files[0];
     e.target.value = "";

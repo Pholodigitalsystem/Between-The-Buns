@@ -875,6 +875,9 @@ def template(location_id: str, format: str = "xlsx", user: User = Depends(curren
 
 
 def _sheet_file(header: list, rows: list, name: str, format: str) -> Response:
+    if format == "pdf":
+        from ..examples import example_pdf, pdf_response
+        return pdf_response(example_pdf(name.replace("-", " ").capitalize(), header, rows), name)
     if format == "csv":
         return Response(to_csv(header, rows), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})

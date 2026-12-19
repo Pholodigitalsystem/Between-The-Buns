@@ -184,17 +184,26 @@ HELP = [
 ]
 
 
+def _sample() -> list[list]:
+    """Made-up example points, one of each kind of answer."""
+    return [[DEFAULT_AREAS[0], "Restrooms are clean and stocked", "Pass, Needs attention or Fail", "No",
+             "Optional", "Optional", 1, 1, "Soap, paper and a signed check sheet", "", "", ""],
+            [DEFAULT_AREAS[0], "Floors and drains are clean", "Pass, Needs attention or Fail", "No",
+             "Optional", "Optional", 1, 1, "", "", "", ""],
+            [DEFAULT_AREAS[1], "Cold holding at 4 °C or below", "Number", "Yes", "Required", "Optional",
+             2, 1, "", "", 4, "°C"],
+            [DEFAULT_AREAS[1], "Everything in the cooler is labelled and dated", "Pass, Needs attention or Fail",
+             "Yes", "Optional", "Optional", 2, 1, "", "", "", ""]]
+
+
 def blank_xlsx() -> bytes:
-    sample = [[DEFAULT_AREAS[0], "Restrooms are clean and stocked", "Pass, Needs attention or Fail", "No",
-               "Optional", "Optional", 1, 1, "Soap, paper and a signed check sheet", "", "", ""],
-              [DEFAULT_AREAS[1], "Cold holding at 4 °C or below", "Number", "Yes", "Required", "Optional",
-               2, 1, "", "", 4, "°C"]]
+    sample = _sample()
     return to_xlsx([("Inspection template", COLUMNS, sample, [16, 48, 26, 9, 14, 16, 8, 8, 34, 8, 8, 7]),
                     ("How to fill it in", ["Column", "What it holds"], HELP, [24, 90])])
 
 
 def blank_csv() -> bytes:
-    return to_csv(COLUMNS, [])
+    return to_csv(COLUMNS, _sample())
 
 
 def template_xlsx(name: str, content: dict) -> bytes:

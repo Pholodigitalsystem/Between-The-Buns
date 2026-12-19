@@ -1123,12 +1123,18 @@ async def import_file(request: Request, location_id: str, filename: str = "",
 
 
 @router.get("/import-template.{fmt}")
-def import_template(fmt: str, user: User = Depends(current_user)):
+def import_template(fmt: str, kind: str = "opening", user: User = Depends(current_user)):
+    """An example to fill in: an opening or a closing checklist with made-up tasks."""
+    from ..checklist_files import example_pdf, example_rows
+    kind = kind if kind in ("opening", "closing") else "opening"
+    title = example_rows(kind)[0] + " example"
     if fmt == "csv":
-        return _file(template_csv(), "csv", "Checklist import template")
+        return _file(template_csv(kind), "csv", title)
     if fmt == "xlsx":
-        return _file(template_xlsx(), "xlsx", "Checklist import template")
-    raise HTTPException(404, "Use csv or xlsx")
+        return _file(template_xlsx(kind), "xlsx", title)
+    if fmt == "pdf":
+        return _file(example_pdf(kind), "pdf", title)
+    raise HTTPException(404, "Use csv, xlsx or pdf")
 
 
 @router.get("/checklists/{checklist_id}/export.{fmt}")

@@ -735,6 +735,10 @@ def sheet_response(title: str, header: list, rows: list, name: str, format: str,
     if format == "csv":
         return Response(to_csv(header, rows), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+    if format == "pdf" and name.endswith("-template"):   # an example to fill in: it must read back as it is
+        from ..examples import example_pdf, pdf_response
+        return pdf_response(example_pdf(title, header, [[show(v) if isinstance(v, float) else v for v in r]
+                                                        for r in rows]), name)
     if format == "pdf":
         w = widths or [max(14, 250 // max(1, len(header)))] * len(header)
         return Response(pdf_table(title, subtitle, header, [[show(v) if isinstance(v, float) else v for v in r]
@@ -765,7 +769,7 @@ def product_template(location_id: str, format: str = "xlsx", user: User = Depend
                                  ("How to fill it in", ["Column", "What it holds"], help_rows, [34, 90])]),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": 'attachment; filename="inventory-products.xlsx"'})
-    return sheet_response("Products", PRODUCT_TEMPLATE, PRODUCT_SAMPLES, "inventory-products", format)
+    return sheet_response("Products", PRODUCT_TEMPLATE, PRODUCT_SAMPLES, "inventory-products-template", format)
 
 
 @router.get("/products/export")

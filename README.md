@@ -113,6 +113,28 @@ Brands in other industries have no Task Management tab. Staff, managers and owne
   signed in on it (on a computer the photo fills the left half),
   with "Another brand?" to go back to the plain sign-in.
 
+### Example files for every upload
+Every screen that takes an upload offers an **Example file** to download, with made-up rows to
+replace: **Excel and CSV** everywhere, and **PDF** wherever a PDF can be uploaded. Keep the column
+titles and the file reads back with no errors; an automatic test uploads every example, in every
+format, and fails if any row needs a fix.
+
+| Where | Excel | CSV | PDF |
+| --- | --- | --- | --- |
+| Prep Count Sheet: items and pars (the PDF is a printed sheet, items under their category) | yes | yes | yes |
+| Checklist: an opening and a closing checklist (the PDF is a printed list) | yes | yes | yes |
+| Cleaning Schedule: tasks (daily, chosen days, weekly, monthly, every few days) | yes | yes | - |
+| Temperature Log: coolers, freezers and hot holding units (new upload) | yes | yes | yes |
+| Digital Order Sheet: products | yes | yes | yes |
+| Inspection: template points | yes | yes | - |
+| Inventory: products, recipes, sales | yes | yes | yes |
+
+When a location already has items (Prep Count, Order Sheet), the example is its own current list,
+ready to change and upload again. Equipment named in a cleaning file that is not on the list yet is
+added with the tasks. Units in a temperature file get their type and cooler / freezer / hot holding
+from what is written (Walk in freezer, Bar fridge, Soup warmer); a unit already there is left as it
+is. A value under an empty cell of a PDF table stays in its own column.
+
 ### Roles
 | Role | Belongs to | Sees | Can |
 |---|---|---|---|

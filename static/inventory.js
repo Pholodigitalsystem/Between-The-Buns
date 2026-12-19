@@ -451,11 +451,10 @@ async function ivImport(body) {
       <p class="small">A CSV file, an Excel file (.xlsx) or a PDF with text in it. Titles like <b>Product, Category, Storage, Vendor, Item code,
         Purchase unit, Count unit, Count units per purchase unit, Price, Critical</b> are read. Products with the same item code (or name) are
         updated. Nothing is saved until you check the rows. A photo or a scan cannot be read.</p>
-      <div class="actions"><button class="btn small ghost" id="iv-t-x">Template (Excel)</button><button class="btn small ghost" id="iv-t-c">Template (CSV)</button></div>
+      <div class="actions ex-files"><span class="small muted">Example file:</span><button class="btn small ghost" type="button" data-ivex="xlsx">Excel</button><button class="btn small ghost" type="button" data-ivex="csv">CSV</button><button class="btn small ghost" type="button" data-ivex="pdf">PDF</button></div>
       <label class="btn primary">Choose a file<input type="file" id="iv-file" accept=".csv,.xlsx,.pdf" hidden></label></div>
     <div id="iv-prev"></div>`;
-  $("#iv-t-x", body).addEventListener("click", () => ivDownload("products/template", { format: "xlsx" }));
-  $("#iv-t-c", body).addEventListener("click", () => ivDownload("products/template", { format: "csv" }));
+  body.querySelectorAll("[data-ivex]").forEach((b) => b.addEventListener("click", () => ivDownload("products/template", { format: b.dataset.ivex })));
   $("#iv-file", body).addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -498,11 +497,10 @@ async function ivRecipeUpload(body, kind) {
         Several recipes in one file are fine. An <b>Excel</b> or <b>CSV</b> list with one row per ingredient (see the template) works too.</p>
       <p class="small">Nothing is saved until you check each recipe and choose which product${kind === "menu" ? " or prep recipe" : ""} each ingredient is.
         Add the products first (and the prep recipes before the menu recipes that use them). A photo or a scanned PDF has no text and cannot be read.</p>
-      <div class="actions"><button class="btn small ghost" id="iv-t-x">Template (Excel)</button><button class="btn small ghost" id="iv-t-c">Template (CSV)</button></div>
+      <div class="actions ex-files"><span class="small muted">Example file:</span><button class="btn small ghost" type="button" data-ivex="xlsx">Excel</button><button class="btn small ghost" type="button" data-ivex="csv">CSV</button><button class="btn small ghost" type="button" data-ivex="pdf">PDF</button></div>
       <label class="btn primary">Choose a file<input type="file" id="iv-file" accept=".pdf,.xlsx,.csv" hidden></label></div>
     <div id="iv-prev"></div>`;
-  $("#iv-t-x", body).addEventListener("click", () => ivDownload("recipes/template", { format: "xlsx" }));
-  $("#iv-t-c", body).addEventListener("click", () => ivDownload("recipes/template", { format: "csv" }));
+  body.querySelectorAll("[data-ivex]").forEach((b) => b.addEventListener("click", () => ivDownload("recipes/template", { format: b.dataset.ivex })));
   $("#iv-file", body).addEventListener("change", async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
@@ -819,7 +817,8 @@ async function ivSales(body, _id, start = "", end = "") {
       theoretical food cost), or upload the POS sales report as CSV, Excel or PDF.</p>
     <div class="actions"><button class="btn primary small" id="iv-day">Enter a day</button>
       <label class="btn small">Upload a sales report<input type="file" id="iv-file" accept=".csv,.xlsx,.pdf" hidden></label>
-      <button class="btn small ghost" id="iv-tpl">Template (Excel)</button><a class="btn small ghost" href="${ivHref("items")}">Match sold items to recipes${ivN(IV.home.unmapped)}</a></div>
+<a class="btn small ghost" href="${ivHref("items")}">Match sold items to recipes${ivN(IV.home.unmapped)}</a></div>
+    <div class="actions ex-files"><span class="small muted">Example file:</span><button class="btn small ghost" type="button" data-ivsx="xlsx">Excel</button><button class="btn small ghost" type="button" data-ivsx="csv">CSV</button><button class="btn small ghost" type="button" data-ivsx="pdf">PDF</button></div>
     ${ivRange("iv-sr", s.start, s.end)}
     ${s.missing.length ? `<p class="small note warn">No sales entered for ${s.missing.length} day(s): ${esc(s.missing.slice(0, 10).map(niceDate).join(", "))}${s.missing.length > 10 ? "…" : ""}</p>` : ""}
     ${ivTable(["Day", "Net sales", "Entered as", "Items sold", "By", ""], s.days.map((d) => `<tr><td>${esc(niceDate(d.day))}</td><td><b>${esc(ivMoney(d.net))}</b></td>
@@ -827,7 +826,7 @@ async function ivSales(body, _id, start = "", end = "") {
       <td>${esc(d.by)}</td><td><button class="btn small ghost" data-day="${esc(d.day)}">See</button></td></tr>`), "No sales in these dates.")}
     <p><b>Total: ${esc(ivMoney(s.total))}</b></p><div id="iv-prev"></div>`;
   ivOnRange(body, "iv-sr", (a, b) => ivSales(body, "", a, b));
-  $("#iv-tpl", body).addEventListener("click", () => ivDownload("sales/template", { format: "xlsx" }));
+  body.querySelectorAll("[data-ivsx]").forEach((b) => b.addEventListener("click", () => ivDownload("sales/template", { format: b.dataset.ivsx })));
   $("#iv-day", body).addEventListener("click", () => ivSalesForm(body));
   body.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", async () => {
     try {

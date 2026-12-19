@@ -274,10 +274,11 @@ def test_import_preview_and_save(client, shop):
     p = r.json()
     assert [t["name"] for t in p["tasks"]] == ["Wipe shelves", "Sanitize"]
     assert p["tasks"][0]["days"] == [0, 3] and p["tasks"][0]["assignee"] == "Sam"
-    assert any("Row 3" in x for x in p["problems"]) and any("Ice machine" in x for x in p["problems"])
+    assert any("Row 3" in x for x in p["problems"]) and not any("Ice machine" in x for x in p["problems"])
+    assert p["notes"] == ['"Ice machine" is added to the equipment list.']   # new equipment comes with the file
     r = client.post(f"{C}/tasks/import?{L(shop)}&save=true", headers={**shop["mgr"], "Content-Type": "text/csv"},
                     content=csv)
-    assert r.json()["added"] == 2
+    assert r.json()["added"] == 2 and r.json()["equipment_added"] == 1
     assert len(client.get(f"{C}/tasks?{L(shop)}", headers=shop["mgr"]).json()["tasks"]) == 2
     assert client.get(f"{C}/tasks-blank?{L(shop)}&format=xlsx", headers=shop["mgr"]).status_code == 200
     assert [u["name"] for u in client.get(f"{C}/cold-units?{L(shop)}", headers=shop["staff"]).json()] == ["Walk-in cooler"]

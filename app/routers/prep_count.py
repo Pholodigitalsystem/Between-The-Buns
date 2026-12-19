@@ -1105,12 +1105,18 @@ COLUMNS = {
 KNOWN = {si.norm(s) for names in COLUMNS.values() for s in names}
 TEMPLATE = ["Item", "Category", "Type", "Station", "Unit", "Shelf life", "Batch size", "Urgent",
             "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-SAMPLES = [["Ranch dressing", "Sauces", "Prep", "Walk-in cooler", "quarts", "3 days", "", "",
-            4, 4, 4, 5, 6, 6, 4],
-           ["Diced onion", "Vegetables", "Prep", "Prep table", "pans", "2 days", "1", "Yes",
+SAMPLES = [["Diced tomato", "Produce", "Prep", "Prep table", "1/9 deep pan", "2 days", "", "Yes",
             2, 2, 2, 2, 3, 3, 2],
-           ["Chicken breast", "Freezer pull", "Freezer pull", "Walk-in freezer", "cases", "", "", "",
-            1, 1, 1, 1, 2, 2, 1]]
+           ["Shredded lettuce", "Produce", "Prep", "Prep table", "Cambro", "2 days", "", "",
+            1, 1, 1, 1, 2, 2, 1],
+           ["Garlic aioli", "Sauces", "Prep", "Walk-in cooler", "1/9 deep pan", "5 days", "", "",
+            2, 2, 2, 3, 4, 4, 2],
+           ["Ranch dressing", "Sauces", "Prep", "Walk-in cooler", "Litres", "3 days", "", "",
+            4, 4, 4, 5, 6, 6, 4],
+           ["Fries", "Starches", "Prep", "Fry station", "Portion", "1 day", "", "",
+            40, 40, 40, 50, 70, 70, 50],
+           ["Burger buns", "Freezer pull", "Freezer pull", "Walk-in freezer", "Each", "", "", "",
+            48, 48, 48, 60, 96, 96, 60]]
 
 
 def _kind(v: str) -> str:
@@ -1345,6 +1351,14 @@ def template(location_id: str, format: str = "xlsx", user: User = Depends(curren
     if format == "csv":
         return Response(to_csv(TEMPLATE, rows), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="prep-items.csv"'})
+    if format == "pdf":     # a printed sheet: the items under their bold category
+        from ..examples import NOTE, example_pdf, pdf_response
+        groups: dict[str, list] = {}
+        for r in rows:
+            groups.setdefault(r[1] or "Other", []).append([r[0], *r[2:]])
+        return pdf_response(example_pdf("Prep items", [TEMPLATE[0], *TEMPLATE[2:]], groups=list(groups.items()),
+                                        note="" if items else NOTE),
+                            "prep-items")
     from openpyxl import Workbook
     from openpyxl.styles import Font
     wb = Workbook()

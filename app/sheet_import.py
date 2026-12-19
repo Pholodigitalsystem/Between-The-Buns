@@ -143,13 +143,13 @@ def align_cells(cells: list[tuple[float, float, str]], heads: list[tuple[float, 
     return out
 
 
-def read_rows(filename: str, data: bytes, known: set) -> tuple[list[list[str]], str]:
+def read_rows(filename: str, data: bytes, known: set, grid: bool = True) -> tuple[list[list[str]], str]:
     """The rows of the file, and where they came from: csv, excel or pdf."""
-    rows, source, _ = read_table(filename, data, known)
+    rows, source, _ = read_table(filename, data, known, grid)
     return rows, source
 
 
-def read_table(filename: str, data: bytes, known: set) -> tuple[list[list[str]], str, list[str] | None]:
+def read_table(filename: str, data: bytes, known: set, grid: bool = True) -> tuple[list[list[str]], str, list[str] | None]:
     """read_rows, plus a PDF's lines as they are on the page (to line cells up with the titles)."""
     if not data:
         raise ImportProblem("The file is empty")
@@ -157,7 +157,8 @@ def read_table(filename: str, data: bytes, known: set) -> tuple[list[list[str]],
         raise ImportProblem("The file is larger than 4 MB")
     if data[:4] == b"%PDF":
         lines = _pdf_lines(data)[:MAX_ROWS]
-        return [split_line(ln) for ln in lines], "pdf", lines
+        table = pdf_grid(data, known) if grid else None
+        return (table if table else [split_line(ln) for ln in lines]), "pdf", lines
     if data[:4] == b"\xd0\xcf\x11\xe0":
         raise ImportProblem("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx, "
                             "or as CSV.")
@@ -448,3 +449,38 @@ def pdf_records(data: bytes, field_of) -> list[dict]:
         for b in per:
             recs += b
     return recs[:MAX_ROWS]
+
+
+def pdf_grid(data: bytes, known: set) -> list[list[str]] | None:
+    """A PDF table as rows of cells, each value in the column whose title it sits under (an empty
+    cell no longer moves the values after it one column to the left). None when no title row with
+    two known column titles is found: the caller reads plain lines then."""
+    rows, heads, titles = [], None, set()
+    found = False
+    for lines in pdf_pages(data):
+        start = -1
+        for i, ln in enumerate(lines[:40]):
+            if sum(1 for p in ln if norm(p.text) in known) >= 2:
+                start = i
+                break
+        if start >= 0:
+            if not found:
+                rows += [[p.text for p in ln] for ln in lines[:start]]
+            heads = [(p.x0, p.x1, p.text) for p in lines[start]]
+            titles = {norm(t) for _, _, t in heads}
+            if not found:
+                rows.append([t for _, _, t in heads])
+            found = True
+            body = lines[start + 1:]
+        elif heads:
+            body = lines
+        else:
+            continue
+        for ln in body:
+            if sum(1 for p in ln if norm(p.text) in titles) >= 2:
+                continue        # the titles again on the next page
+            if len(ln) == 1 and not NUM.match(ln[0].text):
+                rows.append([ln[0].text])          # a heading or a note on a line of its own
+                continue
+            rows.append(align_cells([(p.x0, p.x1, p.text) for p in ln], heads))
+    return rows[:MAX_ROWS] if found else None

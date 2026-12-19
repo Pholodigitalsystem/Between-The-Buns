@@ -355,11 +355,10 @@ async function osImport(body) {
         Titles like <b>Product, Category, Item code, Supplier, Unit, Case size, Split, Special, Par</b> are read. Products with the same item code
         (or name) are updated. Nothing is saved until you check the rows.</p>
       <p class="small muted">A photo or a scanned PDF cannot be read.</p>
-      <div class="actions"><button class="btn small ghost" id="os-t-x">Template (Excel)</button><button class="btn small ghost" id="os-t-c">Template (CSV)</button></div>
+      <div class="actions ex-files"><span class="small muted">Example file:</span><button class="btn small ghost" type="button" data-osex="xlsx">Excel</button><button class="btn small ghost" type="button" data-osex="csv">CSV</button><button class="btn small ghost" type="button" data-osex="pdf">PDF</button></div>
       <label class="btn primary">Choose a file<input type="file" id="os-file" accept=".csv,.xlsx,.pdf" hidden></label></div>
     <div id="os-prev"></div>`;
-  $("#os-t-x", body).addEventListener("click", () => osDownload("template", { format: "xlsx" }));
-  $("#os-t-c", body).addEventListener("click", () => osDownload("template", { format: "csv" }));
+  body.querySelectorAll("[data-osex]").forEach((b) => b.addEventListener("click", () => osDownload("template", { format: b.dataset.osex })));
   $("#os-file", body).addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;

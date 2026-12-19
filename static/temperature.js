@@ -321,7 +321,7 @@ async function tlSetup(body) {
   const shownRanges = ranges.ranges.filter((x) => used.has(`${x.type}:${x.cold}`) || x.custom);
   body.innerHTML = `
     <h2>Coolers, freezers and hot holding</h2>
-    <div class="actions"><button class="btn primary small" id="tl-add-unit">+ Add a unit</button><button class="btn small ghost" id="tl-add-type">+ Custom type</button></div>
+    <div class="actions"><button class="btn primary small" id="tl-add-unit">+ Add a unit</button><button class="btn small ghost" id="tl-up-units">Upload a list (Excel, CSV or PDF)</button><button class="btn small ghost" id="tl-add-type">+ Custom type</button></div>
     ${units.length ? `<div class="card bo-scroll"><table class="mk-list"><tbody>${units.map(unitRow).join("")}</tbody></table></div>`
       : '<div class="table-wrap"><div class="empty">No units yet. Add each cooler, freezer and hot holding unit with a name staff know, like Line Cooler 1 or Steam Table.</div></div>'}
     <p class="small muted">A unit removed or replaced is deactivated, not deleted, so its history stays on the record.</p>
@@ -385,6 +385,7 @@ async function tlSetup(body) {
       steam_table: "hot", hot_cabinet: "hot", heat_lamp: "hot", soup_warmer: "hot" };
     $("[name=type]", d).addEventListener("change", (e) => { if (types[e.target.value]) $("[name=cold]", d).value = types[e.target.value]; });
   });
+  $("#tl-up-units", body).addEventListener("click", () => tlUnitUpload(reload));
   $("#tl-add-type", body).addEventListener("click", () => ckForm("Custom type", `<label class="span2">Type of unit<input name="name" maxlength="80" required placeholder="e.g. Bar fridge"></label>`,
     "Add", async (f) => { await tlPost("types", { name: f.name.value.trim() }); TL.home = await tlApi("home"); reload(); }));
   body.querySelectorAll("[data-unit]").forEach((b) => b.addEventListener("click", () => unitForm(units.find((u) => u.id === b.dataset.unit))));
@@ -614,4 +615,64 @@ async function tlAlerts(body) {
   body.querySelectorAll("[data-read]").forEach((a) => a.addEventListener("click", () => {
     tlPost("alerts/read", { ids: [Number(a.dataset.read)] }).catch(() => {});
   }));
+}
+
+
+/* ---------- Units from a file ---------- */
+async function tlDownload(path, o = {}) {
+  try {
+    const res = await fetch(`/api/temperature/${path}?${boQ({ location_id: TL.loc, ...o })}`, { headers: { Authorization: "Bearer " + token } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "The file could not be made");
+    const name = (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "temperature-units";
+    const href = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), { href, download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (ex) { tlFail(ex); }
+}
+
+function tlUnitUpload(reload) {
+  const m = TL.home.meta || {};
+  const d = modal("Upload a list of units", `<div class="grid"><p class="span2 small">One unit per row: its name, its type and whether it is a cooler, a freezer or hot holding.
+      Start from the example and replace the made-up units with your own. Nothing is saved until you check the rows.</p>
+    <div class="actions ex-files span2"><span class="small muted">Example file:</span>${[["xlsx", "Excel"], ["csv", "CSV"], ["pdf", "PDF"]].map(([f, l]) => `<button class="btn small ghost" type="button" data-tlex="${f}">${l}</button>`).join("")}</div>
+    <label class="span2">File<input type="file" id="tl-up-f" accept=".xlsx,.csv,.pdf"></label><div class="span2" id="tl-up-out"></div></div>`, { wide: true });
+  d.querySelectorAll("[data-tlex]").forEach((b) => b.addEventListener("click", () => tlDownload("units/template", { format: b.dataset.tlex })));
+  $("#tl-up-f", d).addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    const out = $("#tl-up-out", d);
+    if (!f) return;
+    try {
+      const res = await fetch(`/api/temperature/units/import/preview?${boQ({ location_id: TL.loc, filename: f.name })}`, {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/octet-stream" }, body: f });
+      const p = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(p.detail || "The file could not be read");
+      const types = Object.entries(m.types || {});
+      const colds = Object.entries(m.cold || { cooler: "Cooler", freezer: "Freezer", hot: "Hot holding" });
+      const draw = () => {
+        const bad = p.rows.filter((r) => !r.exists && (!r.name || !r.cold)).length;
+        out.innerHTML = `${(p.warnings || []).map((w) => `<p class="small note warn">${esc(w)}</p>`).join("")}
+          <table class="mk-list"><thead><tr><th>Unit</th><th>Type</th><th>Holds</th></tr></thead><tbody>${p.rows.map((r, i) => `<tr data-i="${i}">
+            <td><b>${esc(r.name || "—")}</b> ${r.exists ? '<span class="badge">already here</span>' : '<span class="badge on">new</span>'}${!r.exists && r.problem && !r.cold ? `<div class="small bad-text">${esc(r.problem)}</div>` : ""}</td>
+            <td>${types.length ? `<select data-f="type" ${r.exists ? "disabled" : ""}>${types.map(([k, v]) => `<option value="${esc(k)}" ${k === r.type ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>` : esc(r.type_name)}</td>
+            <td><select data-f="cold" ${r.exists ? "disabled" : ""}><option value="">Choose</option>${colds.map(([k, v]) => `<option value="${esc(k)}" ${k === r.cold ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>
+          <div class="actions"><span class="small ${bad ? "bad-text" : "muted"}">${bad ? `${bad} still need${bad === 1 ? "s" : ""} cooler, freezer or hot holding` : "Units already here are left as they are."}</span><span class="grow"></span>
+            <button class="btn primary" id="tl-up-go" ${bad ? "disabled" : ""}>Add ${p.rows.filter((r) => !r.exists).length} units</button></div>`;
+        out.querySelectorAll("select[data-f]").forEach((sel) => sel.addEventListener("change", () => {
+          const r = p.rows[Number(sel.closest("tr").dataset.i)];
+          r[sel.dataset.f] = sel.value;
+          if (sel.dataset.f === "type") { r.type_name = ""; }
+          draw();
+        }));
+        $("#tl-up-go", out)?.addEventListener("click", async () => {
+          try {
+            const r = await tlPost("units/import", { rows: p.rows.filter((x) => !x.exists).map((x) => ({ name: x.name, type: x.type, cold: x.cold })) });
+            toast(`${r.added} units added`); d.close(); reload();
+          } catch (ex) { tlFail(ex); }
+        });
+      };
+      draw();
+    } catch (ex) { out.innerHTML = `<p class="error">${esc(ex.message)}</p>`; }
+    e.target.value = "";
+  });
 }

@@ -905,7 +905,7 @@ async function inTemplates(body) {
     ${t.can.inspect ? `<button class="btn primary small" type="button" data-start="${esc(t.id)}">Start</button>` : ""}</div>`;
   body.innerHTML = `<div class="bo-bar">${can.edit_templates ? `<button class="btn primary small" type="button" id="in-new">+ New template</button>
       <button class="btn ghost small" type="button" id="in-import">Import Excel or CSV</button>` : ""}
-      <span class="grow"></span><span class="small muted">Blank import file:</span>
+      <span class="grow"></span><span class="small muted">Example file:</span>
       <button class="btn ghost small" type="button" data-blank="xlsx">Excel</button><button class="btn ghost small" type="button" data-blank="csv">CSV</button></div>
     ${groups.map(([k, name]) => {
       const list = rows.filter((t) => t.use === k);

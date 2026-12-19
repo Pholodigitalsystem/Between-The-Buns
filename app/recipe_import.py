@@ -358,7 +358,13 @@ def from_cards(lines: list[list[str]]) -> tuple[list[dict], list[str]]:
 
 def read(filename: str, data: bytes) -> tuple[list[dict], str, list[str]]:
     """The recipes in the file, where they came from (csv, excel or pdf), and warnings."""
-    rows, source = si.read_rows(filename, data, KNOWN)
+    rows, source = si.read_rows(filename, data, KNOWN, grid=False)
+    if source == "pdf":     # a recipe table (Recipe | Ingredient | Qty ...) is read by where its values sit
+        table = si.pdf_grid(data, KNOWN)
+        if table:
+            s, c = si.find_header(table, COLUMNS)
+            if s >= 0 and {"recipe", "ingredient"} <= set(c.values()):
+                rows = table
     start, cols = si.find_header(rows, COLUMNS)
     warnings = []
     if start >= 0 and "recipe" in cols.values() and "ingredient" in cols.values():

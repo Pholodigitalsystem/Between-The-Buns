@@ -535,8 +535,8 @@ async function clCopyDialog(body) {
 }
 
 function clImportDialog(body) {
-  const d = modal("Import cleaning tasks", `<div class="grid"><p class="span2 small">Use the blank file: one task per row. Equipment must already be on the list.</p>
-    <div class="actions span2"><button class="btn small ghost" data-blank="xlsx">Blank Excel file</button><button class="btn small ghost" data-blank="csv">Blank CSV file</button></div>
+  const d = modal("Import cleaning tasks", `<div class="grid"><p class="span2 small">Use the example file: one task per row, with made-up tasks to replace. Equipment not on the list yet is added with the tasks.</p>
+    <div class="actions span2"><span class="small muted">Example:</span><button class="btn small ghost" data-blank="xlsx">Excel</button><button class="btn small ghost" data-blank="csv">CSV</button></div>
     <label class="span2">File<input type="file" accept=".xlsx,.csv" id="cl-imp-f"></label><div class="span2" id="cl-imp-out"></div></div>`, { wide: true });
   d.querySelectorAll("[data-blank]").forEach((b) => b.addEventListener("click", () => clDownload("tasks-blank", { format: b.dataset.blank })));
   const send = async (save) => {
@@ -552,6 +552,7 @@ function clImportDialog(body) {
     try {
       const p = await send(false);
       out.innerHTML = `${p.problems.length ? `<div class="note warn small">${p.problems.map(esc).join("<br>")}</div>` : ""}
+        ${(p.notes || []).length ? `<div class="note small">${p.notes.map(esc).join("<br>")}</div>` : ""}
         <table class="mk-list"><tbody>${p.tasks.map((t) => `<tr><td><b>${esc(t.name)}</b><div class="small muted">${esc(t.equipment || "No equipment")} · ${esc(CL.home.meta.repeats[t.repeat])} · ${esc(t.due_time)} · ${esc(t.assignee || "No one")}</div></td></tr>`).join("")}</tbody></table>
         ${p.tasks.length ? `<div class="actions"><span class="grow"></span><button class="btn primary" id="cl-imp-go">Add ${p.tasks.length} task${p.tasks.length === 1 ? "" : "s"}</button></div>` : ""}`;
       $("#cl-imp-go", out)?.addEventListener("click", async () => {

@@ -426,12 +426,10 @@ async function pcImport(body) {
         <b>Item, Category, Type, Station, Unit, Shelf life, Batch size, Urgent, Mon … Sun</b> (or one <b>Par</b> column for every day).
         Nothing is saved until you check the rows and press Save.</p>
       <p class="small muted">A photo or a scanned PDF cannot be read: type those items in instead.</p>
-      <div class="actions"><button class="btn small ghost" id="pc-t-x">Download the template (Excel)</button>
-        <button class="btn small ghost" id="pc-t-c">Download the template (CSV)</button></div>
+      <div class="actions ex-files"><span class="small muted">Example file:</span><button class="btn small ghost" type="button" data-pcex="xlsx">Excel</button><button class="btn small ghost" type="button" data-pcex="csv">CSV</button><button class="btn small ghost" type="button" data-pcex="pdf">PDF</button></div>
       <label class="btn primary">Choose a file<input type="file" id="pc-file" accept=".csv,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
     </div><div id="pc-prev"></div>`;
-  $("#pc-t-x", body).addEventListener("click", () => pcDownload("template", { format: "xlsx" }));
-  $("#pc-t-c", body).addEventListener("click", () => pcDownload("template", { format: "csv" }));
+  body.querySelectorAll("[data-pcex]").forEach((b) => b.addEventListener("click", () => pcDownload("template", { format: b.dataset.pcex })));
   $("#pc-file", body).addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;

@@ -332,6 +332,138 @@ def add_unit(body: UnitIn, user: User = Depends(current_user), db: Session = Dep
     return unit_out(db, u, st)
 
 
+# ----------------------------------------------------------------------------- units from a file
+
+UNIT_COLUMNS = {"name": ("Unit", "Unit name", "Name", "Equipment", "Fridge", "Item"),
+                "type": ("Type", "Type of unit", "Kind", "Equipment type"),
+                "cold": ("Cooler, freezer or hot", "Cooler freezer or hot", "Temperature", "Holds",
+                         "Cold or hot", "Category")}
+UNIT_TEMPLATE = ["Unit", "Type", "Cooler, freezer or hot"]
+UNIT_SAMPLES = [["Line cooler 1", "Line cooler", "Cooler"], ["Line cooler 2", "Line cooler", "Cooler"],
+                ["Walk-in cooler", "Walk-in cooler", "Cooler"], ["Prep fridge", "Double door cooler", "Cooler"],
+                ["Walk-in freezer", "Walk-in freezer", "Freezer"], ["Fry station freezer", "Chest freezer", "Freezer"],
+                ["Steam table", "Steam table or hot well", "Hot holding"],
+                ["Fry station heat lamp", "Heat lamp or hot pass", "Hot holding"]]
+
+
+def _unit_known() -> set:
+    from .. import sheet_import as si
+    return {si.norm(x) for names in UNIT_COLUMNS.values() for x in names}
+
+
+def _guess_cold(text_: str) -> str | None:
+    n = text_.lower()
+    if "freez" in n or "frozen" in n:
+        return "freezer"
+    if "hot" in n or "warm" in n or "steam" in n or "lamp" in n or "heat" in n:
+        return "hot"
+    if "cool" in n or "fridge" in n or "refrig" in n or "cold" in n or "reach" in n or "chef base" in n:
+        return "cooler"
+    return None
+
+
+def _unit_row(st, raw: dict, have: set) -> dict:
+    """One unit from the file: the type found by its name (or by what the unit is called), and
+    cooler, freezer or hot holding."""
+    from .. import sheet_import as si
+    types = tl.types_of(st)
+    by_name = {si.norm(v): k for k, v in types.items()}
+    name = tl.text(raw.get("name"), 160)
+    typ = by_name.get(si.norm(raw.get("type")))
+    if not typ:     # close enough: "Walk in cooler", "steam table", "Reach-in" ...
+        t = si.norm(raw.get("type") or raw.get("name"))
+        typ = next((k for n, k in by_name.items() if t and (t in n or n in t)), None)
+    cold = _guess_cold(raw.get("cold") or "") or (tl.TYPES[typ][1] if typ in tl.TYPES else None) \
+        or _guess_cold(f"{raw.get('type') or ''} {name}")
+    if not typ and cold:
+        typ = {"cooler": "single_door", "freezer": "chest_freezer", "hot": "steam_table"}[cold]
+    row = {"name": name, "type": typ or "", "type_name": types.get(typ, ""), "cold": cold or "",
+           "cold_name": tl.COLD.get(cold, ""), "exists": name.lower() in have, "problem": ""}
+    if not name:
+        row["problem"] = "The unit name is missing"
+    elif not cold:
+        row["problem"] = "Say if it is a cooler, a freezer or hot holding"
+    return row
+
+
+@router.get("/units/template")
+def unit_template(location_id: str, format: str = "xlsx", user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    """An example list of units to fill in (made up), as Excel, CSV or PDF."""
+    from ..checklist_files import to_csv, to_xlsx
+    _mgr(db, user, location_id)
+    if format == "csv":
+        return Response(to_csv(UNIT_TEMPLATE, UNIT_SAMPLES), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="temperature-units.csv"'})
+    if format == "pdf":
+        from ..examples import example_pdf, pdf_response
+        return pdf_response(example_pdf("Temperature log units", UNIT_TEMPLATE, UNIT_SAMPLES), "temperature-units")
+    types = [[v[0], tl.COLD[v[1]]] for v in tl.TYPES.values()]
+    return Response(to_xlsx([("Units", UNIT_TEMPLATE, UNIT_SAMPLES, [28, 28, 24]),
+                             ("Types you can use", ["Type", "Cooler, freezer or hot"], types, [30, 24])]),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="temperature-units.xlsx"'})
+
+
+@router.post("/units/import/preview")
+async def unit_import_preview(request: Request, location_id: str, filename: str = "",
+                              user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read a list of coolers, freezers and hot holding units. Nothing is saved yet."""
+    from .. import sheet_import as si
+    loc, _ = await run_in_threadpool(_mgr, db, user, location_id)
+    data = await request.body()
+    _need(bool(data) and len(data) <= 5_000_000, "Send a file under 5 MB", 422)
+    try:
+        rows, source = await run_in_threadpool(si.read_rows, filename, data, _unit_known())
+        start, cols = si.find_header(rows, UNIT_COLUMNS)
+        if start < 0 or "name" not in cols.values():
+            raise si.ImportProblem("No column titles were found. The first row needs Unit, Type and "
+                                   "Cooler, freezer or hot: download the example.")
+        items = [d for d in si.by_header(rows, start, cols) if d.get("name")]
+    except si.ImportProblem as e:
+        raise HTTPException(422, str(e)) from None
+    _need(bool(items), "No units were found in the file", 422)
+    st = tl.settings(db, loc.id)
+    have = {n.lower() for n in db.scalars(select(TlUnit.name).where(TlUnit.location_id == loc.id,
+                                                                    TlUnit.active.is_(True)))}
+    warnings = ["Read from a PDF: check every row."] if source == "pdf" else []
+    return {"source": source, "rows": [_unit_row(st, r, have) for r in items[:200]], "warnings": warnings}
+
+
+class UnitImportIn(In):
+    location_id: str
+    rows: list[dict] = Field(max_length=200)
+
+
+@router.post("/units/import")
+def unit_import(body: UnitImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Add the checked units. A unit with the same name as an active one is left as it is."""
+    loc, _ = _mgr(db, user, body.location_id)
+    st = tl.settings(db, loc.id)
+    have = {n.lower() for n in db.scalars(select(TlUnit.name).where(TlUnit.location_id == loc.id,
+                                                                    TlUnit.active.is_(True)))}
+    added = skipped = 0
+    for raw in body.rows:
+        r = _unit_row(st, {"name": raw.get("name"), "type": raw.get("type_name") or raw.get("type"),
+                           "cold": raw.get("cold_name") or raw.get("cold")}, have)
+        if raw.get("type") in tl.types_of(st):
+            r["type"] = raw["type"]
+        _need(not r["problem"], f"{r['name'] or 'A row'}: {r['problem']}", 422)
+        if r["name"].lower() in have:
+            skipped += 1
+            continue
+        db.add(TlUnit(brand_id=loc.brand_id, location_id=loc.id, name=r["name"], type=r["type"], cold=r["cold"],
+                      updated_by_name=tl.name_of(user), created_at=utcnow(), updated_at=utcnow()))
+        have.add(r["name"].lower())
+        added += 1
+    db.flush()
+    audit(db, user, "create", "temperature_unit", loc.id, f"Temperature Log: added {added} units from a file",
+          location_id=loc.id)
+    tl.refresh_today(db, loc, utcnow())
+    db.commit()
+    return {"added": added, "skipped": skipped}
+
+
 def _unit(db: Session, loc: Location, uid: str) -> TlUnit:
     u = db.get(TlUnit, uid)
     _need(bool(u) and u.location_id == loc.id, "Unit not found", 404)

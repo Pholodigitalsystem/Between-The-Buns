@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>No internet</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
+      font: 16px/1.5 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #fff; text-align: center; }
+    .box { max-width: 340px; }
+    .icon { font-size: 48px; margin-bottom: 8px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { margin: 0 0 20px; color: #4b5563; }
+    button { font: inherit; font-weight: 600; padding: 12px 28px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="icon">📶</div>
+    <h1>No internet</h1>
+    <p>The app needs the internet the first time it opens. After that, checklists, emergency contacts, saved manuals and the shift log keep working offline.</p>
+    <button id="retry">Try again</button>
+  </div>
+  <script>
+    document.getElementById("retry").addEventListener("click", function () {
+      var url = (window.Capacitor && window.Capacitor.getServerUrl && window.Capacitor.getServerUrl()) || "";
+      if (url) location.href = url; else history.back();
+    });
+    window.addEventListener("online", function () { document.getElementById("retry").click(); });
+  </script>
+</body>
+</html>

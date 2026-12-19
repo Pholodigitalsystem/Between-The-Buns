@@ -1,0 +1,50 @@
+name: Android test app
+
+# Builds an Android test app (APK) from mobile/ whenever it changes, or when started by hand
+# (GitHub > Actions > Android test app > Run workflow). Download it from the run's Artifacts.
+on:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-app.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install
+        run: npm ci
+
+      - name: Copy the app settings into the Android project
+        run: npx cap sync android
+
+      - name: Build the test app
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test-app
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -1,0 +1,26 @@
+{
+  "appId": "com.onenetsolution.app",
+  "appName": "OneNetSolution",
+  "webDir": "www",
+  "appendUserAgent": "OneNetSolutionApp",
+  "server": {
+    "url": "https://between-the-buns-ruddy.vercel.app",
+    "errorPath": "offline.html",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "launchAutoHide": true,
+      "backgroundColor": "#ffffff",
+      "showSpinner": false
+    }
+  }
+}

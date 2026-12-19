@@ -310,7 +310,11 @@ open question.
   shelf life or par of any row, or fill the empty units, shelf lives and pars of a whole category at
   once; a row that still needs a unit or shelf life cannot be ticked. Make or Pull each day = par -
   on hand.
-- **Duties.** Each category is given to a cook for the day; the next day starts with the same people.
+- **Duties.** Each category is given to one cook or to several for the day (Produce to Sam, Sauces to
+  Kim and Sam): everyone on a category sees its items and any of them can sign them off; one cook can
+  have several categories. The Duties page shows it by category (add or take off people) and by
+  person (who has what, and with whom), and warns about a category nobody has. The next day starts
+  with the same people.
   A change shows on the sheet at once and the cook is told. **Move their work** hands everything
   open from someone away or leaving to someone else. Managers always count **On hand**; a cook needs
   the manager's OK (recorded with who and when).

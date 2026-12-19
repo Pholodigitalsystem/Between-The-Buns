@@ -269,6 +269,27 @@ def items_of(db: Session, location_id: str, active_only: bool = True) -> list[Pc
     return list(db.scalars(q.order_by(PcItem.sort, PcItem.name)))
 
 
+def people_of(d: PcDuty | None) -> list[dict]:
+    """Everyone on a category for the day, the first one first."""
+    if not d:
+        return []
+    return [{"id": d.user_id, "name": d.user_name}] + [h for h in (d.helpers or []) if h.get("id") != d.user_id]
+
+
+def set_people(d: PcDuty, people: list[dict]) -> None:
+    d.user_id, d.user_name = people[0]["id"], people[0]["name"]
+    d.helpers = [{"id": p["id"], "name": p["name"]} for p in people[1:]] or None
+
+
+def is_mine(ln: PcLine, uid: str | None) -> bool:
+    """The item is given to this person: alone, or with others on the same category."""
+    return bool(uid) and (ln.assigned_to == uid or uid in (ln.shared_with or []))
+
+
+def assignees(ln: PcLine) -> list[str]:
+    return [x for x in [ln.assigned_to, *(ln.shared_with or [])] if x]
+
+
 def duties_of(db: Session, location_id: str, day: date) -> dict[str, PcDuty]:
     return {d.category: d for d in db.scalars(select(PcDuty).where(PcDuty.location_id == location_id,
                                                                     PcDuty.day == day))}
@@ -283,11 +304,12 @@ def carry_duties(db: Session, loc: Location, day: date) -> None:
     if not last:
         return
     for d in db.scalars(select(PcDuty).where(PcDuty.location_id == loc.id, PcDuty.day == last)):
-        u = db.get(User, d.user_id)
-        if u and u.active:
-            db.add(PcDuty(location_id=loc.id, day=day, category=d.category, user_id=d.user_id,
-                          user_name=d.user_name, by_name="Carried over from " + last.strftime("%b %d"),
-                          changed_at=utcnow()))
+        people = [p for p in people_of(d) if (u := db.get(User, p["id"])) and u.active]
+        if people:
+            x = PcDuty(location_id=loc.id, day=day, category=d.category,
+                       by_name="Carried over from " + last.strftime("%b %d"), changed_at=utcnow())
+            set_people(x, people)
+            db.add(x)
     db.flush()
 
 
@@ -358,11 +380,13 @@ def apply_duties(db: Session, sheet: PcSheet) -> list[str]:
     for ln in db.scalars(select(PcLine).where(PcLine.sheet_id == sheet.id)):
         if ln.signed_at:
             continue
-        d = duties.get(ln.category)
-        uid, uname = (d.user_id, d.user_name) if d else (None, "")
-        if ln.assigned_to != uid:
-            changed.update(x for x in (ln.assigned_to, uid) if x)
-            ln.assigned_to, ln.assigned_name = uid, uname
+        people = people_of(duties.get(ln.category))
+        ids = [p["id"] for p in people]
+        if assignees(ln) != ids:
+            changed.update(set(assignees(ln)) ^ set(ids))
+            ln.assigned_to = ids[0] if ids else None
+            ln.shared_with = ids[1:] or None
+            ln.assigned_name = " & ".join(p["name"] for p in people)
     return sorted(changed)
 
 

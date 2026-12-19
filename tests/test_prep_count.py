@@ -159,6 +159,54 @@ def test_the_days_sheet_make_pull_and_permissions(client, shop):
     edit(client, shop["cook"], shop, line(sam, "Ranch dressing"), ok=403, on_hand=5)
 
 
+def test_a_category_shared_by_two_people(client, shop):
+    """Produce to Sam alone, Sauces to Sam and Ria together: both see and may sign the sauces; Ria
+    never sees the produce. Tomorrow starts the same; moving Ria's work keeps Sam on Sauces."""
+    a, ids = shop["a"], shop["ids"]
+    item(client, shop, "Ranch dressing")
+    item(client, shop, "Diced onion", category="Produce", unit="1/9 D")
+    call(client, "PUT", shop["mgr"], "duties", {"location_id": a, "category": "Produce", "user_ids": [ids["sam"]]})
+    call(client, "PUT", shop["mgr"], "duties", {"location_id": a, "category": "Sauces",
+                                                "user_ids": [ids["sam"], ids["ria"]]})
+    call(client, "PUT", shop["cook"], "duties", {"location_id": a, "category": "Sauces", "user_ids": []}, ok=403)
+    d = call(client, "GET", shop["mgr"], f"duties?location_id={a}")
+    cats = {c["category"]: c for c in d["categories"]}
+    assert [p["name"] for p in cats["Sauces"]["people"]] == ["Sam", "Ria"] and cats["Produce"]["items"] == 1
+    sam, ria = home(client, shop["cook"], shop), home(client, shop["cook2"], shop)
+    assert {x["name"] for x in sam["sheet"]["lines"]} == {"Ranch dressing", "Diced onion"}
+    assert [x["name"] for x in ria["sheet"]["lines"]] == ["Ranch dressing"]
+    ranch = line(ria, "Ranch dressing")
+    assert ranch["mine"] and ranch["assigned_name"] == "Sam & Ria"
+    # either of them signs it off; Ria may not touch the produce
+    edit(client, shop["mgr"], shop, ranch, on_hand=1)
+    edit(client, shop["cook2"], shop, ranch, prepped_qty=3)
+    done = call(client, "POST", shop["cook2"], f"lines/{ranch['id']}/sign", {"location_id": a})
+    assert done["signed_by_name"] == "Ria"
+    onion = line(sam, "Diced onion")
+    edit(client, shop["cook2"], shop, onion, ok=403, prepped_qty=1)
+    # one person with both categories
+    call(client, "PUT", shop["mgr"], "duties", {"location_id": a, "category": "Sauces", "user_ids": [ids["sam"]]})
+    assert line(home(client, shop["cook"], shop), "Diced onion")["assigned_name"] == "Sam"
+    call(client, "PUT", shop["mgr"], "duties", {"location_id": a, "category": "Sauces",
+                                                "user_ids": [ids["ria"], ids["sam"], ids["ria"]]})
+    d = call(client, "GET", shop["mgr"], f"duties?location_id={a}")
+    assert [p["name"] for p in next(c for c in d["categories"] if c["category"] == "Sauces")["people"]] == ["Ria", "Sam"]
+    # Ria away: her share moves to the manager; Sam stays on Sauces
+    call(client, "POST", shop["mgr"], "duties/move", {"location_id": a, "from_user": ids["ria"], "to_user": ids["mgr"]})
+    d = call(client, "GET", shop["mgr"], f"duties?location_id={a}")
+    assert [p["name"] for p in next(c for c in d["categories"] if c["category"] == "Sauces")["people"]] == ["Mgr", "Sam"]
+    assert [x["state"] for x in home(client, shop["cook2"], shop)["sheet"]["lines"]] == ["done"]  # only what she signed
+    # the next day starts with the same people
+    shop["clock"]["now"] += timedelta(days=1)
+    home(client, shop["mgr"], shop)                                   # the new day's sheet
+    nxt = call(client, "GET", shop["mgr"], f"duties?location_id={a}")
+    assert [p["name"] for p in next(c for c in nxt["categories"] if c["category"] == "Sauces")["people"]] == ["Mgr", "Sam"]
+    assert line(home(client, shop["cook"], shop), "Ranch dressing")["mine"]
+    # nobody on a category
+    call(client, "PUT", shop["mgr"], "duties", {"location_id": a, "category": "Sauces", "user_ids": []})
+    assert [x["name"] for x in home(client, shop["cook"], shop)["sheet"]["lines"]] == ["Diced onion"]
+
+
 def test_sign_off_reopen_and_lock(client, shop):
     ranch, onion, chick = setup(client, shop)
     a = shop["a"]

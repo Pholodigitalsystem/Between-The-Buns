@@ -94,7 +94,7 @@ def line_out(db: Session, loc: Location, ln: PcLine, role: str, user: User, now,
     see_par = pc.sees_all(role)
     need = pc.need_of(ln)
     todo = pc.todo(ln)
-    mine = ln.assigned_to == user.id
+    mine = pc.is_mine(ln, user.id)
     open_ = sheet.status == "open" and not ln.signed_at
     waste = [{"qty": w.qty, "qty_text": pc.show(w.qty), "reason": w.reason,
               "reason_name": pc.WASTE_REASONS.get(w.reason, w.reason), "note": w.note, "by": w.by_name,
@@ -131,7 +131,7 @@ def line_out(db: Session, loc: Location, ln: PcLine, role: str, user: User, now,
 
 def _visible(ln: PcLine, role: str, user: User) -> bool:
     """Staff see only the items of the categories given to them (SOP 7, Duties)."""
-    return pc.sees_all(role) or ln.assigned_to == user.id
+    return pc.sees_all(role) or pc.is_mine(ln, user.id)
 
 
 def sheet_out(db: Session, loc: Location, sheet: PcSheet, role: str, user: User) -> dict:
@@ -171,7 +171,7 @@ def _expiring(db: Session, loc: Location, role: str, user: User) -> list:
     return [{"id": ln.id, "name": ln.name, "day": ln.day.isoformat(), "prepared_when": _when(loc, ln.prepared_at),
              "expires_when": _when(loc, ln.expires_at), "state": pc.expiry_state(ln, now),
              "prepped": pc.show(ln.prepped_qty), "unit": ln.unit} for ln in rows
-            if pc.expiry_state(ln, now) and (pc.sees_all(role) or ln.assigned_to == user.id
+            if pc.expiry_state(ln, now) and (pc.sees_all(role) or pc.is_mine(ln, user.id)
                                              or role in ("staff", "supervisor"))]
 
 
@@ -229,7 +229,7 @@ def edit_line(lid: str, body: LineIn, user: User = Depends(current_user), db: Se
     """A cook's or manager's entry on one line. The last change wins; every change is logged."""
     loc, role = _ctx(db, user, body.location_id)
     ln, sheet = _line(db, loc, lid)
-    mine = ln.assigned_to == user.id
+    mine = pc.is_mine(ln, user.id)
     _need(pc.manages(role) or (mine and role in ("staff", "supervisor")),
           "This item is not in your categories today")
     f = set(body.fields)
@@ -297,7 +297,7 @@ def sign_line(lid: str, body: ReasonIn, user: User = Depends(current_user), db: 
     loc, role = _ctx(db, user, body.location_id)
     ln, sheet = _line(db, loc, lid)
     _open(sheet, ln)
-    _need(ln.assigned_to == user.id, "Only the person this item is given to can sign it off")
+    _need(pc.is_mine(ln, user.id), "Only the people this item is given to can sign it off")
     todo = pc.todo(ln)
     _need(todo is not None or bool(ln.not_counted), "Count On hand first (or ask the manager)", 422)
     if todo:
@@ -377,14 +377,14 @@ def manage_line(lid: str, body: ManageLineIn, user: User = Depends(current_user)
         ln.urgent = body.urgent
         audit(db, user, "update", "prep_line", ln.id,
               f"Prep Count: {ln.name} {'marked' if body.urgent else 'no longer'} urgent today", location_id=loc.id)
-        if ln.assigned_to and body.urgent:
-            told.append(ln.assigned_to)
+        if body.urgent:
+            told += pc.assignees(ln)
     if body.set_assigned:
         u = db.get(User, body.assigned_to) if body.assigned_to else None
         _need(not body.assigned_to or (u and u.active and u.id in {x.id for x in pc.staff_of(db, loc.id)}),
               "Choose someone who works at this location", 422)
-        told += [x for x in (ln.assigned_to, u.id if u else None) if x]
-        ln.assigned_to, ln.assigned_name = (u.id, pc.name_of(u)) if u else (None, "")
+        told += [x for x in (*pc.assignees(ln), u.id if u else None) if x]
+        ln.assigned_to, ln.assigned_name, ln.shared_with = (u.id, pc.name_of(u), None) if u else (None, "", None)
         audit(db, user, "update", "prep_line", ln.id,
               f"Prep Count: {ln.name} given to {ln.assigned_name or 'nobody'} for today", location_id=loc.id)
     if told:
@@ -407,7 +407,7 @@ def add_waste(lid: str, body: WasteIn, user: User = Depends(current_user), db: S
     day's item (an expired batch) too."""
     loc, role = _ctx(db, user, body.location_id)
     ln, sheet = _line(db, loc, lid)
-    _need(pc.manages(role) or ln.assigned_to == user.id or role in ("staff", "supervisor"),
+    _need(pc.manages(role) or pc.is_mine(ln, user.id) or role in ("staff", "supervisor"),
           "Only kitchen staff and managers log waste")
     _need(body.reason in pc.WASTE_REASONS, "Choose the reason", 422)
     try:
@@ -451,7 +451,7 @@ class NoteIn(In):
 def line_note(lid: str, body: NoteIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     loc, role = _ctx(db, user, body.location_id)
     ln, _ = _line(db, loc, lid)
-    _need(pc.sees_all(role) or ln.assigned_to == user.id, "This item is not in your categories today")
+    _need(pc.sees_all(role) or pc.is_mine(ln, user.id), "This item is not in your categories today")
     ln.notes = list(ln.notes or []) + [_note(user, role, body.text)]
     db.commit()
     return {"ok": True}
@@ -601,8 +601,8 @@ def add_item(body: ItemIn, user: User = Depends(current_user), db: Session = Dep
     db.add(it)
     db.flush()
     ln = pc.add_to_open_sheet(db, loc, it, utcnow())
-    if ln and ln.assigned_to:
-        pc.tell_staff(db, loc, [ln.assigned_to], f"New item on today's prep sheet: {it.name}", skip=user.id)
+    if ln and pc.assignees(ln):
+        pc.tell_staff(db, loc, pc.assignees(ln), f"New item on today's prep sheet: {it.name}", skip=user.id)
     audit(db, user, "create", "prep_item", it.id, f"Prep Count: added {it.name}", location_id=loc.id)
     db.commit()
     return item_out(it, role)
@@ -709,12 +709,17 @@ def get_duties(location_id: str, day: str | None = None, user: User = Depends(cu
     _need(pc.sees_all(role), "Only managers and owners see the duties")
     d = _day(loc, day)
     duties = pc.duties_of(db, loc.id, d)
-    cats = sorted({it.category or "Other" for it in pc.items_of(db, loc.id)}, key=str.lower)
+    items = pc.items_of(db, loc.id)
+    count = {}
+    for it in items:
+        count[it.category or "Other"] = count.get(it.category or "Other", 0) + 1
+    cats = list(dict.fromkeys(it.category or "Other" for it in items))   # in the order of the list
     auth = {a.user_id: a for a in db.scalars(select(PcAuthority).where(PcAuthority.location_id == loc.id,
                                                                        PcAuthority.active.is_(True)))}
     return {"day": d.isoformat(),
             "categories": [{"category": c, "user_id": duties[c].user_id if c in duties else None,
                             "user_name": duties[c].user_name if c in duties else "",
+                            "people": pc.people_of(duties.get(c)), "items": count.get(c, 0),
                             "by_name": duties[c].by_name if c in duties else ""} for c in cats],
             "people": [{"id": u.id, "name": pc.name_of(u), "role": u.role, "counts": u.id in auth or u.role == "manager",
                         "allowed_by": auth[u.id].by_name if u.id in auth else ""} for u in pc.staff_of(db, loc.id)],
@@ -729,6 +734,7 @@ class DutyIn(In):
     day: str | None = None
     category: str = Field(min_length=1, max_length=80)
     user_id: str | None = None
+    user_ids: list[str] | None = Field(default=None, max_length=20)   # one or more people; the first leads
 
 
 def _today_sheet_changed(db: Session, loc: Location, d: date, user: User) -> None:
@@ -745,16 +751,21 @@ def set_duty(body: DutyIn, user: User = Depends(current_user), db: Session = Dep
     loc, _ = _mgr(db, user, body.location_id)
     d = _day(loc, body.day)
     cur = pc.duties_of(db, loc.id, d).get(body.category)
-    if body.user_id:
-        u = db.get(User, body.user_id)
-        _need(bool(u) and u.active and u.id in {x.id for x in pc.staff_of(db, loc.id)},
-              "Choose someone who works at this location", 422)
-        if cur:
-            cur.user_id, cur.user_name, cur.by_name, cur.changed_at = u.id, pc.name_of(u), pc.name_of(user), utcnow()
-        else:
-            db.add(PcDuty(location_id=loc.id, day=d, category=body.category, user_id=u.id, user_name=pc.name_of(u),
-                          by_name=pc.name_of(user), changed_at=utcnow()))
-        what = pc.name_of(u)
+    ids = body.user_ids if body.user_ids is not None else ([body.user_id] if body.user_id else [])
+    ids = list(dict.fromkeys(x for x in ids if x))
+    if ids:
+        staff = {x.id for x in pc.staff_of(db, loc.id)}
+        people = []
+        for uid in ids:
+            u = db.get(User, uid)
+            _need(bool(u) and u.active and u.id in staff, "Choose someone who works at this location", 422)
+            people.append({"id": u.id, "name": pc.name_of(u)})
+        if not cur:
+            cur = PcDuty(location_id=loc.id, day=d, category=body.category)
+            db.add(cur)
+        pc.set_people(cur, people)
+        cur.by_name, cur.changed_at = pc.name_of(user), utcnow()
+        what = " and ".join(p["name"] for p in people)
     else:
         if cur:
             db.delete(cur)
@@ -783,15 +794,28 @@ def move_duties(body: MoveIn, user: User = Depends(current_user), db: Session = 
     _need(bool(u) and u.active and u.id in {x.id for x in pc.staff_of(db, loc.id)},
           "Choose someone who works at this location", 422)
     n = 0
+    to = {"id": u.id, "name": pc.name_of(u)}
     for x in pc.duties_of(db, loc.id, d).values():
-        if x.user_id == body.from_user:
-            x.user_id, x.user_name, x.by_name, x.changed_at = u.id, pc.name_of(u), pc.name_of(user), utcnow()
+        people = pc.people_of(x)
+        if any(p["id"] == body.from_user for p in people):
+            people = [to if p["id"] == body.from_user else p for p in people]
+            pc.set_people(x, list({p["id"]: p for p in people}.values()))
+            x.by_name, x.changed_at = pc.name_of(user), utcnow()
             n += 1
     sheet = db.scalar(select(PcSheet).where(PcSheet.location_id == loc.id, PcSheet.day == d))
     if sheet:
-        for ln in db.scalars(select(PcLine).where(PcLine.sheet_id == sheet.id, PcLine.assigned_to == body.from_user,
-                                                  PcLine.signed_at.is_(None))):
-            ln.assigned_to, ln.assigned_name = u.id, pc.name_of(u)
+        duties = pc.duties_of(db, loc.id, d)
+        for ln in db.scalars(select(PcLine).where(PcLine.sheet_id == sheet.id, PcLine.signed_at.is_(None))):
+            if not pc.is_mine(ln, body.from_user):
+                continue
+            if ln.category in duties and any(p["id"] == u.id for p in pc.people_of(duties[ln.category])):
+                people = pc.people_of(duties[ln.category])
+            else:
+                people = [to if i == body.from_user else {"id": i, "name": ""} for i in pc.assignees(ln)]
+                people = list({p["id"]: p for p in people}.values())
+            ids = [p["id"] for p in people]
+            ln.assigned_to, ln.shared_with = ids[0], ids[1:] or None
+            ln.assigned_name = " & ".join(p["name"] for p in people if p["name"]) or pc.name_of(u)
             n += 1
     db.flush()
     audit(db, user, "update", "prep_duty", loc.id, f"Prep Count: duties of {d:%b %d} moved to {pc.name_of(u)}",
@@ -924,7 +948,7 @@ def history(location_id: str, start: str | None = None, end: str | None = None, 
     for s in db.scalars(select(PcSheet).where(PcSheet.location_id == loc.id, PcSheet.day >= d1, PcSheet.day <= d2)
                         .order_by(PcSheet.day.desc())):
         lines = [ln for ln in pc.lines_of(db, s) if (not category or ln.category == category)
-                 and (not staff or ln.assigned_to == staff or ln.signed_by == staff) and (not urgent or ln.urgent)]
+                 and (not staff or pc.is_mine(ln, staff) or ln.signed_by == staff) and (not urgent or ln.urgent)]
         if (category or staff or urgent) and not lines:
             continue
         waste = db.scalar(select(func.count()).select_from(PcWaste).where(

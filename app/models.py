@@ -2395,6 +2395,8 @@ class PcDuty(Base):
     category: Mapped[str] = mapped_column(String(80))
     user_id: Mapped[str] = mapped_column(String(36))
     user_name: Mapped[str] = mapped_column(String(200), default="")
+    # more people on the same category (Produce to Sam and Kim): [{"id": ..., "name": ...}]
+    helpers: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     by_name: Mapped[str] = mapped_column(String(200), default="")
     changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -2458,6 +2460,7 @@ class PcLine(Base):
     prepped_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     assigned_to: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     assigned_name: Mapped[str] = mapped_column(String(200), default="")
+    shared_with: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)   # the others on the category
     signed_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     signed_by_name: Mapped[str] = mapped_column(String(200), default="")
     signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

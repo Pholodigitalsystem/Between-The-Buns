@@ -4,7 +4,7 @@
    their own cache ("rds-manuals", see manuals.js), and so are checklist photos taken with no
    internet ("rds-ck-photos", see checklist.js); this file leaves them alone. */
 "use strict";
-const CACHE = "rds-shell-v24";
+const CACHE = "rds-shell-v25";
 const SHELL = ["/", "/app.js", "/cash-out.js", "/login-vault.js", "/compliance.js", "/emergency.js",
   "/manuals.js", "/checklist.js", "/shift-log.js", "/branding-orders.js", "/marketing.js", "/inspection.js", "/cleaning.js", "/temperature.js", "/prep-count.js", "/order-sheet.js", "/inventory.js", "/duties.js", "/styles.css", "/icon.svg"];
 

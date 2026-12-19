@@ -573,10 +573,19 @@ function pcPreview(box, body) {
 async function pcDuties(body) {
   const d = await pcApi("duties");
   const h = PC.home;
-  const opts = (sel) => `<option value="">Nobody</option>${d.people.map((p) => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("")}`;
-  body.innerHTML = `<p class="small muted">Who does each prep category today. Tomorrow starts with the same people. A change shows on the sheet at once and the cook is told.</p>
-    ${d.categories.length ? `<div class="card"><table class="mk-list"><tbody>${d.categories.map((c) => `<tr><td><b>${esc(c.category)}</b></td>
-      <td>${h.manages ? `<select data-cat="${esc(c.category)}" aria-label="${esc(c.category)}">${opts(c.user_id)}</select>` : esc(c.user_name || "Nobody")}</td></tr>`).join("")}</tbody></table></div>`
+  const avatar = (n) => `<span class="pc-av" aria-hidden="true">${esc(String(n || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+  const byPerson = d.people.map((p) => ({ ...p, cats: d.categories.filter((c) => c.people.some((x) => x.id === p.id)) }));
+  const free = d.categories.filter((c) => !c.people.length);
+  body.innerHTML = `<p class="small muted">Give each prep category to one person or to several (they share its items and any of them can sign them off). One person can have several categories. Tomorrow starts with the same people. A change shows on the sheet at once and the cooks are told.</p>
+    ${d.categories.length ? `<div class="pc-duty-grid"><div class="card"><h2>By category</h2><table class="mk-list pc-duties"><tbody>${d.categories.map((c) => `<tr data-cat="${esc(c.category)}">
+      <td><b>${esc(c.category)}</b><div class="small muted">${c.items} ${c.items === 1 ? "item" : "items"}</div></td>
+      <td><div class="pc-chips">${c.people.map((x) => `<span class="pc-chip">${avatar(x.name)}${esc(x.name)}${h.manages ? `<button type="button" class="pc-x" data-drop="${esc(x.id)}" aria-label="Take ${esc(c.category)} off ${esc(x.name)}">×</button>` : ""}</span>`).join("")
+        || '<span class="small bad-text">Nobody yet</span>'}
+        ${h.manages && d.people.some((p) => !c.people.some((x) => x.id === p.id)) ? `<select class="pc-add" aria-label="Add a person to ${esc(c.category)}"><option value="">+ Add a person</option>${d.people.filter((p) => !c.people.some((x) => x.id === p.id)).map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>` : ""}</div></td></tr>`).join("")}</tbody></table></div>
+      <div class="card"><h2>By person</h2><table class="mk-list"><tbody>${byPerson.map((p) => `<tr><td><span class="pc-who">${avatar(p.name)}<span><b>${esc(p.name)}</b><div class="small muted">${esc(p.role)}</div></span></span></td>
+        <td><div class="pc-chips">${p.cats.map((c) => `<span class="pc-chip pc-chip-cat">${esc(c.category)}${c.people.length > 1 ? ` <span class="small muted">with ${esc(c.people.filter((x) => x.id !== p.id).map((x) => x.name).join(", "))}</span>` : ""}</span>`).join("") || '<span class="small muted">No category today</span>'}</div></td></tr>`).join("")
+        || '<tr><td class="muted">Nobody works here yet.</td></tr>'}</tbody></table>
+        ${free.length ? `<p class="small note warn">Nobody has ${free.map((c) => `<b>${esc(c.category)}</b>`).join(", ")} yet: only managers see those items.</p>` : ""}</div></div>`
       : '<div class="table-wrap"><div class="empty">Add prep items first: their categories show here.</div></div>'}
     ${h.manages ? `<div class="actions"><button class="btn small ghost" id="pc-move">Someone away or leaving? Move their work</button></div>` : ""}
     <h2>Who may change On hand counts</h2><p class="small muted">Kitchen managers always may. Others need your OK, and each change is recorded.</p>
@@ -586,8 +595,17 @@ async function pcDuties(body) {
         : (p.counts ? "May count" : "—")}</td></tr>`).join("") || '<tr><td class="muted">Nobody works here yet.</td></tr>'}</tbody></table></div>
     ${d.authority_log.length ? `<details><summary class="small">Changes to who may count</summary><ul class="small">${d.authority_log.map((a) =>
       `<li>${esc(a.name)}: allowed by ${esc(a.by)} · ${esc(a.when)}${a.active ? "" : ` · removed by ${esc(a.removed_by)} · ${esc(a.removed_when)}`}</li>`).join("")}</ul></details>` : ""}`;
-  body.querySelectorAll("[data-cat]").forEach((s) => s.addEventListener("change", async () => {
-    try { await pcPut("duties", { category: s.dataset.cat, user_id: s.value || null }); toast("Saved"); } catch (ex) { pcFail(ex); }
+  const save = async (cat, ids, msg) => {
+    try { await pcPut("duties", { category: cat, user_ids: ids }); toast(msg); pcDuties(body); } catch (ex) { pcFail(ex); }
+  };
+  const ppl = (tr) => d.categories.find((c) => c.category === tr.dataset.cat).people.map((x) => x.id);
+  body.querySelectorAll(".pc-add").forEach((s) => s.addEventListener("change", () => {
+    const tr = s.closest("tr");
+    if (s.value) save(tr.dataset.cat, [...ppl(tr), s.value], `${tr.dataset.cat}: ${s.selectedOptions[0].textContent} added`);
+  }));
+  body.querySelectorAll("[data-drop]").forEach((b) => b.addEventListener("click", () => {
+    const tr = b.closest("tr");
+    save(tr.dataset.cat, ppl(tr).filter((x) => x !== b.dataset.drop), `${tr.dataset.cat}: taken off`);
   }));
   body.querySelectorAll("[data-auth]").forEach((c) => c.addEventListener("change", async () => {
     try { await pcPut("authority", { user_id: c.dataset.auth, active: c.checked }); pcDuties(body); } catch (ex) { pcFail(ex); }
